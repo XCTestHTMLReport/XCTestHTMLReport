@@ -192,7 +192,9 @@ struct XCTestHtmlReport: ParsableCommand {
             downsizeImagesEnabled: summaryOptions.downsizeImages,
             downsizeScaleFactor: summaryOptions.downsizeScaleFactor,
             faultCollector: faultCollector,
-            backend: summaryOptions.resultReader
+            backend: summaryOptions.resultReader,
+            // Linked assets are addressed relative to this directory (#538).
+            outputDirectory: path
         )
 
         Logger.step("Building HTML..")

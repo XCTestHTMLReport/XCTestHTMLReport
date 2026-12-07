@@ -174,14 +174,22 @@ struct Attachment: HTML {
             )
             if downsizeImagesEnabled, type.isImage {
                 do {
-                    if case let .url(url) = content {
-                        // At this point, `url` is relative, this will break if the cwd is different
-                        // from the xcresult path
-                        // As a workaround, the absolute URL is reconstructed
-                        content = try RenderingContent.downsizeFrom(.url(
-                            file.url.deletingLastPathComponent()
-                                .appendingPathComponent(url.relativeString)
-                        ), downsizeScaleFactor: downsizeScaleFactor)
+                    if case let .url(link) = content {
+                        // `link` is the report's relative link (see
+                        // `ReportLinks`), not a path the process can open.
+                        // The exported file is in the bundle under the same
+                        // name, so resize that, then point the link at the
+                        // resized file the same way the original was linked.
+                        let exported = file.url.appendingPathComponent(link.lastPathComponent)
+                        if case let .url(resized) = try RenderingContent.downsizeFrom(
+                            .url(exported),
+                            downsizeScaleFactor: downsizeScaleFactor
+                        ) {
+                            content = .url(
+                                link.deletingLastPathComponent()
+                                    .appendingPathComponent(resized.lastPathComponent)
+                            )
+                        }
                     } else {
                         content = try RenderingContent.downsizeFrom(
                             content,
