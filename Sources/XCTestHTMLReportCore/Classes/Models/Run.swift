@@ -36,9 +36,6 @@ struct Run {
     /// failure to resolve it can be reported against something identifiable —
     /// the same reason `Attachment` keeps `payloadId`.
     let logReference: String?
-    /// The action's wall-clock span, passed through for the summary header's
-    /// Duration (#541). See `ParsedRun.interval`.
-    let interval: DateInterval?
     var status: Status {
         if let _ = testSummaries.first(where: { $0.status == .failure }) {
             return .failure
@@ -108,7 +105,7 @@ struct Run {
             identifierPath: identifierPath
         )
 
-        (logReference, interval) = (run.logReference, run.interval)
+        logReference = run.logReference
 
         if let logReference = run.logReference {
             // The bytes first and once, because the rendered text and — in

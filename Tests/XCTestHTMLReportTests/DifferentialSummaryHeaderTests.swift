@@ -77,14 +77,15 @@ extension DifferentialTests {
     /// through the render — the same reason
     /// `testXCTestCaseDurationsAgreeAcrossBackends` exists.
     ///
-    /// The header's *total* is deliberately not compared here: it sums leaves,
-    /// and one leaf diverges (#477), so the total inherits that divergence.
-    /// The header therefore writes its total in the parenthesised `(N.NNs)`
-    /// shape the `durations` known-loss rule already normalises, and
-    /// `RunSummaryTests.testTheHeadersDurationIsWrittenInAMaskedShape` proves
-    /// that against the masker.
+    /// The header's Test time is deliberately not compared as a total: it sums
+    /// leaves, and one leaf diverges (#477), so the total inherits that
+    /// divergence. The header therefore writes it in the parenthesised
+    /// `(N.NNs)` shape the `durations` known-loss rule already normalises, and
+    /// `RunSummaryTests.testTheHeadersTimesAreWrittenInAMaskedShape` proves
+    /// that against the masker. Duration *is* compared, span by span — see
+    /// `assertActionSpansAgree`.
     ///
-    /// What is asserted instead is stronger and does not rot: every leaf
+    /// What is asserted for Test time instead is stronger and does not rot: every leaf
     /// duration except that one identifier must agree *exactly* — unless the
     /// run repeated the leaf, in which case it must agree within the bound
     /// above, for the reason stated there — and every status bucket must
@@ -101,13 +102,13 @@ extension DifferentialTests {
                 fixture: fixture, legacy: legacy, modern: modern
             )
 
-            let legacyHeader = RunSummary(runs: legacy.runs)
-            let modernHeader = RunSummary(runs: modern.runs)
+            let legacyHeader = RunSummary(runs: legacy.runs, actionSpans: legacy.actionSpans)
+            let modernHeader = RunSummary(runs: modern.runs, actionSpans: modern.actionSpans)
             XCTAssertGreaterThan(
                 legacyHeader.testTime, 0,
                 "\(fixture): a zero total would make the header vacuous"
             )
-            assertWallClocksAgree(fixture: fixture, legacy: legacyHeader, modern: modernHeader)
+            assertActionSpansAgree(fixture: fixture, legacy: legacy, modern: modern)
             XCTAssertEqual(
                 legacyHeader.tally.buckets.map { "\($0.label) \($0.count)" },
                 modernHeader.tally.buckets.map { "\($0.label) \($0.count)" },
@@ -130,35 +131,52 @@ extension DifferentialTests {
         )
     }
 
-    /// The header's Duration (#541), which both readers take from the bundle:
-    /// legacy from the `ActionRecord`, modern from `get test-results summary`.
-    /// Both formats store the two instants to the millisecond and they were
-    /// measured equal, so this is held to a millisecond rather than masked —
-    /// the masked `(N.NNs)` shape in the render only absorbs each backend's
-    /// own floating-point subtraction landing either side of a rounding
-    /// boundary.
+    /// The header's Duration (#541): both readers' action spans, compared one
+    /// by one, then the Duration the header derives from them.
     ///
-    /// Present on both, not merely equal: two `nil`s would agree, and a
-    /// header that silently fell back to Test time on every fixture would be
-    /// the bug this figure was added to fix.
-    private func assertWallClocksAgree(
-        fixture: String, legacy: RunSummary, modern: RunSummary
+    /// Span by span rather than only the total, because a total can agree by
+    /// accident while the spans do not — and because the first version of
+    /// this check compared totals on single-action fixtures only, where
+    /// modern's `get test-results summary` (the first action's span) happened
+    /// to be the whole bundle's. `testActionSpansAgreeOnAMergedBundle` is the
+    /// multi-action case that would have failed it.
+    ///
+    /// Both readers take the spans from the same action-log sections, stored
+    /// to the millisecond with one `Double` duration, so the bound is a
+    /// millisecond: what is left is each side's conversion of the start to a
+    /// `Date`. Present on both, not merely equal: two `nil`s would agree, and
+    /// a header that silently fell back to Test time everywhere would be the
+    /// bug this figure was added to fix.
+    func assertActionSpansAgree(
+        fixture: String, legacy: Summary, modern: Summary, expectedActions: Int = 1
     ) {
-        guard
-            let legacyDuration = legacy.duration,
-            let modernDuration = modern.duration
-        else {
+        guard let legacySpans = legacy.actionSpans, let modernSpans = modern.actionSpans else {
             XCTFail(
-                "\(fixture): a backend read no wall-clock time "
-                    + "(legacy \(String(describing: legacy.duration)), "
-                    + "modern \(String(describing: modern.duration)))"
+                "\(fixture): a backend read no action spans (legacy "
+                    + "\(String(describing: legacy.actionSpans)), modern "
+                    + "\(String(describing: modern.actionSpans)))"
             )
             return
         }
-        XCTAssertGreaterThan(legacyDuration, 0, "\(fixture): a zero Duration is vacuous")
+        XCTAssertEqual(legacySpans.count, expectedActions, "\(fixture): legacy's action count")
+        XCTAssertEqual(modernSpans.count, expectedActions, "\(fixture): modern's action count")
+        for (legacySpan, modernSpan) in zip(legacySpans, modernSpans) {
+            XCTAssertEqual(
+                legacySpan.start.timeIntervalSince1970,
+                modernSpan.start.timeIntervalSince1970, accuracy: 0.001,
+                "\(fixture): the backends read different action starts"
+            )
+            XCTAssertEqual(
+                legacySpan.duration, modernSpan.duration, accuracy: 0.001,
+                "\(fixture): the backends read different action durations"
+            )
+        }
+        let legacyDuration = RunSummary.wallClock(of: legacySpans)
+        let modernDuration = RunSummary.wallClock(of: modernSpans)
+        XCTAssertGreaterThan(legacyDuration ?? 0, 0, "\(fixture): a zero Duration is vacuous")
         XCTAssertEqual(
-            legacyDuration, modernDuration, accuracy: 0.001,
-            "\(fixture): the backends read different start or end times"
+            legacyDuration ?? 0, modernDuration ?? -1, accuracy: 0.001,
+            "\(fixture): the header's Duration differs between backends"
         )
     }
 

@@ -38,6 +38,17 @@ struct LegacyRunLogDocument: Decodable {
         root.runLogSection
     }
 
+    /// The action's wall-clock span (#541): the root section's start, and
+    /// that plus its duration. The root of a legacy action log is the
+    /// action's own section ("Test MainScheme"), the same section the modern
+    /// action log lists once per action — see `ParsedResult.actionSpans`.
+    var span: DateInterval? {
+        guard let start = root.start, let duration = root.duration, duration >= 0 else {
+            return nil
+        }
+        return DateInterval(start: start, duration: duration)
+    }
+
     // MARK: Private
 
     private enum CodingKeys: String, CodingKey {
@@ -68,6 +79,11 @@ struct LegacyRunLogNode: Decodable {
     let title: String
     let messages: [String]
     let subsections: [LegacyRunLogNode]
+    /// Read with `try?`, unlike the fields above: these feed only the
+    /// header's Duration, and a value this decoder cannot parse should cost
+    /// that figure, not the whole log.
+    let start: Date?
+    let duration: Double?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -84,7 +100,21 @@ struct LegacyRunLogNode: Decodable {
         subsections = try container
             .decodeIfPresent(LegacyValues<LegacyRunLogNode>.self, forKey: .subsections)?
             .values ?? []
+        start = (try? container.decodeIfPresent(LegacyValue.self, forKey: .startTime))?
+            .flatMap { Self.dateFormatter.date(from: $0.value) }
+        duration = (try? container.decodeIfPresent(LegacyValue.self, forKey: .duration))?
+            .flatMap { Double($0.value) }
     }
+
+    /// The legacy format's date spelling, `2026-12-07T00:36:15.959-0800`:
+    /// milliseconds and the writer's own UTC offset. The same pattern
+    /// XCResultKit parses every other legacy date with.
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter
+    }()
 
     /// The backend-neutral shape the exporter formats.
     var runLogSection: RunLogSection {
@@ -101,6 +131,8 @@ struct LegacyRunLogNode: Decodable {
         case title
         case messages
         case subsections
+        case startTime
+        case duration
     }
 }
 

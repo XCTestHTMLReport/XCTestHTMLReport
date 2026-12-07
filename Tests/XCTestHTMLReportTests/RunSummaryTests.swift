@@ -11,19 +11,26 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class RunSummaryTests: XCTestCase {
-    private func summary(_ run: ParsedRun = SyntheticResult.parsedRun) -> Summary {
+    private func summary(
+        _ run: ParsedRun = SyntheticResult.parsedRun,
+        actionSpans: [DateInterval]? = [SyntheticResult.interval]
+    ) -> Summary {
         Summary(
             parsedRuns: [run],
             payloads: SyntheticResult.payloads,
             renderingMode: .linking,
             downsizeImagesEnabled: false,
             downsizeScaleFactor: 0.5,
+            actionSpans: actionSpans,
             bundleNames: ["Synthetic"]
         )
     }
 
-    private func document(_ run: ParsedRun = SyntheticResult.parsedRun) throws -> Document {
-        try SwiftSoup.parse(summary(run).generatedHtmlReport())
+    private func document(
+        _ run: ParsedRun = SyntheticResult.parsedRun,
+        actionSpans: [DateInterval]? = [SyntheticResult.interval]
+    ) throws -> Document {
+        try SwiftSoup.parse(summary(run, actionSpans: actionSpans).generatedHtmlReport())
     }
 
     /// The six statuses partition the tests, so the ring is a whole circle
@@ -56,7 +63,7 @@ final class RunSummaryTests: XCTestCase {
     /// failures reported zero tests in every bucket. It is surfaced from the
     /// model both readers already populate, so this holds on either backend.
     func testExpectedFailuresAreCountedRatherThanDropped() {
-        let tally = RunSummary(runs: summary().runs).tally
+        let tally = RunSummary(runs: summary().runs, actionSpans: nil).tally
         XCTAssertEqual(tally.expectedFailure, 1)
         XCTAssertEqual(
             tally.total,
@@ -83,9 +90,9 @@ final class RunSummaryTests: XCTestCase {
     /// total that reached for a group's duration would read 6s on one backend
     /// and 0s on the other.
     ///
-    /// Duration is the run's wall-clock span, 4.25s: shorter than the tests
-    /// add up to, as a parallel run is, and the reason the two figures are
-    /// named apart (#541).
+    /// Duration is the action's wall-clock span, 4.25s, chosen to differ from
+    /// the 10.50s the tests add up to so the two figures can be told apart
+    /// (#541).
     func testDurationIsWallClockAndTestTimeSumsLeafTests() throws {
         let meta = try document().select("#run-summary-heading .summary-meta").text()
         XCTAssertEqual(meta, "Duration (4.25s) · Test time (10.50s) · 1 device")
@@ -98,59 +105,40 @@ final class RunSummaryTests: XCTestCase {
     /// under its own name. Calling that Duration is the mistake #541 was
     /// filed about, so the label must not come back with the value.
     func testWithoutAWallClockOnlyTestTimeIsStated() throws {
-        let base = SyntheticResult.parsedRun
-        let run = ParsedRun(
-            destination: base.destination,
-            logReference: base.logReference,
-            interval: nil,
-            testables: base.testables
-        )
-        let meta = try document(run).select("#run-summary-heading .summary-meta").text()
+        let meta = try document(actionSpans: nil)
+            .select("#run-summary-heading .summary-meta").text()
         XCTAssertEqual(meta, "Test time (10.50s) · 1 device")
     }
 
-    /// Duration is the *union* of the runs' spans. Modern states one span per
-    /// bundle and repeats it on every destination, so a sum would double a
-    /// two-destination run; legacy's per-destination spans overlap when the
-    /// destinations ran side by side. Disjoint spans — bundles from separate
-    /// runs — do add up. One run without a span drops Duration altogether,
-    /// since a union over the others would understate it.
-    func testWallClockIsTheUnionOfTheRunsSpans() {
-        func run(_ start: TimeInterval, _ end: TimeInterval?) -> ParsedRun {
-            let base = SyntheticResult.parsedRun
-            return ParsedRun(
-                destination: base.destination,
-                logReference: nil,
-                interval: end.map {
-                    DateInterval(
-                        start: Date(timeIntervalSince1970: start),
-                        end: Date(timeIntervalSince1970: $0)
-                    )
-                },
-                testables: []
+    /// Duration is the *union* of the action spans. Destinations tested side
+    /// by side overlap, and one bundle passed twice repeats its spans, so a
+    /// sum would overstate both; actions one after another — a merged bundle,
+    /// or separate bundles — do add up.
+    func testWallClockIsTheUnionOfTheActionSpans() {
+        func span(_ start: TimeInterval, _ end: TimeInterval) -> DateInterval {
+            DateInterval(
+                start: Date(timeIntervalSince1970: start),
+                end: Date(timeIntervalSince1970: end)
             )
-        }
-        func wallClock(_ runs: [ParsedRun]) -> TimeInterval? {
-            let summary = Summary(
-                parsedRuns: runs,
-                payloads: SyntheticResult.payloads,
-                renderingMode: .linking,
-                downsizeImagesEnabled: false,
-                downsizeScaleFactor: 0.5,
-                bundleNames: ["Synthetic"]
-            )
-            return RunSummary.wallClock(of: summary.runs)
         }
 
-        XCTAssertEqual(wallClock([run(0, 4), run(0, 4)]), 4, "same span")
-        XCTAssertEqual(wallClock([run(0, 4), run(2, 6)]), 6, "overlapping")
-        XCTAssertEqual(wallClock([run(10, 13), run(0, 4)]), 7, "disjoint")
+        XCTAssertEqual(RunSummary.wallClock(of: [span(0, 4), span(0, 4)]), 4, "same span")
+        XCTAssertEqual(RunSummary.wallClock(of: [span(0, 4), span(2, 6)]), 6, "overlapping")
+        XCTAssertEqual(RunSummary.wallClock(of: [span(10, 13), span(0, 4)]), 7, "disjoint")
         XCTAssertEqual(
-            wallClock([run(0, 10), run(2, 3), run(12, 13)]), 11,
+            RunSummary.wallClock(of: [span(0, 10), span(2, 3), span(12, 13)]), 11,
             "a span inside another adds nothing"
         )
-        XCTAssertNil(wallClock([run(0, 4), run(5, nil)]), "one span missing")
-        XCTAssertNil(wallClock([]), "no runs")
+        XCTAssertNil(RunSummary.wallClock(of: []), "no spans")
+    }
+
+    /// One bundle without its spans drops Duration for the whole report: a
+    /// union over the other bundles would understate the run.
+    func testABundleWithoutSpansDropsDuration() {
+        let spans = [SyntheticResult.interval]
+        XCTAssertEqual(RunSummary.combining(spans, spans)?.count, 2)
+        XCTAssertNil(RunSummary.combining(spans, nil))
+        XCTAssertNil(RunSummary.combining(nil, spans))
     }
 
     /// Both times are written in a shape the differential's `durations`

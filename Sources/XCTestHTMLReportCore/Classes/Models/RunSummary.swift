@@ -14,14 +14,20 @@
 //    fixture), and the differential already pins four of the six per run.
 //    These are compared byte for byte across backends; nothing masks them.
 //
-//  - **Duration.** The run's wall-clock time (#541): the union of the runs'
-//    action spans, `ParsedRun.interval`, which both readers fill from the
-//    bundle to the millisecond. A union rather than a sum, because modern
-//    states one span per bundle and repeats it for every destination, and
-//    because two bundles of the same run — or one bundle passed twice —
-//    should not add up to twice the time the run took. Absent whenever any
-//    run lacks a span, since a union over some of the runs would understate
-//    the rest; the header then leaves Duration out instead of guessing.
+//  - **Duration.** The run's wall-clock time (#541): the union of every
+//    bundle's action spans, `ParsedResult.actionSpans`, which both readers
+//    take from the same action-log sections. A union rather than a sum,
+//    because destinations tested side by side overlap, and one bundle passed
+//    twice should not add up to twice the time the run took; actions that
+//    ran one after another — merged bundles, separate bundles — do add up.
+//    Absent whenever any bundle lacks its spans, since a union over some of
+//    them would understate the rest; the header then leaves Duration out
+//    instead of guessing.
+//
+//    It is the whole action, not only the tests: installing and launching
+//    the app, starting parallel-testing clones, collecting diagnostics after
+//    a failure. So it is usually *more* than Test time, and it is the one
+//    to compare with the `elapsed` xcodebuild prints.
 //
 //  - **Test time.** The sum of *leaf* test durations, never of groups:
 //    `durationInSeconds` is null on every suite node in the modern format,
@@ -52,10 +58,11 @@
 //       nothing here to converge. The migration spec records it as a measured
 //       format property under Verification.
 //
-//    Test time is what this header called Duration until #541. Under
-//    parallel testing it is larger than the time the run took — every
-//    simulator clone's tests are added up — which is why it is now labelled
-//    for what it measures and stated beside the wall-clock figure, not in
+//    Test time is what this header called Duration until #541. It is not
+//    the time the run took: it leaves out everything around the tests, and
+//    under parallel testing it adds up time the clones spent side by side,
+//    so it can land on either side of the wall-clock figure. That is why it
+//    is now labelled for what it measures and stated beside Duration, not in
 //    place of it.
 //
 //    Either divergence alone is why the total is rendered `Test time (5.04s)` —
@@ -68,14 +75,14 @@
 //    in a report.
 //
 //  The header states how long the run took, not when it started. The start
-//  is in `ParsedRun.interval` now, but a date in the header would be the one
+//  is in `ParsedResult.actionSpans` now, but a date in the header would be the one
 //  value that differs on every regeneration of a fixture, and nobody has
 //  asked for it.
 //
 //  Duration is written in the same masked `(N.NNs)` shape as Test time. The
-//  two backends read the same milliseconds, but each subtracts its own
-//  floating-point representation of them, and a value that lands on a
-//  rounding boundary must not turn the differential red.
+//  two backends read the same stored values, but each converts the start to
+//  a `Date` its own way, and a value that lands on a rounding boundary must
+//  not turn the differential red.
 //
 
 import Foundation
@@ -85,11 +92,12 @@ struct RunSummary {
     let tally: Tally
     let devices: [DeviceRow]
     let failures: [FailureRow]
-    /// Wall-clock time: how long the run took. `nil` when a run's bundle did
-    /// not supply its span — see the note at the top of this file.
+    /// Wall-clock time: how long the run took. `nil` when a bundle did not
+    /// supply its spans — see the note at the top of this file.
     let duration: TimeInterval?
-    /// The sum of every test's own duration. Not how long the run took: under
-    /// parallel testing it is more (#541).
+    /// The sum of every test's own duration. Not how long the run took
+    /// (#541): it leaves out everything around the tests, and under parallel
+    /// testing it adds up time that overlapped.
     let testTime: TimeInterval
     /// The one glyph that speaks for the whole report, by the same rule
     /// `Summary` already applies to the title bar's icon: a failure anywhere
@@ -97,11 +105,11 @@ struct RunSummary {
     /// through a placeholder so this template renders standalone.
     let overallStatus: Status
 
-    init(runs: [Run]) {
+    init(runs: [Run], actionSpans: [DateInterval]?) {
         tally = runs.map(\.tally).reduce(.empty, +)
         devices = runs.enumerated().map { DeviceRow(run: $1, ordinal: $0 + 1) }
         failures = runs.flatMap(\.failureRows)
-        duration = Self.wallClock(of: runs)
+        duration = actionSpans.flatMap(Self.wallClock(of:))
         testTime = runs.reduce(0) { $0 + $1.testTime }
         if runs.contains(where: { $0.status == .failure }) {
             overallStatus = .failure
@@ -114,16 +122,14 @@ struct RunSummary {
 }
 
 extension RunSummary {
-    /// The length of the union of the runs' spans, so overlapping time is
-    /// counted once: destinations tested side by side, a modern bundle's one
-    /// span repeated on each of its runs, or the same bundle passed twice.
-    /// Disjoint spans — bundles from separate runs — add up.
-    static func wallClock(of runs: [Run]) -> TimeInterval? {
-        let spans = runs.map(\.interval)
-        guard !spans.isEmpty, !spans.contains(where: { $0 == nil }) else {
+    /// The length of the union of the spans, so overlapping time is counted
+    /// once — destinations tested side by side, or the same bundle passed
+    /// twice — while spans one after another add up. `nil` for no spans.
+    static func wallClock(of spans: [DateInterval]) -> TimeInterval? {
+        guard !spans.isEmpty else {
             return nil
         }
-        let sorted = spans.compactMap { $0 }.sorted { $0.start < $1.start }
+        let sorted = spans.sorted { $0.start < $1.start }
         var total: TimeInterval = 0
         var current = sorted[0]
         for span in sorted.dropFirst() {
@@ -135,6 +141,18 @@ extension RunSummary {
             }
         }
         return total + current.duration
+    }
+
+    /// The report's spans so far, plus one more bundle's: all of them, or
+    /// `nil` once any bundle could not supply its own. A Duration over some
+    /// bundles would understate the run.
+    static func combining(
+        _ spans: [DateInterval]?, _ bundle: [DateInterval]?
+    ) -> [DateInterval]? {
+        guard let spans, let bundle else {
+            return nil
+        }
+        return spans + bundle
     }
 
     /// How many tests landed in each terminal status.

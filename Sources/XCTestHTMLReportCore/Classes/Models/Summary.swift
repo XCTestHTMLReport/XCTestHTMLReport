@@ -13,6 +13,10 @@ public struct Summary {
     /// The backend-neutral model the runs were built from, retained so
     /// `generatedJsonReport()` can emit it without a second parse.
     private let parsedRuns: [ParsedRun]
+    /// Every bundle's action spans together, for the header's Duration
+    /// (#541). `nil` as soon as one bundle could not supply its own — see
+    /// `ParsedResult.actionSpans`.
+    let actionSpans: [DateInterval]?
     private let faultCollector: FaultCollector
     /// Bundle file names in argument order, duplicates collapsed. Retained
     /// only to title the page — see `title`.
@@ -38,6 +42,7 @@ public struct Summary {
     ) {
         var runs: [Run] = []
         var parsedRuns: [ParsedRun] = []
+        var actionSpans: [DateInterval]? = []
         self.faultCollector = faultCollector
 
         bundleNames = Self.bundleNames(from: resultPaths)
@@ -71,6 +76,7 @@ public struct Summary {
                 continue
             }
             parsedRuns.append(contentsOf: parsed.runs)
+            actionSpans = RunSummary.combining(actionSpans, parsed.actionSpans)
             // Identifiers are derived from the bundle's position in the
             // argument list rather than from its path, so moving a bundle
             // between directories still renders the same report. See
@@ -92,6 +98,7 @@ public struct Summary {
         }
         self.runs = runs
         self.parsedRuns = parsedRuns
+        self.actionSpans = actionSpans
     }
 
     /// Builds a summary from already-parsed runs, bypassing result reading.
@@ -113,9 +120,11 @@ public struct Summary {
         downsizeImagesEnabled: Bool,
         downsizeScaleFactor: CGFloat,
         faultCollector: FaultCollector = FaultCollector(),
+        actionSpans: [DateInterval]? = nil,
         bundleNames: [String]
     ) {
         self.faultCollector = faultCollector
+        self.actionSpans = actionSpans
         self.bundleNames = bundleNames
         self.parsedRuns = parsedRuns
         // Mirrors the path-based initialiser's shape above
@@ -354,7 +363,7 @@ extension Summary: HTML {
         // built from the same `RunSummary` — the same tallies, the same
         // destinations, in the same order — so the ring, the bars and the
         // options cannot describe different runs (#439, A3a).
-        let summary = RunSummary(runs: runs)
+        let summary = RunSummary(runs: runs, actionSpans: actionSpans)
         return [
             "RESULT_CLASS": resultClass,
             // Fully rendered before it gets here, so the header's own

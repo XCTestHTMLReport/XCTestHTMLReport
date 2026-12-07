@@ -2940,22 +2940,24 @@ struct HTMLTemplates
   /// decoration: `(N.NNs)` is the shape the differential's `durations`
   /// known-loss rule normalises. Test time inherits that loss because a
   /// parameterized Swift Testing case reports a different duration on each
-  /// backend; Duration because each backend subtracts its own floating-point
-  /// reading of the same two instants. Writing either in any other shape would
+  /// backend; Duration because each backend converts the same stored start
+  /// to a `Date` its own way. Writing either in any other shape would
   /// leave a divergence unmasked and turn the differential red on a slow
   /// enough runner. `RunSummaryTests` asserts against the masker that this
   /// actually holds, rather than assuming it.
   ///
-  /// Duration is how long the run took, start to end. Test time is the sum of
-  /// the tests' own durations, which is more than that whenever tests ran in
-  /// parallel, so the two are named apart rather than one standing in for the
-  /// other. The `title` says so for anyone who wonders why they differ.
+  /// Duration is how long the test action took, start to end, including what
+  /// happens around the tests. Test time is the sum of the tests' own
+  /// durations: usually less, and more only when parallel tests overlap
+  /// enough to outweigh that. They measure different things, so they are
+  /// named apart rather than one standing in for the other. The `title` says
+  /// so for anyone who wonders why they differ.
   static let summaryDuration = """
-  Duration <span class=\"summary-duration\" title=\"Wall-clock time, from the start of the test action to its end\">([[RUN_DURATION]])</span>
+  Duration <span class=\"summary-duration\" title=\"Wall-clock time of the test action, start to end, including installing and launching the app\">([[RUN_DURATION]])</span>
   """
 
   static let summaryTestTime = """
-  Test time <span class=\"summary-test-time\" title=\"The sum of every test&#39;s own duration. More than the wall-clock time when tests run in parallel\">([[TEST_TIME]])</span>
+  Test time <span class=\"summary-test-time\" title=\"The sum of every test&#39;s own duration. It leaves out the time around the tests, and can be more than Duration when tests run in parallel\">([[TEST_TIME]])</span>
   """
 
   /// The device picker (#439, A3a) — what the device sidebar and A1's

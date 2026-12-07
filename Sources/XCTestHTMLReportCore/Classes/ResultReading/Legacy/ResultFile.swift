@@ -28,6 +28,12 @@ class ResultFile {
     private let payloadLockTable = DispatchQueue(label: "com.xchtmlreport.payload-lock-table")
     private var payloadLocks: [String: NSLock] = [:]
 
+    /// Decoded run logs by reference. The reader reads each action's log for
+    /// its span (#541) and the run renders the same log afterwards; without
+    /// this that is a second identical subprocess per action.
+    private let runLogLock = NSLock()
+    private var runLogs: [String: LegacyRunLogDocument] = [:]
+
     init(url: URL, faultCollector: FaultCollector, toolClient: XCResultToolInvoking? = nil) {
         self.url = url
         self.faultCollector = faultCollector
@@ -48,6 +54,27 @@ class ResultFile {
 
     func getActionTestSummary(id: String) -> ActionTestSummary? {
         file.getActionTestSummary(id: id)
+    }
+
+    /// One span per action that produced a run, each from that action's run
+    /// log (#541).
+    ///
+    /// All or nothing: a Duration built from some of the actions would
+    /// understate the run. And no fault when a log cannot be read: rendering
+    /// reads the same log again and records `.logExportFailed` there, so
+    /// recording one here too would report one failure twice.
+    func actionSpans(logReferences: [String?]) -> [DateInterval]? {
+        var spans: [DateInterval] = []
+        for reference in logReferences {
+            guard
+                let reference,
+                let span = (try? runLogDocument(reference: reference))?.span
+            else {
+                return nil
+            }
+            spans.append(span)
+        }
+        return spans
     }
 
     /// Whether an export actually produced a payload at `url`.
@@ -235,15 +262,30 @@ extension ResultFile: PayloadProviding {
     /// XCResultKit call in this file would do.
     private func runLogText(reference: String) -> String? {
         do {
-            let document = try toolClient.jsonUnversioned(
-                ["get", "--legacy", "--id", reference, "--format", "json"],
-                as: LegacyRunLogDocument.self
-            )
-            return document.runLogSection.formatted()
+            return try runLogDocument(reference: reference).runLogSection.formatted()
         } catch {
             Logger.warning("Can't get logs with id \(reference). \(error.localizedDescription)")
             faultCollector.record(.logExportFailed, "log id \(reference)")
             return nil
         }
+    }
+
+    /// Only successes are cached: a failed read is retried by the next caller,
+    /// which is the one that records the fault.
+    private func runLogDocument(reference: String) throws -> LegacyRunLogDocument {
+        runLogLock.lock()
+        let cached = runLogs[reference]
+        runLogLock.unlock()
+        if let cached {
+            return cached
+        }
+        let document = try toolClient.jsonUnversioned(
+            ["get", "--legacy", "--id", reference, "--format", "json"],
+            as: LegacyRunLogDocument.self
+        )
+        runLogLock.lock()
+        runLogs[reference] = document
+        runLogLock.unlock()
+        return document
     }
 }
