@@ -146,6 +146,10 @@ struct LogSection: Decodable {
 
     let title: String?
     let domainType: String?
+    /// Seconds since 1970, to the millisecond. Present on an action's own
+    /// section; absent on the "Action Log" container a multi-action bundle
+    /// wraps its actions in (#541, `ModernResultReader.readActionSpans`).
+    let startTime: Double?
     let duration: Double?
     let result: String?
     let messages: [LogMessage]?

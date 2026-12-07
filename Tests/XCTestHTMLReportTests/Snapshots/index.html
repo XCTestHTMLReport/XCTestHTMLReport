@@ -1192,7 +1192,7 @@
      `N.NNs`: it is literally the shape `KnownLossMasker`'s `durations` rule
      normalises, so every duration in the tree inherits a loss the allow-list
      already declares. A2 moves where the text sits and changes nothing about
-     what it says. `RunSummaryTests.testTheHeadersDurationIsWrittenInAMaskedShape`
+     what it says. `RunSummaryTests.testTheHeadersTimesAreWrittenInAMaskedShape`
      holds the same property for the header. */
   .row-duration {
     flex: none;
@@ -1991,7 +1991,7 @@
         <h2 id="run-summary-heading">
           <span class="icon failure"></span>
           Tests
-          <span class="summary-meta">Duration <span class="summary-duration">(10.50s)</span> &middot; 1 device</span>
+          <span class="summary-meta">Duration <span class="summary-duration" title="Wall-clock time of the test action, start to end, including installing and launching the app">(4.25s)</span> &middot; Test time <span class="summary-test-time" title="The sum of every test&#39;s own duration. It leaves out the time around the tests, and can be more than Duration when tests run in parallel">(10.50s)</span> &middot; 1 device</span>
         </h2>
         <div class="summary-grid">
           <div class="donut">

@@ -11,19 +11,26 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class RunSummaryTests: XCTestCase {
-    private func summary(_ run: ParsedRun = SyntheticResult.parsedRun) -> Summary {
+    private func summary(
+        _ run: ParsedRun = SyntheticResult.parsedRun,
+        actionSpans: [DateInterval]? = [SyntheticResult.interval]
+    ) -> Summary {
         Summary(
             parsedRuns: [run],
             payloads: SyntheticResult.payloads,
             renderingMode: .linking,
             downsizeImagesEnabled: false,
             downsizeScaleFactor: 0.5,
+            actionSpans: actionSpans,
             bundleNames: ["Synthetic"]
         )
     }
 
-    private func document(_ run: ParsedRun = SyntheticResult.parsedRun) throws -> Document {
-        try SwiftSoup.parse(summary(run).generatedHtmlReport())
+    private func document(
+        _ run: ParsedRun = SyntheticResult.parsedRun,
+        actionSpans: [DateInterval]? = [SyntheticResult.interval]
+    ) throws -> Document {
+        try SwiftSoup.parse(summary(run, actionSpans: actionSpans).generatedHtmlReport())
     }
 
     /// The six statuses partition the tests, so the ring is a whole circle
@@ -56,7 +63,7 @@ final class RunSummaryTests: XCTestCase {
     /// failures reported zero tests in every bucket. It is surfaced from the
     /// model both readers already populate, so this holds on either backend.
     func testExpectedFailuresAreCountedRatherThanDropped() {
-        let tally = RunSummary(runs: summary().runs).tally
+        let tally = RunSummary(runs: summary().runs, actionSpans: nil).tally
         XCTAssertEqual(tally.expectedFailure, 1)
         XCTAssertEqual(
             tally.total,
@@ -67,7 +74,7 @@ final class RunSummaryTests: XCTestCase {
         XCTAssertEqual(tally.total, summary().runs.flatMap(\.allTests).count)
     }
 
-    /// The header's duration is the sum of the *leaf* tests, never of the
+    /// The header's Test time is the sum of the *leaf* tests, never of the
     /// groups. The fixture makes the two answers different on purpose: its
     /// group declares 6s while its six test cases add up to 10.5s (five at
     /// 1.5s plus a retried one with two 1.5s iterations).
@@ -82,35 +89,84 @@ final class RunSummaryTests: XCTestCase {
     /// node in the modern format — the standing `durations` known loss — so a
     /// total that reached for a group's duration would read 6s on one backend
     /// and 0s on the other.
-    func testDurationSumsLeafTestsAndNotGroups() throws {
+    ///
+    /// Duration is the action's wall-clock span, 4.25s, chosen to differ from
+    /// the 10.50s the tests add up to so the two figures can be told apart
+    /// (#541).
+    func testDurationIsWallClockAndTestTimeSumsLeafTests() throws {
         let meta = try document().select("#run-summary-heading .summary-meta").text()
-        XCTAssertEqual(meta, "Duration (10.50s) · 1 device")
+        XCTAssertEqual(meta, "Duration (4.25s) · Test time (10.50s) · 1 device")
 
         let group = SyntheticResult.parsedRun.testables[0].groups[0]
         XCTAssertEqual(group.duration, 6, "the fixture's group must disagree with its leaves")
     }
 
-    /// The header's total inherits a declared divergence — a parameterized
-    /// Swift Testing case reports a different duration on each backend (#477)
-    /// — so it has to be written in a shape the differential's `durations`
-    /// known-loss rule normalises, or the cross-backend comparison goes red on
-    /// whichever runner is slow enough to cross a rounding boundary.
+    /// A bundle that recorded no start and end still gets its summed time,
+    /// under its own name. Calling that Duration is the mistake #541 was
+    /// filed about, so the label must not come back with the value.
+    func testWithoutAWallClockOnlyTestTimeIsStated() throws {
+        let meta = try document(actionSpans: nil)
+            .select("#run-summary-heading .summary-meta").text()
+        XCTAssertEqual(meta, "Test time (10.50s) · 1 device")
+    }
+
+    /// Duration is the *union* of the action spans. Destinations tested side
+    /// by side overlap, and one bundle passed twice repeats its spans, so a
+    /// sum would overstate both; actions one after another — a merged bundle,
+    /// or separate bundles — do add up.
+    func testWallClockIsTheUnionOfTheActionSpans() {
+        func span(_ start: TimeInterval, _ end: TimeInterval) -> DateInterval {
+            DateInterval(
+                start: Date(timeIntervalSince1970: start),
+                end: Date(timeIntervalSince1970: end)
+            )
+        }
+
+        XCTAssertEqual(RunSummary.wallClock(of: [span(0, 4), span(0, 4)]), 4, "same span")
+        XCTAssertEqual(RunSummary.wallClock(of: [span(0, 4), span(2, 6)]), 6, "overlapping")
+        XCTAssertEqual(RunSummary.wallClock(of: [span(10, 13), span(0, 4)]), 7, "disjoint")
+        XCTAssertEqual(
+            RunSummary.wallClock(of: [span(0, 10), span(2, 3), span(12, 13)]), 11,
+            "a span inside another adds nothing"
+        )
+        XCTAssertNil(RunSummary.wallClock(of: []), "no spans")
+    }
+
+    /// One bundle without its spans drops Duration for the whole report: a
+    /// union over the other bundles would understate the run.
+    func testABundleWithoutSpansDropsDuration() {
+        let spans = [SyntheticResult.interval]
+        XCTAssertEqual(RunSummary.combining(spans, spans)?.count, 2)
+        XCTAssertNil(RunSummary.combining(spans, nil))
+        XCTAssertNil(RunSummary.combining(nil, spans))
+    }
+
+    /// Both times are written in a shape the differential's `durations`
+    /// known-loss rule normalises, or the cross-backend comparison goes red
+    /// on whichever runner is slow enough to cross a rounding boundary. Test
+    /// time inherits a declared divergence — a parameterized Swift Testing
+    /// case reports a different duration on each backend (#477) — and
+    /// Duration is each backend's own floating-point subtraction of the same
+    /// two instants.
     ///
     /// Asserted against `KnownLossMasker` itself rather than by reading the
     /// regex and believing it. That distinction is the whole point: the shape
     /// is `(N.NNs)`, and a copy edit that dropped the parentheses — which look
     /// like styling — would silently uncover the divergence. This fails the
     /// moment that happens.
-    func testTheHeadersDurationIsWrittenInAMaskedShape() throws {
+    func testTheHeadersTimesAreWrittenInAMaskedShape() throws {
         let rendered = summary().generatedHtmlReport()
-        try XCTAssertContains(rendered, "<span class=\"summary-duration\">(10.50s)</span>")
+        try XCTAssertContains(rendered, ">(4.25s)</span>")
+        try XCTAssertContains(rendered, ">(10.50s)</span>")
 
         let masked = KnownLossMasker.mask(rendered, rules: ["durations"])
-        XCTAssertFalse(
-            masked.contains("(10.50s)"),
-            "the durations rule must normalise the header's total, as it does "
-                + "every duration in the tree"
-        )
+        for value in ["(4.25s)", "(10.50s)"] {
+            XCTAssertFalse(
+                masked.contains(value),
+                "the durations rule must normalise the header's \(value), as it "
+                    + "does every duration in the tree"
+            )
+        }
         try XCTAssertContains(masked, "(DURATION)")
     }
 

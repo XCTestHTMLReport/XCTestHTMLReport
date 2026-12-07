@@ -92,6 +92,7 @@ struct ModernResultReader: ResultReader {
             }
             let read = visited.concurrentMap(readIsolated)
             var cursor = read.makeIterator()
+            let spans = readActionSpans()
             return ParsedResult(runs: runs(on: devices, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
@@ -105,7 +106,7 @@ struct ModernResultReader: ResultReader {
                     faultCollector.record(fault.kind, fault.detail)
                 }
                 return testCase
-            })
+            }, actionSpans: spans)
         } catch {
             Logger.warning("Modern reader failed: \(error.localizedDescription)")
             return nil
@@ -113,6 +114,49 @@ struct ModernResultReader: ResultReader {
     }
 
     // MARK: Private
+
+    /// One span per test action, from the action log (#541). Legacy reads the
+    /// same sections out of each action's own log, so the two agree by
+    /// construction — see `ParsedResult.actionSpans` for why not
+    /// `get test-results summary`.
+    ///
+    /// The log has two shapes, measured on Xcode 27.1. A one-action bundle's
+    /// root *is* the action ("Test MainScheme", with a `startTime`). A bundle
+    /// of several — merged, or several destinations — wraps them in an
+    /// "Action Log" root that has no `startTime`, one subsection per action.
+    /// Taking the subsections of the first shape would read the action's own
+    /// steps ("Launch actions") instead, some milliseconds short.
+    ///
+    /// One subprocess per bundle. All or nothing, as on legacy, and no fault
+    /// on failure: rendering reads this log again and records
+    /// `.logExportFailed` there if it is unreadable.
+    private func readActionSpans() -> [DateInterval]? {
+        guard
+            let log = try? client.json(
+                ["get", "log", "--type", "action"], as: LogSection.self
+            )
+        else {
+            return nil
+        }
+        let actions = log.startTime != nil ? [log] : (log.subsections ?? [])
+        guard !actions.isEmpty else {
+            return nil
+        }
+        var spans: [DateInterval] = []
+        for action in actions {
+            guard
+                let start = action.startTime,
+                let duration = action.duration,
+                duration >= 0
+            else {
+                return nil
+            }
+            spans.append(DateInterval(
+                start: Date(timeIntervalSince1970: start), duration: duration
+            ))
+        }
+        return spans
+    }
 
     /// Stands in for a test case the first walk has not read yet. Never
     /// reaches a report: the first walk's output is discarded.

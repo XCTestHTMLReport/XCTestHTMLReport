@@ -22,6 +22,33 @@ import Foundation
 
 public struct ParsedResult {
     public let runs: [ParsedRun]
+    /// When each test action in the bundle started and ended: the run's
+    /// wall-clock time, as opposed to the sum of its tests' durations (#541).
+    ///
+    /// One per action, read from the action log on both backends: the
+    /// section's `startTime`, and that plus its `duration`. That log is the
+    /// one source the two formats were measured to store identically — same
+    /// millisecond, same `Double` duration — on single-action, merged and
+    /// multi-destination bundles. The two other candidates do not agree with
+    /// each other: the `ActionRecord`'s `startedTime` is some milliseconds
+    /// earlier than its log section's, and `get test-results summary`
+    /// states the *first* action's span only, which on an
+    /// `xcresulttool merge`d bundle halves the figure.
+    ///
+    /// Held per bundle, not per run, because the two backends cut a bundle
+    /// into runs differently: legacy makes one run per action, modern one
+    /// per destination, so two merged actions on the same simulator are two
+    /// legacy runs and one modern run. The spans are the same set either way.
+    ///
+    /// `nil` when the backend could not supply them. That is not a fault —
+    /// the tests are all there — and the header then states only the summed
+    /// test time, labelled as such, rather than passing it off as a duration.
+    public let actionSpans: [DateInterval]?
+
+    public init(runs: [ParsedRun], actionSpans: [DateInterval]? = nil) {
+        self.runs = runs
+        self.actionSpans = actionSpans
+    }
 }
 
 public struct ParsedRun {

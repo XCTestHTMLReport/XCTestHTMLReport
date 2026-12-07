@@ -13,6 +13,7 @@ final class TemplateSnapshotTests: XCTestCase {
             renderingMode: renderingMode,
             downsizeImagesEnabled: false,
             downsizeScaleFactor: 0.5,
+            actionSpans: [SyntheticResult.interval],
             bundleNames: ["Synthetic"]
         )
     }

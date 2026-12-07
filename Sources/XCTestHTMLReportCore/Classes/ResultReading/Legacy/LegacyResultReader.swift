@@ -57,7 +57,8 @@ struct LegacyResultReader: ResultReader {
             Logger.warning("No runs parsed from \(file.url.lastPathComponent)")
             return nil
         }
-        return ParsedResult(runs: runs)
+        let logReferences = plans.map(\.0.actionResult.logRef?.id)
+        return ParsedResult(runs: runs, actionSpans: file.actionSpans(logReferences: logReferences))
     }
 
     /// Stands in for an iteration the first walk has not read yet. Never
