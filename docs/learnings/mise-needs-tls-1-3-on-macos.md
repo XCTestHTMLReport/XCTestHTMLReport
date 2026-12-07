@@ -20,8 +20,11 @@ the one that should verify, and it could not, because mise could not load the
 Sigstore trust root. The second half is the cause: `bad protocol version` is
 Secure Transport refusing a server that only speaks TLS 1.3. Homebrew builds
 mise with `native-tls`, which on macOS was Secure Transport (TLS 1.2 at most),
-and `tuf-repo-cdn.sigstore.dev` now refuses TLS 1.2. CI runs on Linux with
-mise's own release binary, so it never saw this. 1.32.0 was already installed
+and `tuf-repo-cdn.sigstore.dev` now refuses TLS 1.2. CI never saw this, and
+not because of the OS: the `swift` lint job runs mise on `macos-latest` too.
+`jdx/mise-action` installs mise's own release binary, which is built with
+rustls, on every runner, while the `actions` job that installs zizmor runs on
+Linux. Only a Homebrew-built mise is affected. 1.32.0 was already installed
 locally, which is why the bump, not the tool, looked like the change.
 
 mise 2026.12.2 fixed it (jdx/mise#16409, #16410), and `mise.toml` now requires
