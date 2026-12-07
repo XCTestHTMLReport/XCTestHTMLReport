@@ -132,6 +132,12 @@ final class OutputDirectoryLinkTests: XCTestCase {
             ReportLinks.encodedPath("../a #1?/b%c/R é \"x\".xcresult/0~id.png"),
             "../a %231%3F/b%25c/R é \"x\".xcresult/0~id.png"
         )
+        // A delimiter followed by a combining mark is one grapheme cluster;
+        // it must still be escaped, and the mark kept.
+        XCTAssertEqual(
+            ReportLinks.encodedPath("a#\u{0301}?\u{0301}%\u{0301}/b"),
+            "a%23\u{0301}%3F\u{0301}%25\u{0301}/b"
+        )
     }
 
     /// The other direction: the *bundle* path runs through a symlink and

@@ -54,16 +54,18 @@ enum ReportLinks {
     /// are all covered. The prefix itself stays a plain path: the readers
     /// build file URLs from it.
     static func encodedPath(_ path: String) -> String {
-        var encoded = ""
-        for character in path {
-            switch character {
-            case "%": encoded += "%25"
-            case "#": encoded += "%23"
-            case "?": encoded += "%3F"
-            default: encoded.append(character)
+        // Unicode scalars, not `Character`s: a `#` followed by a combining
+        // mark is one grapheme cluster, which would never equal "#".
+        var encoded = String.UnicodeScalarView()
+        for scalar in path.unicodeScalars {
+            switch scalar {
+            case "%": encoded.append(contentsOf: "%25".unicodeScalars)
+            case "#": encoded.append(contentsOf: "%23".unicodeScalars)
+            case "?": encoded.append(contentsOf: "%3F".unicodeScalars)
+            default: encoded.append(scalar)
             }
         }
-        return encoded
+        return String(encoded)
     }
 
     /// The directory as the filesystem itself spells it: `realpath(3)`, with
