@@ -65,6 +65,28 @@ final class OutputDirectoryLinkTests: XCTestCase {
         )
     }
 
+    /// Browsers resolve `..` against the page URL textually, so when the
+    /// output directory is a symlink the traversal must be computed from the
+    /// symlink's own path, not its target: here the target is three levels
+    /// deeper than the link, and a link computed from it would climb out of
+    /// `root` altogether.
+    func testTraversalFollowsTheOutputPathAsGivenNotItsSymlinkTarget() throws {
+        let root = try scratchDirectory()
+        let deep = root.appendingPathComponent("deep/a/b")
+        try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        let report = root.appendingPathComponent("report")
+        try FileManager.default.createSymbolicLink(at: report, withDestinationURL: deep)
+        let bundle = root.appendingPathComponent("inputs/R.xcresult")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+
+        let prefix = ReportLinks.bundlePrefix(bundleURL: bundle, outputDirectory: report)
+        XCTAssertEqual(prefix, "../inputs/R.xcresult")
+        // What a browser does with the link opened through the symlink:
+        // textual `..` removal against the page URL, then the filesystem.
+        let resolved = report.appendingPathComponent(prefix).standardizedFileURL
+        XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.path))
+    }
+
     // MARK: End to end
 
     func testLegacyReaderLinksResolveFromAnotherOutputDirectory() throws {

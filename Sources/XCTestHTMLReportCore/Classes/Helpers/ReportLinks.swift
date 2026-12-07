@@ -27,14 +27,33 @@ enum ReportLinks {
         guard let outputDirectory else {
             return bundleName
         }
-        let from = canonicalComponents(of: outputDirectory)
-        let to = canonicalComponents(of: bundleURL.deletingLastPathComponent())
+        let bundleDirectory = bundleURL.deletingLastPathComponent()
+        // Siblings are decided on resolved paths, so the same directory
+        // spelled two ways (`/tmp` and `/private/tmp`) keeps the bare name and
+        // the report keeps its bytes.
+        if canonicalComponents(of: outputDirectory) == canonicalComponents(of: bundleDirectory) {
+            return bundleName
+        }
+        // The traversal itself is computed on the paths as given. A browser
+        // resolves `..` against the page's URL textually, without following
+        // symlinks first, so a path computed between resolved directories
+        // breaks when the output directory is reached through a symlink.
+        // Joining these components textually onto the output path gives the
+        // bundle's path as given, which the filesystem then resolves.
+        let from = lexicalComponents(of: outputDirectory)
+        let to = lexicalComponents(of: bundleDirectory)
         var shared = 0
         while shared < from.count, shared < to.count, from[shared] == to[shared] {
             shared += 1
         }
         let ascents = Array(repeating: "..", count: from.count - shared)
         return (ascents + to[shared...] + [bundleName]).joined(separator: "/")
+    }
+
+    /// Absolute and standardized (`.` and `..` removed) path components,
+    /// with symlinks left as they are.
+    private static func lexicalComponents(of url: URL) -> [String] {
+        url.absoluteURL.standardizedFileURL.pathComponents.filter { $0 != "/" }
     }
 
     /// Absolute, standardized, symlink-resolved path components, so that
