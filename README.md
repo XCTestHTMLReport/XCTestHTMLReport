@@ -32,7 +32,11 @@ Xcode-like HTML report for Unit and UI Tests
 -   Displays activity logs
 -   Junit report (`-j` flag)
 -   Json report (`--json` flag)
--   Shrink bundle size by removing unattached files (`-d` flag)
+-   `-d` is deprecated and will be removed in a later release. It used to shrink
+    the bundle by deleting files Xcode needs, which left the `.xcresult`
+    unreadable ([#220](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/220)).
+    It now deletes only files this tool exported that the report does not link,
+    so the bundle stays about its original size
 -   Render as a single html file with inline attachments (`-i` flag) or as a bundle
 -   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`)
 -   Convert .heic images to JPEG, but only when downsizing with `-z`. Without it
@@ -76,11 +80,15 @@ brew install xctesthtmlreport --HEAD
 
 Install via [Mint](https://github.com/yonaskolb/Mint)
 
-Install latest stable version
+Install the newest release
 
 ```bash
 mint install XCTestHTMLReport/XCTestHTMLReport
 ```
+
+Mint counts release candidates (`v4.0.0-rc.2`) as releases, so while one is
+the newest tag this installs it. Pin a version to choose:
+`mint install XCTestHTMLReport/XCTestHTMLReport@3.0.0`.
 
 Install latest from `main` branch
 
@@ -104,6 +112,9 @@ curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/downloa
   sudo mv release/xchtmlreport /usr/local/bin/ &&
   xchtmlreport --version
 ```
+
+From 4.0.0 on, release tags carry a `v` (`v4.0.0`) and the file name does
+not, so for those the download path is `releases/download/v${VERSION}/`.
 
 The zip extracts to `release/xchtmlreport`; move it anywhere on your `PATH`.
 The `-R` requirement checks that the binary was signed by this project's

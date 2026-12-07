@@ -38,7 +38,8 @@ public struct Summary {
         downsizeImagesEnabled: Bool,
         downsizeScaleFactor: CGFloat,
         faultCollector: FaultCollector = FaultCollector(),
-        backend: ResultBackend = .fromEnvironment()
+        backend: ResultBackend = .fromEnvironment(),
+        outputDirectory: String? = nil
     ) {
         var runs: [Run] = []
         var parsedRuns: [ParsedRun] = []
@@ -60,7 +61,15 @@ public struct Summary {
             defer { Logger.endPhase() }
 
             let url = URL(fileURLWithPath: resultPath)
-            let resultFile = ResultFile(url: url, faultCollector: faultCollector)
+            // Linked assets are addressed relative to where `index.html` is
+            // written, not to the bundle's parent (#538).
+            let linkPrefix = ReportLinks.bundlePrefix(
+                bundleURL: url,
+                outputDirectory: outputDirectory.map { URL(fileURLWithPath: $0) }
+            )
+            let resultFile = ResultFile(
+                url: url, faultCollector: faultCollector, linkPrefix: linkPrefix
+            )
 
             let (reader, payloads) = Self.makeReader(
                 resolved: resolved,
@@ -182,7 +191,10 @@ public struct Summary {
         case .modern:
             let client = XCResultToolClient(bundleURL: resultFile.url)
             let store = ModernPayloadStore(
-                client: client, bundleURL: resultFile.url, faultCollector: faultCollector
+                client: client,
+                bundleURL: resultFile.url,
+                faultCollector: faultCollector,
+                linkPrefix: resultFile.linkPrefix
             )
             let reader = ModernResultReader(
                 client: client, payloadStore: store, faultCollector: faultCollector

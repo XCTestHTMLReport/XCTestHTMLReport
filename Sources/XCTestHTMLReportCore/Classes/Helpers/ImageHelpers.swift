@@ -96,14 +96,10 @@ extension URL: NSImageResizable {
         let jpegUrl = url.deletingPathExtension().appendingPathExtension("jpeg")
         try image.jpegData(compression: RenderingContent.imageCompression)?
             .write(to: jpegUrl, options: .atomic)
-        // Do our best to return url relative to xcresult for portability
-        if let newRelativeUrl = URL(
-            string: Array(jpegUrl.pathComponents.suffix(2))
-                .joined(separator: "/")
-        ) {
-            return newRelativeUrl
-        }
-        return url
+        // The file actually written. Turning it into the report's link is the
+        // caller's job (`Attachment.init`): only it knows where the report is
+        // written relative to the bundle (#538).
+        return jpegUrl
     }
 
     func asNSImage() throws -> NSImage {

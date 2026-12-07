@@ -127,7 +127,7 @@ same ones CI uses, so a linter release cannot fail your pull request on a file
 you did not touch — and, as a side effect, the pre-commit hook itself:
 
 ```bash
-brew install mise            # or https://mise.jdx.dev/installing-mise.html
+brew install mise            # 2026.12.2 or later; or https://mise.jdx.dev/installing-mise.html
 mise trust && mise install
 ```
 

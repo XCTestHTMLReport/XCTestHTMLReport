@@ -11,6 +11,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [A "beta" runner image can hold the shipping Xcode](preview-image-ships-a-release.md) — ask the Xcode, not the label
 - [One pending run per concurrency group](one-pending-run-per-concurrency-group.md) — a ref-keyed group drops runs on `main`
 - [The release job is unreachable by the dry run](release-job-is-unreachable-by-dry-run.md) — it builds and signs; attesting, publishing and the second artifact hand-off wait for a tag
+- [A tag's shape reaches the package managers](tag-shape-reaches-package-managers.md) — Mint, Homebrew and version-increment each parse tags their own way
 
 ## Reading bundles and testing
 
@@ -19,9 +20,11 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [`HTMLTemplates.swift` is hand-maintained](html-templates-is-hand-maintained.md) — reformatting it changes every report
 - [SwiftSoup reuses source bytes](swiftsoup-reuses-source-bytes.md) — an edited and an untouched document serialize differently
 - [Benchmark against the last release](benchmark-against-the-last-release.md) — 4.0 serialised reads 3.0.0 ran concurrently, and main-vs-main never showed it
+- [Everything in a result bundle belongs to Xcode](the-bundle-belongs-to-xcode.md) — delete only files this tool wrote, never what the report merely does not link
 
 ## Tooling
 
 - [SwiftLint run unscoped lints `.build`](swiftlint-unscoped-reads-build.md) — thousands of findings means the wrong tree
 - [`read` under `set -e` skips its guard](read-under-set-e-skips-its-guard.md) — empty input kills the script before the error message
 - [Signing git commits from the maintainer's Mac](signing-commits-from-the-maintainers-mac.md) — agent key inline, HTTPS push, never unsigned
+- [mise needs TLS 1.3 on macOS to verify attestations](mise-needs-tls-1-3-on-macos.md) — the signer-workflow mismatch is a red herring; the trust-root fetch is the cause

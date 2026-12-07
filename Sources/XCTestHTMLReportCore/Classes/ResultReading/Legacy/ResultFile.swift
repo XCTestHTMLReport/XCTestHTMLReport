@@ -16,6 +16,8 @@ import XCResultKit
 /// commands.
 class ResultFile {
     let url: URL
+    /// The bundle's path as the report links to it; see `ReportLinks`.
+    let linkPrefix: String
     private let relativeUrl: URL
     private let file: XCResultFile
     /// The run log is read straight from `xcresulttool` rather than through
@@ -34,10 +36,19 @@ class ResultFile {
     private let runLogLock = NSLock()
     private var runLogs: [String: LegacyRunLogDocument] = [:]
 
-    init(url: URL, faultCollector: FaultCollector, toolClient: XCResultToolInvoking? = nil) {
+    /// `linkPrefix` is the bundle's path as the report addresses it (see
+    /// `ReportLinks`); nil means the bundle's name, which is right when the
+    /// report is written next to the bundle.
+    init(
+        url: URL,
+        faultCollector: FaultCollector,
+        toolClient: XCResultToolInvoking? = nil,
+        linkPrefix: String? = nil
+    ) {
         self.url = url
         self.faultCollector = faultCollector
-        relativeUrl = URL(fileURLWithPath: url.lastPathComponent)
+        self.linkPrefix = linkPrefix ?? url.lastPathComponent
+        relativeUrl = URL(fileURLWithPath: self.linkPrefix)
         file = XCResultFile(url: url)
         self.toolClient = toolClient ?? XCResultToolClient(bundleURL: url)
     }
