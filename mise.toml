@@ -16,6 +16,19 @@
 # The Swift toolchain itself is deliberately absent: it comes from Xcode, and
 # drift there is what .github/workflows/toolchain-drift.yml watches for.
 
+# The oldest mise that can verify the pins below on a Mac. Homebrew builds mise
+# with native-tls, which on macOS meant Secure Transport and at most TLS 1.2,
+# and Sigstore's TUF mirror now refuses anything below TLS 1.3. Such a mise
+# cannot load the trust root that GitHub artifact attestations are checked
+# against. A tool with another attestation that verifies still installs, with
+# a warning, but one like zizmor, whose only other attestation is GitHub's
+# release attestation (always skipped), is refused with a misleading "expected
+# ...release-binaries.yml, found certificate identity" error, and the
+# pre-commit hook cannot start. 2026.12.2 switched macOS to
+# rustls (jdx/mise#16409, #16410). This floor turns that error into "upgrade
+# mise". See docs/learnings/mise-needs-tls-1-3-on-macos.md.
+min_version = "2026.12.2"
+
 [tools]
 swiftformat = "0.64.7"
 swiftlint = "0.65.1"
