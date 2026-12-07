@@ -1199,7 +1199,7 @@ struct HTMLTemplates
        `N.NNs`: it is literally the shape `KnownLossMasker`'s `durations` rule
        normalises, so every duration in the tree inherits a loss the allow-list
        already declares. A2 moves where the text sits and changes nothing about
-       what it says. `RunSummaryTests.testTheHeadersDurationIsWrittenInAMaskedShape`
+       what it says. `RunSummaryTests.testTheHeadersTimesAreWrittenInAMaskedShape`
        holds the same property for the header. */
     .row-duration {
       flex: none;
@@ -2911,21 +2911,15 @@ struct HTMLTemplates
   /// It sits inside `<header>`, which is already the banner landmark, so the
   /// section needs no landmark of its own to satisfy axe's `region` rule.
   ///
-  /// The run duration is written `Duration (5.04s)` — a label, then the value
-  /// parenthesised in its own element. The parentheses are not decoration:
-  /// `(N.NNs)` is the shape the differential's `durations` known-loss rule
-  /// normalises, and this total inherits that loss because a parameterized
-  /// Swift Testing case reports a different duration on each backend. Writing
-  /// it in any other shape would leave a declared divergence unmasked and turn
-  /// the differential red on a slow enough runner. `RunSummaryTests` asserts
-  /// against the masker that this actually holds, rather than assuming it.
+  /// `[[RUN_TIMES]]` is `summaryDuration` and `summaryTestTime`, or the second
+  /// alone when a bundle recorded no start and end (#541).
   static let runSummary = """
   <section id=\"run-summary\" aria-labelledby=\"run-summary-heading\">
         <div class=\"summary-card\">
           <h2 id=\"run-summary-heading\">
             <span class=\"icon [[OVERALL_STATUS_CLASS]]\"></span>
             Tests
-            <span class=\"summary-meta\">Duration <span class=\"summary-duration\">([[RUN_DURATION]])</span> &middot; [[DEVICES_LABEL]]</span>
+            <span class=\"summary-meta\">[[RUN_TIMES]] &middot; [[DEVICES_LABEL]]</span>
           </h2>
           <div class=\"summary-grid\">
             <div class=\"donut\">
@@ -2939,6 +2933,29 @@ struct HTMLTemplates
         </div>
         [[FAILURE_DIGEST]]
       </section>
+  """
+
+  /// The run's two times (#541), each written `Label (5.04s)` — a label, then
+  /// the value parenthesised in its own element. The parentheses are not
+  /// decoration: `(N.NNs)` is the shape the differential's `durations`
+  /// known-loss rule normalises. Test time inherits that loss because a
+  /// parameterized Swift Testing case reports a different duration on each
+  /// backend; Duration because each backend subtracts its own floating-point
+  /// reading of the same two instants. Writing either in any other shape would
+  /// leave a divergence unmasked and turn the differential red on a slow
+  /// enough runner. `RunSummaryTests` asserts against the masker that this
+  /// actually holds, rather than assuming it.
+  ///
+  /// Duration is how long the run took, start to end. Test time is the sum of
+  /// the tests' own durations, which is more than that whenever tests ran in
+  /// parallel, so the two are named apart rather than one standing in for the
+  /// other. The `title` says so for anyone who wonders why they differ.
+  static let summaryDuration = """
+  Duration <span class=\"summary-duration\" title=\"Wall-clock time, from the start of the test action to its end\">([[RUN_DURATION]])</span>
+  """
+
+  static let summaryTestTime = """
+  Test time <span class=\"summary-test-time\" title=\"The sum of every test&#39;s own duration. More than the wall-clock time when tests run in parallel\">([[TEST_TIME]])</span>
   """
 
   /// The device picker (#439, A3a) — what the device sidebar and A1's

@@ -49,9 +49,13 @@ extension ModernResultReader {
     /// `testCase` turns each test case node into its row; `read()` walks this
     /// twice with different closures, once to learn which nodes to read and
     /// once to place what was read.
+    ///
+    /// `interval` is the bundle's, so every run gets the same one — see
+    /// `ParsedRun.interval` for why that still totals the same as legacy.
     func runs(
         on devices: [TestResultsDevice],
         from tests: TestResultsTests,
+        interval: DateInterval?,
         testCase: (TestNode) -> ParsedTestCase
     ) -> [ParsedRun] {
         devices.map { device in
@@ -65,6 +69,7 @@ extension ModernResultReader {
                 // The action log has no reference id in the new format;
                 // the payload store forwards this to `get log --type`.
                 logReference: "action",
+                interval: interval,
                 testables: testables(on: device, from: tests, testCase: testCase)
             )
         }

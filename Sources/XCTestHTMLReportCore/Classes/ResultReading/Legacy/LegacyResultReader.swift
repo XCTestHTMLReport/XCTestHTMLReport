@@ -93,6 +93,7 @@ struct LegacyResultReader: ResultReader {
                 operatingSystemVersion: device.operatingSystemVersion
             ),
             logReference: action.actionResult.logRef?.id,
+            interval: action.interval,
             testables: plan.summaries.flatMap(\.testableSummaries).map { summary in
                 ParsedTestable(
                     targetName: summary.targetName ?? "",
@@ -384,5 +385,16 @@ struct LegacyResultReader: ResultReader {
         case "public.data": return "dat"
         default: return nil
         }
+    }
+}
+
+private extension ActionRecord {
+    /// The action's wall-clock span (#541). `DateInterval` traps on an end
+    /// before its start, so a clock change mid-run reads as no span.
+    var interval: DateInterval? {
+        guard endedTime >= startedTime else {
+            return nil
+        }
+        return DateInterval(start: startedTime, end: endedTime)
     }
 }

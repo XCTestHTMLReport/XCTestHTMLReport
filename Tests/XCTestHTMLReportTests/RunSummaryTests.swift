@@ -67,7 +67,7 @@ final class RunSummaryTests: XCTestCase {
         XCTAssertEqual(tally.total, summary().runs.flatMap(\.allTests).count)
     }
 
-    /// The header's duration is the sum of the *leaf* tests, never of the
+    /// The header's Test time is the sum of the *leaf* tests, never of the
     /// groups. The fixture makes the two answers different on purpose: its
     /// group declares 6s while its six test cases add up to 10.5s (five at
     /// 1.5s plus a retried one with two 1.5s iterations).
@@ -82,35 +82,103 @@ final class RunSummaryTests: XCTestCase {
     /// node in the modern format — the standing `durations` known loss — so a
     /// total that reached for a group's duration would read 6s on one backend
     /// and 0s on the other.
-    func testDurationSumsLeafTestsAndNotGroups() throws {
+    ///
+    /// Duration is the run's wall-clock span, 4.25s: shorter than the tests
+    /// add up to, as a parallel run is, and the reason the two figures are
+    /// named apart (#541).
+    func testDurationIsWallClockAndTestTimeSumsLeafTests() throws {
         let meta = try document().select("#run-summary-heading .summary-meta").text()
-        XCTAssertEqual(meta, "Duration (10.50s) · 1 device")
+        XCTAssertEqual(meta, "Duration (4.25s) · Test time (10.50s) · 1 device")
 
         let group = SyntheticResult.parsedRun.testables[0].groups[0]
         XCTAssertEqual(group.duration, 6, "the fixture's group must disagree with its leaves")
     }
 
-    /// The header's total inherits a declared divergence — a parameterized
-    /// Swift Testing case reports a different duration on each backend (#477)
-    /// — so it has to be written in a shape the differential's `durations`
-    /// known-loss rule normalises, or the cross-backend comparison goes red on
-    /// whichever runner is slow enough to cross a rounding boundary.
+    /// A bundle that recorded no start and end still gets its summed time,
+    /// under its own name. Calling that Duration is the mistake #541 was
+    /// filed about, so the label must not come back with the value.
+    func testWithoutAWallClockOnlyTestTimeIsStated() throws {
+        let base = SyntheticResult.parsedRun
+        let run = ParsedRun(
+            destination: base.destination,
+            logReference: base.logReference,
+            interval: nil,
+            testables: base.testables
+        )
+        let meta = try document(run).select("#run-summary-heading .summary-meta").text()
+        XCTAssertEqual(meta, "Test time (10.50s) · 1 device")
+    }
+
+    /// Duration is the *union* of the runs' spans. Modern states one span per
+    /// bundle and repeats it on every destination, so a sum would double a
+    /// two-destination run; legacy's per-destination spans overlap when the
+    /// destinations ran side by side. Disjoint spans — bundles from separate
+    /// runs — do add up. One run without a span drops Duration altogether,
+    /// since a union over the others would understate it.
+    func testWallClockIsTheUnionOfTheRunsSpans() {
+        func run(_ start: TimeInterval, _ end: TimeInterval?) -> ParsedRun {
+            let base = SyntheticResult.parsedRun
+            return ParsedRun(
+                destination: base.destination,
+                logReference: nil,
+                interval: end.map {
+                    DateInterval(
+                        start: Date(timeIntervalSince1970: start),
+                        end: Date(timeIntervalSince1970: $0)
+                    )
+                },
+                testables: []
+            )
+        }
+        func wallClock(_ runs: [ParsedRun]) -> TimeInterval? {
+            let summary = Summary(
+                parsedRuns: runs,
+                payloads: SyntheticResult.payloads,
+                renderingMode: .linking,
+                downsizeImagesEnabled: false,
+                downsizeScaleFactor: 0.5,
+                bundleNames: ["Synthetic"]
+            )
+            return RunSummary.wallClock(of: summary.runs)
+        }
+
+        XCTAssertEqual(wallClock([run(0, 4), run(0, 4)]), 4, "same span")
+        XCTAssertEqual(wallClock([run(0, 4), run(2, 6)]), 6, "overlapping")
+        XCTAssertEqual(wallClock([run(10, 13), run(0, 4)]), 7, "disjoint")
+        XCTAssertEqual(
+            wallClock([run(0, 10), run(2, 3), run(12, 13)]), 11,
+            "a span inside another adds nothing"
+        )
+        XCTAssertNil(wallClock([run(0, 4), run(5, nil)]), "one span missing")
+        XCTAssertNil(wallClock([]), "no runs")
+    }
+
+    /// Both times are written in a shape the differential's `durations`
+    /// known-loss rule normalises, or the cross-backend comparison goes red
+    /// on whichever runner is slow enough to cross a rounding boundary. Test
+    /// time inherits a declared divergence — a parameterized Swift Testing
+    /// case reports a different duration on each backend (#477) — and
+    /// Duration is each backend's own floating-point subtraction of the same
+    /// two instants.
     ///
     /// Asserted against `KnownLossMasker` itself rather than by reading the
     /// regex and believing it. That distinction is the whole point: the shape
     /// is `(N.NNs)`, and a copy edit that dropped the parentheses — which look
     /// like styling — would silently uncover the divergence. This fails the
     /// moment that happens.
-    func testTheHeadersDurationIsWrittenInAMaskedShape() throws {
+    func testTheHeadersTimesAreWrittenInAMaskedShape() throws {
         let rendered = summary().generatedHtmlReport()
-        try XCTAssertContains(rendered, "<span class=\"summary-duration\">(10.50s)</span>")
+        try XCTAssertContains(rendered, ">(4.25s)</span>")
+        try XCTAssertContains(rendered, ">(10.50s)</span>")
 
         let masked = KnownLossMasker.mask(rendered, rules: ["durations"])
-        XCTAssertFalse(
-            masked.contains("(10.50s)"),
-            "the durations rule must normalise the header's total, as it does "
-                + "every duration in the tree"
-        )
+        for value in ["(4.25s)", "(10.50s)"] {
+            XCTAssertFalse(
+                masked.contains(value),
+                "the durations rule must normalise the header's \(value), as it "
+                    + "does every duration in the tree"
+            )
+        }
         try XCTAssertContains(masked, "(DURATION)")
     }
 

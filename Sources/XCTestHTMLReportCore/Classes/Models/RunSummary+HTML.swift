@@ -25,7 +25,7 @@ extension RunSummary: HTML {
             "N_OF_TESTS": String(tally.total),
             "TESTS_LABEL": tally.total == 1 ? "Test" : "Tests",
             "OVERALL_STATUS_CLASS": Self.iconClass(for: overallStatus),
-            "RUN_DURATION": duration.formattedSeconds,
+            "RUN_TIMES": timesHTML,
             "DEVICES_LABEL": devices.count == 1 ? "1 device" : "\(devices.count) devices",
             "DONUT": donutHTML,
             "LEGEND": tally.buckets.map(Self.legendRow).joined(),
@@ -63,6 +63,22 @@ extension RunSummary: HTML {
                 with: devices.first.map { Self.destinationLabel($0, numbered: numbered) }
                     ?? "No device"
             )
+    }
+
+    /// Duration, when the bundles recorded it, then Test time — each in its
+    /// masked `(N.NNs)` shape; see `HTMLTemplates.summaryDuration`.
+    ///
+    /// Without a wall-clock figure the summed one is still shown, under its
+    /// own name. Calling it Duration is the mistake #541 was filed about.
+    private var timesHTML: String {
+        let testTimeHTML = HTMLTemplates.summaryTestTime
+            .replacingOccurrences(of: "[[TEST_TIME]]", with: testTime.formattedSeconds)
+        guard let duration else {
+            return testTimeHTML
+        }
+        return HTMLTemplates.summaryDuration
+            .replacingOccurrences(of: "[[RUN_DURATION]]", with: duration.formattedSeconds)
+            + " &middot; " + testTimeHTML
     }
 
     /// The class the shared icon rules paint the run-wide glyph from. Those

@@ -5,16 +5,25 @@
 //  The Xcode-native summary header (#439, redesign step A1): the outcome
 //  ring, the per-device bars and the failure digest that sit above the tree.
 //
-//  Everything here is *derived*. No reader was touched to build it, and the
-//  differential allow-list is not grown. Two derivations, measured against
-//  all three fixtures on both backends:
+//  Everything here is *derived* from the parsed runs, and the differential
+//  allow-list is not grown. Three derivations, measured against all three
+//  fixtures on both backends:
 //
 //  - **Counts.** `Status` partitions the leaf tests exactly (passed, failed,
 //    skipped, mixed, expected failure, unknown sum to the total on every
 //    fixture), and the differential already pins four of the six per run.
 //    These are compared byte for byte across backends; nothing masks them.
 //
-//  - **Duration.** The sum of *leaf* test durations, never of groups:
+//  - **Duration.** The run's wall-clock time (#541): the union of the runs'
+//    action spans, `ParsedRun.interval`, which both readers fill from the
+//    bundle to the millisecond. A union rather than a sum, because modern
+//    states one span per bundle and repeats it for every destination, and
+//    because two bundles of the same run — or one bundle passed twice —
+//    should not add up to twice the time the run took. Absent whenever any
+//    run lacks a span, since a union over some of the runs would understate
+//    the rest; the header then leaves Duration out instead of guessing.
+//
+//  - **Test time.** The sum of *leaf* test durations, never of groups:
 //    `durationInSeconds` is null on every suite node in the modern format,
 //    which is the standing `durations` allow-list entry, so a total that
 //    reached for a group's duration would read a real value on one backend
@@ -43,7 +52,13 @@
 //       nothing here to converge. The migration spec records it as a measured
 //       format property under Verification.
 //
-//    Either one alone is why the total is rendered `Duration (5.04s)` —
+//    Test time is what this header called Duration until #541. Under
+//    parallel testing it is larger than the time the run took — every
+//    simulator clone's tests are added up — which is why it is now labelled
+//    for what it measures and stated beside the wall-clock figure, not in
+//    place of it.
+//
+//    Either divergence alone is why the total is rendered `Test time (5.04s)` —
 //    parenthesised, in the shape the `durations` rule normalises — rather than
 //    in a shape that would leave a declared loss unmasked and fail the
 //    differential intermittently, on whichever runner happened to be slow
@@ -52,9 +67,15 @@
 //    keeps the masked shape necessary for as long as a repeated test can land
 //    in a report.
 //
-//  `ParsedRun` carries no run date, so the header states a duration and no
-//  start time. Deriving one from the earliest activity timestamp — which the
-//  design mockup did — would be a field the differential does not cover.
+//  The header states how long the run took, not when it started. The start
+//  is in `ParsedRun.interval` now, but a date in the header would be the one
+//  value that differs on every regeneration of a fixture, and nobody has
+//  asked for it.
+//
+//  Duration is written in the same masked `(N.NNs)` shape as Test time. The
+//  two backends read the same milliseconds, but each subtracts its own
+//  floating-point representation of them, and a value that lands on a
+//  rounding boundary must not turn the differential red.
 //
 
 import Foundation
@@ -64,7 +85,12 @@ struct RunSummary {
     let tally: Tally
     let devices: [DeviceRow]
     let failures: [FailureRow]
-    let duration: TimeInterval
+    /// Wall-clock time: how long the run took. `nil` when a run's bundle did
+    /// not supply its span — see the note at the top of this file.
+    let duration: TimeInterval?
+    /// The sum of every test's own duration. Not how long the run took: under
+    /// parallel testing it is more (#541).
+    let testTime: TimeInterval
     /// The one glyph that speaks for the whole report, by the same rule
     /// `Summary` already applies to the title bar's icon: a failure anywhere
     /// wins, then a pass, then skipped. Recomputed here rather than threaded
@@ -75,7 +101,8 @@ struct RunSummary {
         tally = runs.map(\.tally).reduce(.empty, +)
         devices = runs.enumerated().map { DeviceRow(run: $1, ordinal: $0 + 1) }
         failures = runs.flatMap(\.failureRows)
-        duration = runs.reduce(0) { $0 + $1.duration }
+        duration = Self.wallClock(of: runs)
+        testTime = runs.reduce(0) { $0 + $1.testTime }
         if runs.contains(where: { $0.status == .failure }) {
             overallStatus = .failure
         } else if runs.contains(where: { $0.status == .success }) {
@@ -87,6 +114,29 @@ struct RunSummary {
 }
 
 extension RunSummary {
+    /// The length of the union of the runs' spans, so overlapping time is
+    /// counted once: destinations tested side by side, a modern bundle's one
+    /// span repeated on each of its runs, or the same bundle passed twice.
+    /// Disjoint spans — bundles from separate runs — add up.
+    static func wallClock(of runs: [Run]) -> TimeInterval? {
+        let spans = runs.map(\.interval)
+        guard !spans.isEmpty, !spans.contains(where: { $0 == nil }) else {
+            return nil
+        }
+        let sorted = spans.compactMap { $0 }.sorted { $0.start < $1.start }
+        var total: TimeInterval = 0
+        var current = sorted[0]
+        for span in sorted.dropFirst() {
+            if span.start <= current.end {
+                current = DateInterval(start: current.start, end: max(current.end, span.end))
+            } else {
+                total += current.duration
+                current = span
+            }
+        }
+        return total + current.duration
+    }
+
     /// How many tests landed in each terminal status.
     ///
     /// One field per `Status` case rather than a dictionary keyed by it: the
@@ -251,13 +301,14 @@ extension Run {
         RunSummary.Tally(tests: allTests)
     }
 
-    /// Wall time this run's tests account for.
+    /// The sum of this run's test durations: time the tests account for, not
+    /// time the run took (#541).
     ///
     /// Leaves only — see the note at the top of this file. `allTests` already
     /// flattens the tree to its leaves, so a group's own duration is never
     /// added on top of the cases it contains, and the modern format's null
     /// suite durations cannot reach the total.
-    var duration: TimeInterval {
+    var testTime: TimeInterval {
         allTests.reduce(0) { $0 + $1.duration }
     }
 

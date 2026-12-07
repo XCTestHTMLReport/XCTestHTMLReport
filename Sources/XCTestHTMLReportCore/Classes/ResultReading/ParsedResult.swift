@@ -28,6 +28,36 @@ public struct ParsedRun {
     public let destination: ParsedDestination
     public let logReference: String?
     public let testables: [ParsedTestable]
+    /// When the test action that recorded this run started and ended: the
+    /// run's wall-clock time, as opposed to the sum of its tests' durations,
+    /// which overstates it whenever tests ran in parallel (#541).
+    ///
+    /// Both formats carry it, to the millisecond: legacy as the
+    /// `ActionRecord`'s `startedTime`/`endedTime`, modern as the
+    /// `startTime`/`finishTime` of `get test-results summary`. Measured equal
+    /// on the same bundle. They differ in grain, not in value: legacy has one
+    /// action per destination, while modern states one span for the whole
+    /// bundle, so every run of a multi-destination modern read carries that
+    /// same span. `RunSummary` takes the union of the runs' spans rather than
+    /// their sum for exactly that reason, which makes the two grains add up
+    /// to the same total.
+    ///
+    /// `nil` when the backend could not supply it. That is not a fault —
+    /// the tests are all there — and the header then states only the summed
+    /// test time, labelled as such, rather than passing it off as a duration.
+    public let interval: DateInterval?
+
+    public init(
+        destination: ParsedDestination,
+        logReference: String?,
+        interval: DateInterval? = nil,
+        testables: [ParsedTestable]
+    ) {
+        self.destination = destination
+        self.logReference = logReference
+        self.testables = testables
+        self.interval = interval
+    }
 }
 
 public struct ParsedDestination {

@@ -104,9 +104,10 @@ extension DifferentialTests {
             let legacyHeader = RunSummary(runs: legacy.runs)
             let modernHeader = RunSummary(runs: modern.runs)
             XCTAssertGreaterThan(
-                legacyHeader.duration, 0,
+                legacyHeader.testTime, 0,
                 "\(fixture): a zero total would make the header vacuous"
             )
+            assertWallClocksAgree(fixture: fixture, legacy: legacyHeader, modern: modernHeader)
             XCTAssertEqual(
                 legacyHeader.tally.buckets.map { "\($0.label) \($0.count)" },
                 modernHeader.tally.buckets.map { "\($0.label) \($0.count)" },
@@ -126,6 +127,38 @@ extension DifferentialTests {
             repeatedLeavesCompared, 0,
             "no repeated leaf was compared — the fixtures no longer exercise "
                 + "repetitions, so the per-repetition tolerance is unproven"
+        )
+    }
+
+    /// The header's Duration (#541), which both readers take from the bundle:
+    /// legacy from the `ActionRecord`, modern from `get test-results summary`.
+    /// Both formats store the two instants to the millisecond and they were
+    /// measured equal, so this is held to a millisecond rather than masked —
+    /// the masked `(N.NNs)` shape in the render only absorbs each backend's
+    /// own floating-point subtraction landing either side of a rounding
+    /// boundary.
+    ///
+    /// Present on both, not merely equal: two `nil`s would agree, and a
+    /// header that silently fell back to Test time on every fixture would be
+    /// the bug this figure was added to fix.
+    private func assertWallClocksAgree(
+        fixture: String, legacy: RunSummary, modern: RunSummary
+    ) {
+        guard
+            let legacyDuration = legacy.duration,
+            let modernDuration = modern.duration
+        else {
+            XCTFail(
+                "\(fixture): a backend read no wall-clock time "
+                    + "(legacy \(String(describing: legacy.duration)), "
+                    + "modern \(String(describing: modern.duration)))"
+            )
+            return
+        }
+        XCTAssertGreaterThan(legacyDuration, 0, "\(fixture): a zero Duration is vacuous")
+        XCTAssertEqual(
+            legacyDuration, modernDuration, accuracy: 0.001,
+            "\(fixture): the backends read different start or end times"
         )
     }
 

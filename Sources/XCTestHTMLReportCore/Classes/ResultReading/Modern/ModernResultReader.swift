@@ -83,16 +83,18 @@ struct ModernResultReader: ResultReader {
             // 3.0.0, which read them concurrently. The first pass only records
             // which test nodes the walk visits, in visit order; the reads then
             // run concurrently; the second pass is the same walk consuming the
-            // results in that order. Both passes run `runs(on:from:testCase:)`,
+            // results in that order. Both passes run `runs(on:from:interval:testCase:)`,
             // so they cannot disagree about the order.
+            let interval = readInterval()
+
             var visited: [TestNode] = []
-            _ = runs(on: devices, from: tests) { node in
+            _ = runs(on: devices, from: tests, interval: interval) { node in
                 visited.append(node)
                 return Self.unreadTestCase
             }
             let read = visited.concurrentMap(readIsolated)
             var cursor = read.makeIterator()
-            return ParsedResult(runs: runs(on: devices, from: tests) { _ in
+            return ParsedResult(runs: runs(on: devices, from: tests, interval: interval) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // an empty row instead of crashing the tool.
@@ -113,6 +115,35 @@ struct ModernResultReader: ResultReader {
     }
 
     // MARK: Private
+
+    /// The bundle's wall-clock span, from `get test-results summary` (#541).
+    ///
+    /// One subprocess per bundle, not per test, so it does not move the cost
+    /// `ReaderSubprocessEconomyTests` guards. A failure here costs the report
+    /// its wall-clock figure and nothing else: the header then labels the
+    /// summed test time as what it is. No fault, because nothing the report
+    /// shows is wrong or missing a test — the same reading legacy gets if its
+    /// action somehow recorded an end before its start.
+    private func readInterval() -> DateInterval? {
+        guard
+            let summary = try? client.json(
+                ["get", "test-results", "summary"], as: TestResultsSummary.self
+            ),
+            let start = summary.startTime,
+            let finish = summary.finishTime,
+            finish >= start
+        else {
+            Logger.warning(
+                "No start and finish time for \(client.bundleDescription); "
+                    + "the header will show summed test time only"
+            )
+            return nil
+        }
+        return DateInterval(
+            start: Date(timeIntervalSince1970: start),
+            end: Date(timeIntervalSince1970: finish)
+        )
+    }
 
     /// Stands in for a test case the first walk has not read yet. Never
     /// reaches a report: the first walk's output is discarded.

@@ -188,9 +188,18 @@ enum SyntheticResult {
                 operatingSystemVersion: "1.0"
             ),
             logReference: logReference,
+            interval: interval,
             testables: [ParsedTestable(targetName: "SyntheticTests", groups: [group])]
         )
     }
+
+    /// The run's wall-clock span (#541): 4.25s, deliberately less than the
+    /// 10.50s its tests add up to, which is what a parallel run looks like and
+    /// what makes the header's Duration and Test time tell apart in a test.
+    static let interval = DateInterval(
+        start: Date(timeIntervalSince1970: 0),
+        end: Date(timeIntervalSince1970: 4.25)
+    )
 
     static var parsedResult: ParsedResult {
         ParsedResult(runs: [parsedRun])
@@ -217,6 +226,7 @@ enum SyntheticResult {
                 operatingSystemVersion: "2.0"
             ),
             logReference: base.logReference,
+            interval: base.interval,
             testables: base.testables
         )
     }
