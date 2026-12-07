@@ -83,7 +83,9 @@ final class OutputDirectoryLinkTests: XCTestCase {
         XCTAssertEqual(prefix, "../inputs/R.xcresult")
         // What a browser does with the link opened through the symlink:
         // textual `..` removal against the page URL, then the filesystem.
-        let resolved = report.appendingPathComponent(prefix).standardizedFileURL
+        // `standardized` is textual; `standardizedFileURL` may resolve `..`
+        // through the symlink, which is not what a browser does.
+        let resolved = report.appendingPathComponent(prefix).standardized
         XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.path))
     }
 

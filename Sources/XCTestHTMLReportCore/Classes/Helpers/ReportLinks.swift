@@ -50,10 +50,15 @@ enum ReportLinks {
         return (ascents + to[shared...] + [bundleName]).joined(separator: "/")
     }
 
-    /// Absolute and standardized (`.` and `..` removed) path components,
-    /// with symlinks left as they are.
+    /// Absolute path components with `.` and `..` removed textually, and
+    /// symlinks left as they are.
+    ///
+    /// `standardized`, not `standardizedFileURL`: the latter is documented as
+    /// resolving `..` through the filesystem where it can, which is exactly
+    /// the resolution a browser does not do. `standardized` is RFC 3986's
+    /// textual dot-segment removal, the same a browser applies to the link.
     private static func lexicalComponents(of url: URL) -> [String] {
-        url.absoluteURL.standardizedFileURL.pathComponents.filter { $0 != "/" }
+        url.absoluteURL.standardized.pathComponents.filter { $0 != "/" }
     }
 
     /// Absolute, standardized, symlink-resolved path components, so that
