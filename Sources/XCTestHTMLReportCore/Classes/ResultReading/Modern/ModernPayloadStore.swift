@@ -24,11 +24,19 @@ final class ModernPayloadStore: PayloadProviding {
         }
     }
 
-    init(client: XCResultToolInvoking, bundleURL: URL, faultCollector: FaultCollector) {
+    /// `linkPrefix` is the bundle's path as the report addresses it (see
+    /// `ReportLinks`); nil means the bundle's name, which is right when the
+    /// report is written next to the bundle.
+    init(
+        client: XCResultToolInvoking,
+        bundleURL: URL,
+        faultCollector: FaultCollector,
+        linkPrefix: String? = nil
+    ) {
         self.client = client
         self.faultCollector = faultCollector
         url = bundleURL
-        relativeURL = URL(fileURLWithPath: bundleURL.lastPathComponent)
+        relativeURL = URL(fileURLWithPath: linkPrefix ?? bundleURL.lastPathComponent)
     }
 
     // MARK: Internal
