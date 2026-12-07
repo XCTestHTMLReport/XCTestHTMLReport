@@ -71,6 +71,9 @@ public struct Summary {
             guard let parsed = reader.read() else {
                 Logger.warning("Can't find invocation record for : \(resultPath)")
                 faultCollector.record(.missingInvocationRecord, resultPath)
+                // This bundle's time is unknown, so a Duration over the others
+                // would understate the run (#541).
+                actionSpans = nil
                 // Previously `break`, which silently abandoned every remaining
                 // bundle when multiple were passed.
                 continue
