@@ -27,19 +27,13 @@ enum ReportLinks {
         guard let outputDirectory else {
             return bundleName
         }
-        let bundleDirectory = bundleURL.deletingLastPathComponent()
-        // Siblings are decided on resolved paths, so the same directory
-        // spelled two ways (`/tmp` and `/private/tmp`) keeps the bare name and
-        // the report keeps its bytes.
-        if canonicalComponents(of: outputDirectory) == canonicalComponents(of: bundleDirectory) {
+        let from = canonicalComponents(of: outputDirectory)
+        let to = canonicalComponents(of: bundleURL.deletingLastPathComponent())
+        // Siblings link through the bare name, so the same directory spelled
+        // two ways (`/tmp` and `/private/tmp`) keeps the report's bytes.
+        if from == to {
             return bundleName
         }
-        // The output side is taken as given. A browser resolves `..` against
-        // the page's URL textually, without following symlinks first, so a
-        // path computed from the resolved output directory breaks when that
-        // directory is reached through a symlink.
-        let from = lexicalComponents(of: outputDirectory)
-        let to = bundleComponents(of: bundleDirectory)
         var shared = 0
         while shared < from.count, shared < to.count, from[shared] == to[shared] {
             shared += 1
@@ -48,57 +42,57 @@ enum ReportLinks {
         return (ascents + to[shared...] + [bundleName]).joined(separator: "/")
     }
 
-    /// The bundle directory's components, spelled so that joining them
-    /// textually onto the output path names the directory the readers
-    /// actually export into.
+    /// Escapes the characters that would end or corrupt a relative URL's
+    /// path: `%` (the escape character itself), `#` (starts a fragment) and
+    /// `?` (starts a query). Nothing else is touched — spaces, quotes and
+    /// non-ASCII work unescaped in `src` and `href`, and leaving them alone is
+    /// what keeps a report of an ordinary bundle byte-identical. `/` is a
+    /// separator, never part of a segment here, so it is left alone too.
     ///
-    /// The readers hand the path to the filesystem as given, and the
-    /// filesystem resolves `..` *after* following a symlink before it:
-    /// `/w/alias/../inputs` is `/w/deep/a/inputs` when `alias` links to
-    /// `/w/deep/a/b`, not the `/w/inputs` textual removal gives. So the path
-    /// as given is used only when its textual form resolves to the same
-    /// directory; otherwise the fully resolved path is, which is longer but
-    /// right.
-    private static func bundleComponents(of directory: URL) -> [String] {
-        let lexical = lexicalComponents(of: directory)
-        let lexicalPath = "/" + lexical.joined(separator: "/")
-        guard let real = realPath(directory.path), realPath(lexicalPath) != real else {
-            return lexical
+    /// Applied once, to the whole link as it is rendered (`Attachment.source`),
+    /// so the directories, the bundle's own name and the exported file's name
+    /// are all covered. The prefix itself stays a plain path: the readers
+    /// build file URLs from it.
+    static func encodedPath(_ path: String) -> String {
+        var encoded = ""
+        for character in path {
+            switch character {
+            case "%": encoded += "%25"
+            case "#": encoded += "%23"
+            case "?": encoded += "%3F"
+            default: encoded.append(character)
+            }
         }
-        return real.split(separator: "/").map(String.init)
+        return encoded
     }
 
-    /// `realpath(3)`: the path the filesystem itself reaches, with symlinks
-    /// followed in order and `..` applied after them. Nil when the path does
-    /// not exist.
-    private static func realPath(_ path: String) -> String? {
-        guard let resolved = realpath(path, nil) else {
-            return nil
-        }
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-
-    /// Absolute path components with `.` and `..` removed textually, and
-    /// symlinks left as they are.
+    /// The directory as the filesystem itself spells it: `realpath(3)`, with
+    /// every symlink followed in order and `..` applied after the symlink
+    /// before it, exactly as the readers' exports and the CLI's `index.html`
+    /// write land.
     ///
-    /// `standardized`, not `standardizedFileURL`: the latter is documented as
-    /// resolving `..` through the filesystem where it can, which is exactly
-    /// the resolution a browser does not do. `standardized` is RFC 3986's
-    /// textual dot-segment removal, the same a browser applies to the link.
-    private static func lexicalComponents(of url: URL) -> [String] {
-        url.absoluteURL.standardized.pathComponents.filter { $0 != "/" }
-    }
-
-    /// The filesystem's own spelling of a directory, so that `/tmp/x` and
-    /// `/private/tmp/x`, or `a/./b` and `a/b`, compare equal. Falls back to
-    /// Foundation's resolution for a path that does not exist.
+    /// Both sides are resolved, and the traversal computed between the real
+    /// directories, for three reasons the review of #543 found:
+    /// - `-o alias/../out` writes `index.html` where the filesystem goes, so a
+    ///   link computed from the textual `out` misses.
+    /// - `-o /tmp/x` with a bundle under `/private/tmp/x` shares no textual
+    ///   prefix, and the link climbs to `/` — broken when opened through the
+    ///   real path and after the two directories move together.
+    /// - Real directories are what move together, so links between them are
+    ///   the ones that survive a joint move.
+    ///
+    /// The cost: a report opened through a symlink to its output directory,
+    /// whose target sits at a different depth, resolves `..` from the link's
+    /// spelling and misses. Opened through its real path, it works.
+    ///
+    /// A path that does not exist (only possible from library callers and
+    /// tests) falls back to textual standardization.
     private static func canonicalComponents(of url: URL) -> [String] {
-        if let real = realPath(url.absoluteURL.path) {
-            return real.split(separator: "/").map(String.init)
+        let path = url.absoluteURL.path
+        if let resolved = realpath(path, nil) {
+            defer { free(resolved) }
+            return String(cString: resolved).split(separator: "/").map(String.init)
         }
-        return url.absoluteURL.standardizedFileURL.resolvingSymlinksInPath()
-            .pathComponents
-            .filter { $0 != "/" }
+        return url.absoluteURL.standardized.pathComponents.filter { $0 != "/" }
     }
 }

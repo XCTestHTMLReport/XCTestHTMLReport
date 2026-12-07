@@ -264,7 +264,9 @@ struct Attachment: HTML {
             }
             return "data:\(mimeType);base64,\(data.base64EncodedString())"
         case let .url(url):
-            return url.relativePath
+            // A `#`, `?` or `%` anywhere in the path would otherwise end or
+            // corrupt the link (#543 review).
+            return ReportLinks.encodedPath(url.relativePath)
         case .none:
             return nil
         }
