@@ -34,20 +34,49 @@ enum ReportLinks {
         if canonicalComponents(of: outputDirectory) == canonicalComponents(of: bundleDirectory) {
             return bundleName
         }
-        // The traversal itself is computed on the paths as given. A browser
-        // resolves `..` against the page's URL textually, without following
-        // symlinks first, so a path computed between resolved directories
-        // breaks when the output directory is reached through a symlink.
-        // Joining these components textually onto the output path gives the
-        // bundle's path as given, which the filesystem then resolves.
+        // The output side is taken as given. A browser resolves `..` against
+        // the page's URL textually, without following symlinks first, so a
+        // path computed from the resolved output directory breaks when that
+        // directory is reached through a symlink.
         let from = lexicalComponents(of: outputDirectory)
-        let to = lexicalComponents(of: bundleDirectory)
+        let to = bundleComponents(of: bundleDirectory)
         var shared = 0
         while shared < from.count, shared < to.count, from[shared] == to[shared] {
             shared += 1
         }
         let ascents = Array(repeating: "..", count: from.count - shared)
         return (ascents + to[shared...] + [bundleName]).joined(separator: "/")
+    }
+
+    /// The bundle directory's components, spelled so that joining them
+    /// textually onto the output path names the directory the readers
+    /// actually export into.
+    ///
+    /// The readers hand the path to the filesystem as given, and the
+    /// filesystem resolves `..` *after* following a symlink before it:
+    /// `/w/alias/../inputs` is `/w/deep/a/inputs` when `alias` links to
+    /// `/w/deep/a/b`, not the `/w/inputs` textual removal gives. So the path
+    /// as given is used only when its textual form resolves to the same
+    /// directory; otherwise the fully resolved path is, which is longer but
+    /// right.
+    private static func bundleComponents(of directory: URL) -> [String] {
+        let lexical = lexicalComponents(of: directory)
+        let lexicalPath = "/" + lexical.joined(separator: "/")
+        guard let real = realPath(directory.path), realPath(lexicalPath) != real else {
+            return lexical
+        }
+        return real.split(separator: "/").map(String.init)
+    }
+
+    /// `realpath(3)`: the path the filesystem itself reaches, with symlinks
+    /// followed in order and `..` applied after them. Nil when the path does
+    /// not exist.
+    private static func realPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else {
+            return nil
+        }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     /// Absolute path components with `.` and `..` removed textually, and
@@ -61,10 +90,14 @@ enum ReportLinks {
         url.absoluteURL.standardized.pathComponents.filter { $0 != "/" }
     }
 
-    /// Absolute, standardized, symlink-resolved path components, so that
-    /// `/tmp/x` and `/private/tmp/x`, or `a/./b` and `a/b`, compare equal.
+    /// The filesystem's own spelling of a directory, so that `/tmp/x` and
+    /// `/private/tmp/x`, or `a/./b` and `a/b`, compare equal. Falls back to
+    /// Foundation's resolution for a path that does not exist.
     private static func canonicalComponents(of url: URL) -> [String] {
-        url.absoluteURL.standardizedFileURL.resolvingSymlinksInPath()
+        if let real = realPath(url.absoluteURL.path) {
+            return real.split(separator: "/").map(String.init)
+        }
+        return url.absoluteURL.standardizedFileURL.resolvingSymlinksInPath()
             .pathComponents
             .filter { $0 != "/" }
     }

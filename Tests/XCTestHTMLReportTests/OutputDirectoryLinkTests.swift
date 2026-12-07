@@ -89,6 +89,36 @@ final class OutputDirectoryLinkTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: resolved.path))
     }
 
+    /// The other direction: the *bundle* path runs through a symlink and
+    /// then `..`. The filesystem follows the symlink before applying `..`,
+    /// so the readers export into `deep/a/inputs`, and the link must name
+    /// that directory, not the `inputs` that textual removal of `alias/..`
+    /// would give. A decoy at the textual location makes a wrong link
+    /// resolve to the wrong bundle rather than to nothing.
+    func testBundlePathThroughSymlinkThenParentLinksWhereTheFilesystemGoes() throws {
+        let root = try scratchDirectory()
+        let deep = root.appendingPathComponent("deep/a/b")
+        try FileManager.default.createDirectory(at: deep, withIntermediateDirectories: true)
+        let alias = root.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: deep)
+        let real = root.appendingPathComponent("deep/a/inputs/R.xcresult")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try Data("real".utf8).write(to: real.appendingPathComponent("marker"))
+        let decoy = root.appendingPathComponent("inputs/R.xcresult")
+        try FileManager.default.createDirectory(at: decoy, withIntermediateDirectories: true)
+        let output = root.appendingPathComponent("report")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+
+        let given = URL(fileURLWithPath: alias.path + "/../inputs/R.xcresult")
+        let prefix = ReportLinks.bundlePrefix(bundleURL: given, outputDirectory: output)
+        let resolved = output.appendingPathComponent(prefix)
+            .appendingPathComponent("marker").standardized
+        XCTAssertEqual(
+            try? String(contentsOf: resolved, encoding: .utf8), "real",
+            "\(prefix) does not reach the directory the readers export into"
+        )
+    }
+
     // MARK: End to end
 
     func testLegacyReaderLinksResolveFromAnotherOutputDirectory() throws {
