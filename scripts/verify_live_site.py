@@ -13,9 +13,11 @@ with max-age=600. A deployment that changes the file therefore relies on Pages
 purging the CDN, and the check keeps retrying for longer than one max-age
 before it fails.
 
-Timing: the last fetch starts before WINDOW_SECONDS have passed and is cut off
-FETCH_TIMEOUT_SECONDS later, so a run ends within WINDOW_SECONDS plus
-FETCH_TIMEOUT_SECONDS plus the final verdict. pages.yml's verify job timeout
+Timing: the last fetch starts before WINDOW_SECONDS have passed. A fetch gives
+up once FETCH_DEADLINE_SECONDS have passed, checked between reads. Each read
+blocks for at most SOCKET_TIMEOUT_SECONDS, so a fetch that keeps trickling
+bytes still ends within FETCH_WORST_CASE_SECONDS. A run therefore ends within
+WINDOW_SECONDS plus FETCH_WORST_CASE_SECONDS. pages.yml's verify job timeout
 allows for that, so the explanation below is always printed.
 
 Usage: verify_live_site.py <site-url> <expected-versions-json>
@@ -30,7 +32,11 @@ import urllib.request
 
 CDN_MAX_AGE_SECONDS = 600
 WINDOW_SECONDS = 720
-FETCH_TIMEOUT_SECONDS = 20
+SOCKET_TIMEOUT_SECONDS = 10
+FETCH_DEADLINE_SECONDS = 20
+FETCH_WORST_CASE_SECONDS = FETCH_DEADLINE_SECONDS + SOCKET_TIMEOUT_SECONDS
+# versions.json is a short list of version strings. Anything this size is not it.
+MAX_BYTES = 64 * 1024
 DELAY_SECONDS = 30
 
 FIX = (
@@ -49,9 +55,21 @@ def fail(message):
     sys.exit(1)
 
 
-def fetch(url):
-    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
-        return response.read().decode("utf-8")
+def fetch(url, opener=urllib.request.urlopen, clock=time.monotonic):
+    """Read url, giving up once FETCH_DEADLINE_SECONDS have passed. The socket
+    timeout alone bounds each read, not a body that keeps trickling in."""
+    deadline = clock() + FETCH_DEADLINE_SECONDS
+    body = b""
+    with opener(url, timeout=SOCKET_TIMEOUT_SECONDS) as response:
+        while True:
+            if clock() > deadline:
+                raise TimeoutError(f"no complete response in {FETCH_DEADLINE_SECONDS} s")
+            chunk = response.read(4096)
+            if not chunk:
+                return body.decode("utf-8")
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise ValueError(f"response is over {MAX_BYTES} bytes")
 
 
 def live_versions(site_url, fetcher):

@@ -130,16 +130,56 @@ class VerifyLiveSiteTests(unittest.TestCase):
         verdict, and print the explanation, before the job is killed."""
         clock = Clock()
         hang = urllib.error.URLError("timed out")
-        live = Live(clock, hang, cost=verify_live_site.FETCH_TIMEOUT_SECONDS)
+        live = Live(clock, hang, cost=verify_live_site.FETCH_WORST_CASE_SECONDS)
         code, _, err = self.run_verify(clock, live, ["4.0.0"])
         self.assertEqual(code, 1)
         self.assertIn("push any commit to main", err)
         self.assertLessEqual(
             clock.now,
-            verify_live_site.WINDOW_SECONDS + verify_live_site.FETCH_TIMEOUT_SECONDS,
+            verify_live_site.WINDOW_SECONDS + verify_live_site.FETCH_WORST_CASE_SECONDS,
         )
         self.assertLessEqual(clock.now + JOB_OVERHEAD_SECONDS,
                              verify_job_timeout_seconds())
+
+    def test_a_trickling_response_is_cut_off_at_the_fetch_deadline(self):
+        """Each read returns within the socket timeout, but the body never
+        ends. The fetch must still give up, or a run could outlast the job."""
+        clock = Clock()
+
+        class Trickle:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, size):
+                clock.now += verify_live_site.SOCKET_TIMEOUT_SECONDS - 1
+                return b" "
+
+        with self.assertRaises(TimeoutError):
+            verify_live_site.fetch(SITE, opener=lambda url, timeout: Trickle(),
+                                   clock=clock)
+        self.assertLessEqual(clock.now, verify_live_site.FETCH_WORST_CASE_SECONDS)
+        # TimeoutError is an OSError, so verify retries it like any other.
+        self.assertTrue(issubclass(TimeoutError, OSError))
+
+    def test_a_complete_response_is_read_whole(self):
+        chunks = [b'["4.0', b'.0"]', b""]
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, size):
+                return chunks.pop(0)
+
+        body = verify_live_site.fetch(SITE, opener=lambda url, timeout: Response(),
+                                      clock=Clock())
+        self.assertEqual(body, '["4.0.0"]')
 
     def test_a_late_edge_is_retried_until_it_matches(self):
         clock = Clock()
