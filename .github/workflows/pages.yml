@@ -175,9 +175,10 @@ jobs:
   #
   # The CDN ignores query strings and serves versions.json with max-age=600,
   # so a changed manifest becomes visible only once Pages purges it. The
-  # script retries for 720 s, and its slowest path (each fetch cut off at its
-  # 30 s worst case) ends by about 750 s. Fifteen minutes leaves room for checkout and
-  # start-up, so the job is never killed before it prints why it failed.
+  # script retries for 720 s. Each fetch, connect and TLS included, is cut off
+  # at a 20 s wall-clock deadline, so the slowest path ends by about 740 s.
+  # Fifteen minutes leaves room for checkout and start-up, so the job is never
+  # killed before it prints why it failed.
   # scripts/test_verify_live_site.py holds this number to that budget.
   verify:
     needs: [build, deploy]

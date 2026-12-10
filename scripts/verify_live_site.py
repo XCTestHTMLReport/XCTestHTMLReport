@@ -13,12 +13,13 @@ with max-age=600. A deployment that changes the file therefore relies on Pages
 purging the CDN, and the check keeps retrying for longer than one max-age
 before it fails.
 
-Timing: the last fetch starts before WINDOW_SECONDS have passed. A fetch gives
-up once FETCH_DEADLINE_SECONDS have passed, checked between reads. Each read
-blocks for at most SOCKET_TIMEOUT_SECONDS, so a fetch that keeps trickling
-bytes still ends within FETCH_WORST_CASE_SECONDS. A run therefore ends within
-WINDOW_SECONDS plus FETCH_WORST_CASE_SECONDS. pages.yml's verify job timeout
-allows for that, so the explanation below is always printed.
+Timing: the last fetch starts before WINDOW_SECONDS have passed. Each fetch,
+including DNS, connect, TLS and headers, runs on a daemon thread that is given
+FETCH_DEADLINE_SECONDS and then abandoned. A socket timeout alone would not
+do: it restarts on every byte, and HTTPResponse.read(n) blocks until it has n
+bytes or EOF, so a trickling body could hold one read for many minutes. A run
+therefore ends within WINDOW_SECONDS plus FETCH_DEADLINE_SECONDS. pages.yml's
+verify job timeout allows for that, so the explanation below is always printed.
 
 Usage: verify_live_site.py <site-url> <expected-versions-json>
 """
@@ -26,6 +27,7 @@ Usage: verify_live_site.py <site-url> <expected-versions-json>
 import http.client
 import json
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -34,7 +36,6 @@ CDN_MAX_AGE_SECONDS = 600
 WINDOW_SECONDS = 720
 SOCKET_TIMEOUT_SECONDS = 10
 FETCH_DEADLINE_SECONDS = 20
-FETCH_WORST_CASE_SECONDS = FETCH_DEADLINE_SECONDS + SOCKET_TIMEOUT_SECONDS
 # versions.json is a short list of version strings. Anything this size is not it.
 MAX_BYTES = 64 * 1024
 DELAY_SECONDS = 30
@@ -55,21 +56,30 @@ def fail(message):
     sys.exit(1)
 
 
-def fetch(url, opener=urllib.request.urlopen, clock=time.monotonic):
-    """Read url, giving up once FETCH_DEADLINE_SECONDS have passed. The socket
-    timeout alone bounds each read, not a body that keeps trickling in."""
-    deadline = clock() + FETCH_DEADLINE_SECONDS
-    body = b""
-    with opener(url, timeout=SOCKET_TIMEOUT_SECONDS) as response:
-        while True:
-            if clock() > deadline:
-                raise TimeoutError(f"no complete response in {FETCH_DEADLINE_SECONDS} s")
-            chunk = response.read(4096)
-            if not chunk:
-                return body.decode("utf-8")
-            body += chunk
-            if len(body) > MAX_BYTES:
-                raise ValueError(f"response is over {MAX_BYTES} bytes")
+def fetch(url, opener=urllib.request.urlopen, deadline=FETCH_DEADLINE_SECONDS):
+    """Read url in at most `deadline` seconds of wall-clock time, whatever the
+    network does. A fetch still running at the deadline is left on its daemon
+    thread, which dies with the process, and reported as a timeout."""
+    outcome = {}
+
+    def work():
+        try:
+            with opener(url, timeout=SOCKET_TIMEOUT_SECONDS) as response:
+                outcome["body"] = response.read(MAX_BYTES + 1)
+        except BaseException as error:  # handed to the caller below
+            outcome["error"] = error
+
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(deadline)
+    if worker.is_alive():
+        raise TimeoutError(f"no complete response in {deadline} s")
+    if "error" in outcome:
+        raise outcome["error"]
+    body = outcome["body"]
+    if len(body) > MAX_BYTES:
+        raise ValueError(f"response is over {MAX_BYTES} bytes")
+    return body.decode("utf-8")
 
 
 def live_versions(site_url, fetcher):

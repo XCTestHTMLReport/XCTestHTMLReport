@@ -16,8 +16,11 @@ import http.client
 import io
 import os
 import re
+import socket
 import subprocess
 import sys
+import threading
+import time
 import unittest
 import urllib.error
 
@@ -130,56 +133,16 @@ class VerifyLiveSiteTests(unittest.TestCase):
         verdict, and print the explanation, before the job is killed."""
         clock = Clock()
         hang = urllib.error.URLError("timed out")
-        live = Live(clock, hang, cost=verify_live_site.FETCH_WORST_CASE_SECONDS)
+        live = Live(clock, hang, cost=verify_live_site.FETCH_DEADLINE_SECONDS)
         code, _, err = self.run_verify(clock, live, ["4.0.0"])
         self.assertEqual(code, 1)
         self.assertIn("push any commit to main", err)
         self.assertLessEqual(
             clock.now,
-            verify_live_site.WINDOW_SECONDS + verify_live_site.FETCH_WORST_CASE_SECONDS,
+            verify_live_site.WINDOW_SECONDS + verify_live_site.FETCH_DEADLINE_SECONDS,
         )
         self.assertLessEqual(clock.now + JOB_OVERHEAD_SECONDS,
                              verify_job_timeout_seconds())
-
-    def test_a_trickling_response_is_cut_off_at_the_fetch_deadline(self):
-        """Each read returns within the socket timeout, but the body never
-        ends. The fetch must still give up, or a run could outlast the job."""
-        clock = Clock()
-
-        class Trickle:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def read(self, size):
-                clock.now += verify_live_site.SOCKET_TIMEOUT_SECONDS - 1
-                return b" "
-
-        with self.assertRaises(TimeoutError):
-            verify_live_site.fetch(SITE, opener=lambda url, timeout: Trickle(),
-                                   clock=clock)
-        self.assertLessEqual(clock.now, verify_live_site.FETCH_WORST_CASE_SECONDS)
-        # TimeoutError is an OSError, so verify retries it like any other.
-        self.assertTrue(issubclass(TimeoutError, OSError))
-
-    def test_a_complete_response_is_read_whole(self):
-        chunks = [b'["4.0', b'.0"]', b""]
-
-        class Response:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def read(self, size):
-                return chunks.pop(0)
-
-        body = verify_live_site.fetch(SITE, opener=lambda url, timeout: Response(),
-                                      clock=Clock())
-        self.assertEqual(body, '["4.0.0"]')
 
     def test_a_late_edge_is_retried_until_it_matches(self):
         clock = Clock()
@@ -216,6 +179,112 @@ class VerifyLiveSiteTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, args)
             self.assertIn("::error::", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
+
+
+class Server:
+    """A local HTTP server on a raw socket, so a test controls every byte and
+    every pause. The fetch under test is real urllib, whose HTTPResponse.read(n)
+    blocks until it has n bytes; a fake that returns one byte per read would
+    hide exactly the overrun these tests exist for.
+
+    Modes: "ok" answers at once; "length" and "chunked" send headers and then
+    trickle the body a byte at a time; "silent" accepts and never answers."""
+
+    BODY = b'["4.0.0", "3.0.0", "2.2.0"]'
+    BYTE_INTERVAL = 0.2
+
+    def __init__(self, mode):
+        self.mode = mode
+        self.stop = threading.Event()
+        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}/versions.json"
+        threading.Thread(target=self.accept, daemon=True).start()
+
+    def close(self):
+        self.stop.set()
+        self.listener.close()
+
+    def accept(self):
+        while not self.stop.is_set():
+            try:
+                conn, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self.serve, args=(conn,), daemon=True).start()
+
+    def trickle(self, conn, data):
+        for byte in data:
+            if self.stop.wait(self.BYTE_INTERVAL):
+                return
+            conn.sendall(bytes([byte]))
+
+    def serve(self, conn):
+        with conn:
+            try:
+                conn.recv(65536)
+                if self.mode == "silent":
+                    self.stop.wait()
+                elif self.mode == "ok":
+                    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n"
+                                 b"Connection: close\r\n\r\n%s" % (len(self.BODY), self.BODY))
+                elif self.mode == "length":
+                    conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n"
+                                 b"Connection: close\r\n\r\n" % len(self.BODY))
+                    self.trickle(conn, self.BODY)
+                elif self.mode == "chunked":
+                    conn.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n"
+                                 b"Connection: close\r\n\r\n")
+                    self.trickle(conn, b"%x\r\n%s\r\n0\r\n\r\n" % (len(self.BODY), self.BODY))
+            except OSError:
+                pass
+
+
+class FetchDeadlineTests(unittest.TestCase):
+    """Real urllib against Server. Untouched, each trickling body takes over
+    five seconds; the fetch is given one."""
+
+    DEADLINE = 1.0
+    # Thread start-up and scheduling on a loaded CI runner.
+    SLACK = 1.0
+
+    def serve(self, mode):
+        server = Server(mode)
+        self.addCleanup(server.close)
+        return server.url
+
+    def timed_fetch(self, url):
+        started = time.monotonic()
+        try:
+            return verify_live_site.fetch(url, deadline=self.DEADLINE), None, \
+                time.monotonic() - started
+        except Exception as error:  # the test asserts on its type
+            return None, error, time.monotonic() - started
+
+    def assertCutOff(self, mode):
+        self.assertGreater(len(Server.BODY) * Server.BYTE_INTERVAL, 5 * self.DEADLINE)
+        body, error, elapsed = self.timed_fetch(self.serve(mode))
+        self.assertIsNone(body)
+        self.assertIsInstance(error, TimeoutError)
+        self.assertLess(elapsed, self.DEADLINE + self.SLACK)
+
+    def test_a_trickling_content_length_body_is_cut_off(self):
+        self.assertCutOff("length")
+
+    def test_a_trickling_chunked_body_is_cut_off(self):
+        self.assertCutOff("chunked")
+
+    def test_a_server_that_never_answers_is_cut_off(self):
+        """The deadline covers connect and headers too, not just the body."""
+        self.assertCutOff("silent")
+
+    def test_a_prompt_response_is_read_whole(self):
+        body, error, _ = self.timed_fetch(self.serve("ok"))
+        self.assertIsNone(error)
+        self.assertEqual(body, Server.BODY.decode())
+
+    def test_a_timeout_is_retried_by_verify(self):
+        """TimeoutError is an OSError, which live_versions treats as "not yet"."""
+        self.assertTrue(issubclass(TimeoutError, OSError))
 
 
 if __name__ == "__main__":
