@@ -168,10 +168,21 @@ jobs:
   # earlier artifact live. v4.0.0 was lost that way: its tag was main's head,
   # which had deployed three days before without it. This job reads the live
   # site back and fails if this run's versions are not what it serves.
+  #
+  # Once this exists, the release run for a tag on main's head goes red by
+  # design, and so does "Re-run all jobs" of a main run after the store has
+  # changed. Either way the fix is to push any commit to main.
+  #
+  # The CDN ignores query strings and serves versions.json with max-age=600,
+  # so a changed manifest becomes visible only once Pages purges it. The
+  # script retries for 720 s, and its slowest path (each fetch timing out at
+  # 20 s) ends by about 740 s. Fifteen minutes leaves room for checkout and
+  # start-up, so the job is never killed before it prints why it failed.
+  # scripts/test_verify_live_site.py holds this number to that budget.
   verify:
     needs: [build, deploy]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

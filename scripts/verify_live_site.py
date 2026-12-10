@@ -7,10 +7,16 @@ leaves the earlier artifact live. That happened to v4.0.0. The tag pointed at
 the commit main had deployed three days before, so the release run went green
 while /v/4.0.0/ stayed a 404. This check turns that into a failure.
 
-It compares the live versions.json with the one this run assembled. Each run
-writes a different query string, so a CDN entry cached under an earlier one
-cannot answer it. GitHub's edge can still be slow to pick up a new deployment,
-so the check retries before it fails.
+It compares the live versions.json with the one this run assembled. The Pages
+CDN ignores query strings and request cache headers, and serves versions.json
+with max-age=600. A deployment that changes the file therefore relies on Pages
+purging the CDN, and the check keeps retrying for longer than one max-age
+before it fails.
+
+Timing: the last fetch starts before WINDOW_SECONDS have passed and is cut off
+FETCH_TIMEOUT_SECONDS later, so a run ends within WINDOW_SECONDS plus
+FETCH_TIMEOUT_SECONDS plus the final verdict. pages.yml's verify job timeout
+allows for that, so the explanation below is always printed.
 
 Usage: verify_live_site.py <site-url> <expected-versions-json>
 """
@@ -21,16 +27,20 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import uuid
 
-ATTEMPTS = 10
+CDN_MAX_AGE_SECONDS = 600
+WINDOW_SECONDS = 720
+FETCH_TIMEOUT_SECONDS = 20
 DELAY_SECONDS = 30
 
-SAME_SHA_HINT = (
-    "If this run deployed a commit that had already been deployed (a release "
-    "tag on main's head, or a re-dispatch with no new commit), Pages kept the "
-    "earlier artifact. The next commit to main republishes the whole store. "
-    "See docs/learnings/pages-deploys-are-keyed-by-commit.md."
+FIX = (
+    "To publish it, push any commit to main: re-running this run deploys the "
+    "same SHA again and changes nothing."
+)
+WHY = (
+    "Pages keeps the earlier artifact when a run deploys a commit that was "
+    "already deployed (a release tag on main's head, or a rerun with no new "
+    "commit). See docs/learnings/pages-deploys-are-keyed-by-commit.md."
 )
 
 
@@ -40,14 +50,13 @@ def fail(message):
 
 
 def fetch(url):
-    request = urllib.request.Request(url, headers={"Cache-Control": "no-cache"})
-    with urllib.request.urlopen(request, timeout=30) as response:
+    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
         return response.read().decode("utf-8")
 
 
 def live_versions(site_url, fetcher):
-    """What the live site declares, or None when it cannot be read yet."""
-    url = f"{site_url.rstrip('/')}/versions.json?verify={uuid.uuid4().hex}"
+    """What the live site declares, or None when it cannot be read."""
+    url = f"{site_url.rstrip('/')}/versions.json"
     try:
         return json.loads(fetcher(url))
     # HTTPException covers a truncated body (IncompleteRead), which is neither
@@ -59,20 +68,26 @@ def live_versions(site_url, fetcher):
 
 
 def verify(site_url, expected, fetcher=fetch, sleep=time.sleep,
-           attempts=ATTEMPTS, delay=DELAY_SECONDS):
-    live = None
-    for attempt in range(1, attempts + 1):
+           clock=time.monotonic, window=WINDOW_SECONDS, delay=DELAY_SECONDS):
+    deadline = clock() + window
+    attempt = 0
+    while True:
+        attempt += 1
         live = live_versions(site_url, fetcher)
         if live == expected:
             print(f"live site declares {len(expected)} version(s), as deployed")
             return
-        print(f"attempt {attempt}/{attempts}: live site declares {live!r}, "
+        print(f"attempt {attempt}: live site declares {live!r}, "
               f"expected {expected!r}")
-        if attempt < attempts:
-            sleep(delay)
+        # Never sleep past the deadline, so the last fetch still starts inside
+        # the window.
+        remaining = deadline - clock()
+        if remaining <= 0:
+            break
+        sleep(min(delay, remaining))
     fail(
-        f"the live site still declares {live!r} after {attempts} attempts; "
-        f"this run deployed {expected!r}. {SAME_SHA_HINT}"
+        f"the live site still declares {live!r} after {window} s; this run "
+        f"deployed {expected!r}. {FIX} {WHY}"
     )
 
 
