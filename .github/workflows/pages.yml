@@ -32,8 +32,10 @@ permissions:
 # GitHub keeps at most one *pending* run per group even with
 # cancel-in-progress: false, so a release deploy waiting behind a merge run can
 # be cancelled by the next merge and report cancelled. Nothing is lost — the
-# store already holds the version and the next merge republishes it — and
-# `gh workflow run "Demo Site" --ref main` fixes it immediately.
+# store already holds the version and the next merge republishes it. A manual
+# `gh workflow run "Demo Site" --ref main` helps only when main has moved since
+# its last deploy: a redeploy of an already-deployed commit leaves the old site
+# live (see the verify job).
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -41,6 +43,8 @@ concurrency:
 jobs:
   build:
     runs-on: macos-latest
+    outputs:
+      versions: ${{ steps.assemble.outputs.versions }}
     # One to two minutes on a fixture cache hit. A miss generates the fixtures
     # here, which has taken up to sixteen minutes on its own and puts a healthy
     # run near twenty. Timing out would cancel the deploy and skip the cache
@@ -129,7 +133,12 @@ jobs:
     # replaces the entire site, so publishing a truncated tree would delete
     # released versions in a run that still reported success.
     - name: Assemble and verify the site
-      run: python3 scripts/assemble_site.py _site
+      id: assemble
+      run: |
+        python3 scripts/assemble_site.py _site
+        # What the verify job expects the live site to declare once the
+        # deployment has taken.
+        echo "versions=$(python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))))' _site/versions.json)" >> "$GITHUB_OUTPUT"
 
     - name: Upload Pages artifact
       uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -144,6 +153,8 @@ jobs:
     permissions:
       pages: write
       id-token: write
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -151,3 +162,37 @@ jobs:
     - name: Deploy to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # deploy-pages names the Pages deployment after GITHUB_SHA. A second deploy
+  # under a commit that was already deployed reports success but leaves the
+  # earlier artifact live. v4.0.0 was lost that way: its tag was main's head,
+  # which had deployed three days before without it. This job reads the live
+  # site back and fails if this run's versions are not what it serves.
+  #
+  # Once this exists, the release run for a tag on main's head goes red by
+  # design, and so does "Re-run all jobs" of a main run after the store has
+  # changed. Either way the fix is to push any commit to main.
+  #
+  # The CDN ignores query strings and serves versions.json with max-age=600,
+  # so a changed manifest becomes visible only once Pages purges it. The
+  # script retries for 720 s. Each fetch, connect and TLS included, is cut off
+  # at a 20 s wall-clock deadline, so the slowest path ends by about 740 s.
+  # Fifteen minutes leaves room for checkout and start-up, so the job is never
+  # killed before it prints why it failed.
+  # scripts/test_verify_live_site.py holds this number to that budget.
+  verify:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.render-ref || github.sha }}
+        persist-credentials: false
+        sparse-checkout: scripts
+
+    - name: Verify the live site
+      env:
+        PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        VERSIONS: ${{ needs.build.outputs.versions }}
+      run: python3 scripts/verify_live_site.py "$PAGE_URL" "$VERSIONS"
