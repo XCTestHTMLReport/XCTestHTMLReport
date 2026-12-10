@@ -9,6 +9,13 @@ name: Demo Site (release)
 # they existed *at the tag*, while `render-ref: main` means the sources and
 # scripts/assemble_site.py come from main. A future change to the assembler's
 # CLI can therefore break releases cut before that change.
+#
+# The deploy is named after the tagged commit, and a commit that main already
+# deployed cannot be deployed again: Pages reports success and keeps the old
+# site (docs/learnings/pages-deploys-are-keyed-by-commit.md). A tag on main's
+# head, the usual case, therefore lands in the store but not on the site until
+# the next commit to main deploys. pages.yml's verify job fails the run when
+# that happens, so it is never silent.
 on:
   push:
     tags:
