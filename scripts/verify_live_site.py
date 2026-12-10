@@ -15,6 +15,7 @@ so the check retries before it fails.
 Usage: verify_live_site.py <site-url> <expected-versions-json>
 """
 
+import http.client
 import json
 import sys
 import time
@@ -49,7 +50,10 @@ def live_versions(site_url, fetcher):
     url = f"{site_url.rstrip('/')}/versions.json?verify={uuid.uuid4().hex}"
     try:
         return json.loads(fetcher(url))
-    except (urllib.error.URLError, OSError, ValueError) as error:
+    # HTTPException covers a truncated body (IncompleteRead), which is neither
+    # an OSError nor a URLError.
+    except (urllib.error.URLError, http.client.HTTPException, OSError,
+            ValueError) as error:
         print(f"could not read {url}: {error}")
         return None
 

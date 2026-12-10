@@ -9,6 +9,7 @@ Run: python3 -m unittest discover -s scripts -p 'test_*.py'
 """
 
 import contextlib
+import http.client
 import io
 import os
 import subprocess
@@ -75,6 +76,12 @@ class VerifyLiveSiteTests(unittest.TestCase):
         code, _, _, sleeps = self.run_verify(live, ["4.0.0"], attempts=5)
         self.assertEqual(code, 0)
         self.assertEqual(len(sleeps), 2)
+
+    def test_a_truncated_response_is_retried(self):
+        live = Live(http.client.IncompleteRead(b'["4.0'), '["4.0.0"]')
+        code, _, err, sleeps = self.run_verify(live, ["4.0.0"], attempts=3)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(sleeps), 1)
 
     def test_each_attempt_bypasses_the_cdn_with_a_fresh_query(self):
         live = Live("[]")
