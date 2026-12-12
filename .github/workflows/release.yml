@@ -106,10 +106,23 @@ jobs:
           echo "bin_path=.build/universal/release/xchtmlreport"
         } >> "$GITHUB_OUTPUT"
 
+    # The stamp below fixes this binary only. Homebrew, Mint and `swift build`
+    # from the tarball build the tag's source as committed, and v4.0.0's said
+    # 4.0.0-pre. A stable tag must point at a commit whose Version.swift
+    # already says X.Y.Z; this fails before anything is built when it does
+    # not. Candidates pass (the script says why). A dry run has no tag.
+    - name: Check the tagged commit carries its version
+      if: github.event_name == 'push'
+      env:
+        TAG: ${{ github.ref_name }}
+      run: python3 scripts/check_release_version.py "$TAG"
+
     - name: Stamp version into the binary
       # Version.swift was only ever written by the post-release bump job, so the
       # released binary reported whatever happened to be on main rather than the
       # tag it was built from. Stamping here makes `--version` match the tag.
+      # For a stable tag the check above has already made this a no-op; for a
+      # candidate and a dry run it is what sets the version.
       run: |
         echo "let version = \"${{ steps.metadata.outputs.version }}\"" \
           > Sources/XCTestHTMLReport/Version.swift
@@ -598,8 +611,9 @@ jobs:
       # version-bump branch from this checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
 
-      # Bumps the patch component only. Major and minor bumps are deliberate
-      # decisions and are made by hand before tagging.
+      # Bumps the patch component only, to the next -pre (v4.0.0 gives
+      # 4.0.1-pre.<sha>). Setting the exact X.Y.Z before tagging, major and
+      # minor alike, is done by hand: docs/releasing.md, step 3.
       - name: Get next version
         uses: reecetech/version-increment@28d33de033e97a304f77238d6a5db26039ca15d6 # 2026.8.4
         id: version

@@ -12,6 +12,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [One pending run per concurrency group](one-pending-run-per-concurrency-group.md) — a ref-keyed group drops runs on `main`
 - [The release job is unreachable by the dry run](release-job-is-unreachable-by-dry-run.md) — it builds and signs; attesting, publishing and the second artifact hand-off wait for a tag
 - [A tag's shape reaches the package managers](tag-shape-reaches-package-managers.md) — Mint, Homebrew and version-increment each parse tags their own way
+- [Source builds skip the version stamp](source-builds-skip-the-version-stamp.md) — the workflow stamps its binary; Homebrew and Mint build the tag as committed
 - [Pages deployments are keyed by commit](pages-deploys-are-keyed-by-commit.md) — redeploying an already-deployed SHA reports success and changes nothing
 
 ## Reading bundles and testing
