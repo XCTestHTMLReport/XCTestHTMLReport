@@ -114,8 +114,8 @@ curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/downloa
   xchtmlreport --version
 ```
 
-Release tags carry a `v` (`v4.0.0`) and the file name does not. Tags before
-4.0.0 have no `v`, so for 3.0.0 the download path is
+Release tags carry a `v` (`v4.0.0`) and the file name does not. Tags up to
+`4.0.0rc1` have no `v`, so for 3.0.0 the download path is
 `releases/download/${VERSION}/`.
 
 The zip extracts to `release/xchtmlreport`; move it anywhere on your `PATH`.
