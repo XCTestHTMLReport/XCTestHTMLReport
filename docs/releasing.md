@@ -60,8 +60,8 @@ Two things about those package managers and the tag scheme:
 4. Tag the commit and push the tag:
 
    ```bash
-   git tag v4.0.0
-   git push origin v4.0.0
+   git tag v4.0.1
+   git push origin v4.0.1
    ```
 
    or, for a candidate:

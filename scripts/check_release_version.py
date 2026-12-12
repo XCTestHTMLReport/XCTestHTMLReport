@@ -31,8 +31,12 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join("Sources", "XCTestHTMLReport", "Version.swift")
 
-STABLE_TAG = re.compile(r"^v(\d+\.\d+\.\d+)$")
-CANDIDATE_TAG = re.compile(r"^v\d+\.\d+\.\d+-[0-9A-Za-z.-]+$")
+# Semver 2.0.0's core and pre-release grammar, as the release workflow's
+# Generate Metadata step spells it, so a tag this passes is one it accepts.
+_CORE = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+_IDENT = r"(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+STABLE_TAG = re.compile(rf"^v({_CORE})$")
+CANDIDATE_TAG = re.compile(rf"^v{_CORE}-{_IDENT}(\.{_IDENT})*$")
 # The shape Homebrew's inreplace depends on, anchored to a whole line.
 VERSION_LINE = re.compile(r'^let version = "(.*)"$', re.MULTILINE)
 

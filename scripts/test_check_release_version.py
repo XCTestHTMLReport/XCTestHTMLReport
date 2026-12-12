@@ -93,7 +93,8 @@ class CheckReleaseVersionTests(unittest.TestCase):
 
     def test_unprefixed_and_old_style_tags_are_refused(self):
         self.write('let version = "4.0.1"\n')
-        for tag in ("4.0.1", "4.0.0rc1", "v4.0", "main"):
+        # The last three are refused by the workflow's semver check too.
+        for tag in ("4.0.1", "4.0.0rc1", "v4.0", "main", "v4.0.1-01", "v04.0.1", "v4.0.1-rc..1"):
             with self.subTest(tag=tag):
                 self.assertFails(self.run_check(tag), "is not a release tag")
 
