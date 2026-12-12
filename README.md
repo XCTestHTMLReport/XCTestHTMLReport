@@ -11,7 +11,7 @@
 
 Xcode-like HTML report for Unit and UI Tests
 
-**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/)** — rendered from this repository's own sample test run, republished on every merge to `main`, so it shows the upcoming 4.0 report rather than the 3.0.0 one.
+**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/)** — rendered from this repository's own sample test run, republished on every merge to `main`, so it shows the report as `main` renders it.
 
 ![screenshot](https://i.imgur.com/NHRzoXG.jpg)
 
@@ -54,9 +54,9 @@ Xcode-like HTML report for Unit and UI Tests
     newer released Xcode when GitHub's runners offer one ahead of the stable
     image. Bundles from older Xcode versions are not tested.
 
-The latest release is **3.0.0**, and that is what Homebrew and Mint install.
-Anything below marked **since 4.0** is on `main` only until 4.0 is released;
-install from `main` to use it.
+The latest release is **4.0.0**. Homebrew may install 3.0.0 until
+[its 4.0.0 update](https://github.com/Homebrew/homebrew-core/pull/331702)
+merges. Anything below marked **since 4.0** is not in 3.0.0.
 
 
 ## Installation
@@ -87,9 +87,9 @@ Install the newest release
 mint install XCTestHTMLReport/XCTestHTMLReport
 ```
 
-Mint counts release candidates (`v4.0.0-rc.2`) as releases, so while one is
-the newest tag this installs it. Pin a version to choose:
-`mint install XCTestHTMLReport/XCTestHTMLReport@3.0.0`.
+Mint counts release candidates (`v4.0.0-rc.2`) as releases, so whenever one
+is the newest tag this installs it. Pin a tag to choose:
+`mint install XCTestHTMLReport/XCTestHTMLReport@v4.0.0`, or `@3.0.0` for 3.x.
 
 Install latest from `main` branch
 
@@ -104,8 +104,8 @@ has `xchtmlreport-<version>.zip` attached: a universal (arm64 and x86_64)
 binary, signed with a Developer ID and notarized by Apple.
 
 ```bash
-VERSION=3.0.0
-curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/download/${VERSION}/xchtmlreport-${VERSION}.zip" &&
+VERSION=4.0.0
+curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/download/v${VERSION}/xchtmlreport-${VERSION}.zip" &&
   unzip "xchtmlreport-${VERSION}.zip" &&
   codesign --verify --strict --verbose \
     -R='anchor apple generic and certificate leaf[subject.OU] = "352UZEKYPP"' \
@@ -114,8 +114,9 @@ curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/downloa
   xchtmlreport --version
 ```
 
-From 4.0.0 on, release tags carry a `v` (`v4.0.0`) and the file name does
-not, so for those the download path is `releases/download/v${VERSION}/`.
+Release tags carry a `v` (`v4.0.0`) and the file name does not. Tags before
+4.0.0 have no `v`, so for 3.0.0 the download path is
+`releases/download/${VERSION}/`.
 
 The zip extracts to `release/xchtmlreport`; move it anywhere on your `PATH`.
 The `-R` requirement checks that the binary was signed by this project's
