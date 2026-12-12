@@ -46,8 +46,9 @@ Xcode-like HTML report for Unit and UI Tests
 ## Requirements
 
 -   macOS 10.15 is the declared deployment target; nothing that old is tested.
--   Xcode, because result bundles are read through `xcrun xcresulttool`. The
-    Homebrew formula needs Xcode 14 or later to build.
+-   Xcode, because result bundles are read through `xcrun xcresulttool`.
+    Building from source, which is what Homebrew and Mint do, needs Xcode 16
+    or later: SwiftSoup and swift-argument-parser require Swift tools 6.0.
 -   Every change is built with Xcode 16 and with the latest stable Xcode, and
     tested against result bundles produced by the latest stable Xcode, plus a
     newer released Xcode when GitHub's runners offer one ahead of the stable

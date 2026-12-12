@@ -21,7 +21,7 @@ Two things about those package managers and the tag scheme:
   `url` is `…/archive/refs/tags/3.0.0.tar.gz`, and the autobump (and
   `homebrew-bump.yml`, which calls the same `brew bump-formula-pr
   --version`) rewrites it by replacing `3.0.0` with `4.0.0`, giving a
-  `refs/tags/4.0.0.tar.gz` that does not exist. Step 5 below makes that one
+  `refs/tags/4.0.0.tar.gz` that does not exist. Step 6 below makes that one
   bump by hand. Once the formula's URL carries the `v`, the replacement works
   again for every release after it.
 
@@ -34,7 +34,30 @@ Two things about those package managers and the tag scheme:
    `docs/release-notes/X.Y.Z.md`. A release candidate and its final release
    share the one file. Without it the release carries GitHub's generated notes
    alone.
-3. Tag the commit and push the tag:
+3. **For a final release,** land a pull request that sets
+   `Sources/XCTestHTMLReport/Version.swift` to the exact version, and tag the
+   commit it merges as:
+
+   ```bash
+   echo 'let version = "4.0.1"' > Sources/XCTestHTMLReport/Version.swift
+   ```
+
+   Homebrew, Mint and `swift build` from the release tarball build the tag's
+   source, and report whatever that file says; only the attached binary is
+   stamped by the workflow. Keep the line in exactly this shape: the Homebrew
+   formula rewrites it with an `inreplace` matching `/let version = ".*"/`.
+   Before tagging, check the commit you are about to tag:
+
+   ```bash
+   python3 scripts/check_release_version.py v4.0.1
+   ```
+
+   The workflow runs the same check first and fails, building nothing, when a
+   `vX.Y.Z` tag points at a commit that says anything else. If that happens,
+   no release exists yet: delete the tag, land the version, and tag again. A
+   candidate needs no such pull request; the workflow stamps its binary, and
+   its source build reports whatever `main` said.
+4. Tag the commit and push the tag:
 
    ```bash
    git tag v4.0.0
@@ -58,12 +81,14 @@ Two things about those package managers and the tag scheme:
    "Latest". Tags up to `4.0.0rc1` used the older unprefixed `X.Y.Z` and
    `X.Y.ZrcN` forms; they keep their names, and a tag in either form on a new
    commit triggers nothing.
-4. After a final release the workflow opens a pull request bumping
-   `Version.swift` to the next patch version. Major and minor bumps are made by
-   hand before tagging. A candidate gets no bump: the action that proposes the
+5. After a final release the workflow opens a pull request bumping
+   `Version.swift` to the next patch pre-release (`v4.0.0` gives
+   `4.0.1-pre.<sha>`), so builds from `main` never claim a released version.
+   Merge it. A major or minor release is still set by hand in step 3. A
+   candidate gets no bump: the action that proposes the
    next version ignores pre-release tags, so after `v4.0.0-rc.2` it would
    propose 3.0.1.
-5. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
+6. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
    a homebrew-core pull request, to `…/archive/refs/tags/v4.0.0.tar.gz` with its
    `sha256`. `brew bump-formula-pr` refuses an autobumped formula, and its URL
    rewrite would produce `refs/tags/4.0.0.tar.gz`, which 404s
