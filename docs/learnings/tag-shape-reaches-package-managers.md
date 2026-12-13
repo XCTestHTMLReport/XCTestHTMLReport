@@ -14,7 +14,8 @@ consumer parses tags its own way, and moving from `X.Y.ZrcN` to
   first v-prefixed final needs a formula bump made by hand.
 - **reecetech/version-increment** reads only tags matching `^v?X.Y.Z$`, so
   it skips every pre-release, semver or not. That is why `bump_version`
-  still does not run after a candidate.
+  never ran after a candidate. (The bump now computes its version itself, in
+  `scripts/cut_release.py`, and still skips candidates.)
 
 **Before changing the tag shape, run each consumer's own parser over the new
 tags.** Do not reason from "it's semver now".

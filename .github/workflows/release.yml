@@ -17,7 +17,8 @@ on:
   #
   # A manual run is always a dry run: there is no input that makes it publish.
   # The `release` and `bump_version` jobs run on a tag push and on nothing
-  # else. (There used to be a `dry_run` checkbox here. Nothing read it, and
+  # else. (cut-release.yml, the release button, publishes by creating the tag,
+  # so its releases come through the tag push too.) (There used to be a `dry_run` checkbox here. Nothing read it, and
   # unticking it changed nothing, which is not what a checkbox promises.)
   #
   # Run it from `main`. The `sign` job below belongs to the `release`
@@ -35,7 +36,7 @@ on:
 
 # Declared per job rather than at workflow level, so no job silently inherits
 # a grant it does not need: the build and the signing job only read,
-# publishing writes releases, and the version bump also opens a pull request.
+# publishing writes releases, and the version bump only dispatches a workflow.
 #
 # Building and signing are separate jobs on separate machines, on purpose.
 # `swift build` compiles this package and its third-party dependencies --
@@ -60,8 +61,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        # Nothing in this job pushes. bump_version's checkout keeps its
-        # credentials, because create-pull-request pushes a branch from it.
+        # Nothing in this job pushes.
         persist-credentials: false
 
     - name: Setup Xcode version
@@ -590,48 +590,28 @@ jobs:
         fi
         gh release create "$TAG" "${args[@]}" application/xchtmlreport-*
 
+  # The bump itself is made by bump-version.yml, the one bump path for a tag
+  # pushed by hand and one cut by the Cut release button alike. It opens its
+  # pull request as the release App, whose key belongs to the `cut-release`
+  # environment, and that environment admits main only: a job in this run,
+  # whose ref is the tag, would be refused it. So this job only asks for the
+  # bump, with a workflow_dispatch on main -- the one event this run's
+  # GITHUB_TOKEN can cause that still starts a workflow.
   bump_version:
     runs-on: ubuntu-latest
     needs: [build, release]
     permissions:
-      contents: write
-      pull-requests: write
-    # Never bump after a release candidate. Beyond making no sense on its own
-    # terms, version-increment cannot see a candidate at all: it takes the
-    # current version from the highest tag matching ^v?X.Y.Z$ and skips every
-    # pre-release, whatever its form. After 3.0.0rc1 that proposed 2.5.2, and
-    # after v4.0.0-rc.2 it would propose 3.0.1 -- the last stable tag plus one,
-    # behind the candidate just published. After a final tag it reads the
-    # tag correctly, v prefix or not (v4.0.0 gives 4.0.1, plus the
-    # -pre.<sha> label it adds to any run whose ref is not main), and that is
-    # the only time this job runs.
+      actions: write
+    # Never bump after a release candidate: after v4.1.0-rc.1, main moves on
+    # with the final release's version pull request, not a patch bump of the
+    # last stable tag. scripts/cut_release.py refuses a candidate as well.
     if: github.event_name == 'push' && needs.build.outputs.prerelease != 'true'
     steps:
-      # Keeps its credentials on purpose: create-pull-request pushes the
-      # version-bump branch from this checkout.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
-
-      # Bumps the patch component only, to the next -pre (v4.0.0 gives
-      # 4.0.1-pre.<sha>). Setting the exact X.Y.Z before tagging, major and
-      # minor alike, is done by hand: docs/releasing.md, step 3.
-      - name: Get next version
-        uses: reecetech/version-increment@28d33de033e97a304f77238d6a5db26039ca15d6 # 2026.8.4
-        id: version
-        with:
-          scheme: semver
-          increment: patch
-
-      - name: Write version file
-        run: echo 'let version = "${{ steps.version.outputs.version }}"' > Sources/XCTestHTMLReport/Version.swift
-
-      - name: Create Pull Request
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
-        with:
-          title: "${{ steps.version.outputs.version }} Version Bump"
-          body: "Bumping version from ${{ steps.version.outputs.current-version }} to ${{ steps.version.outputs.version }}"
-          commit-message: "${{ steps.version.outputs.version }} version bump"
-          branch: "version-bump/${{ steps.version.outputs.version }}"
-          add-paths: Sources/XCTestHTMLReport/Version.swift
-          reviewers: tylervick
-          base: main
-
+      - name: Ask bump-version.yml to open the bump pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh workflow run bump-version.yml --ref main -f tag="$TAG"
+          echo "::notice::asked bump-version.yml to bump main past ${TAG}"

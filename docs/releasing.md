@@ -1,7 +1,10 @@
 # Releasing
 
-A release is cut by pushing a tag. [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-does the rest: it builds a universal `xchtmlreport`, signs it with a Developer
+A release is cut by a tag. The *Cut release* button
+([below](#cutting-a-release)) sets the version and creates the tag; pushing one
+by hand still works. Either way the tag push starts
+[`.github/workflows/release.yml`](../.github/workflows/release.yml), which does
+the rest: it builds a universal `xchtmlreport`, signs it with a Developer
 ID Application certificate, has Apple notarize it, attests where it was built,
 and publishes it as a GitHub release.
 
@@ -21,20 +24,82 @@ Two things about those package managers and the tag scheme:
   `url` is `…/archive/refs/tags/3.0.0.tar.gz`, and the autobump (and
   `homebrew-bump.yml`, which calls the same `brew bump-formula-pr
   --version`) rewrites it by replacing `3.0.0` with `4.0.0`, giving a
-  `refs/tags/4.0.0.tar.gz` that does not exist. Step 6 below makes that one
+  `refs/tags/4.0.0.tar.gz` that does not exist. Step 5 below makes that one
   bump by hand. Once the formula's URL carries the `v`, the replacement works
   again for every release after it.
 
 ## Cutting a release
 
-1. Run a [dry run](#dry-run) from `main` and see it pass. The credentials below
-   expire on Apple's schedule, not this project's, and a dry run is how you find
-   that out before the tag exists rather than after.
+1. Run a [dry run](#dry-run) of `release.yml` from `main` and see it pass. The
+   credentials below expire on Apple's schedule, not this project's, and a dry
+   run is how you find that out before the tag exists rather than after.
 2. If the version deserves hand-written notes, add
    `docs/release-notes/X.Y.Z.md`. A release candidate and its final release
    share the one file. Without it the release carries GitHub's generated notes
    alone.
-3. **For a final release,** land a pull request that sets
+3. **Press the button.** *Actions → Cut release → Run workflow*, with *Use
+   workflow from* left on `main`, the version without its `v` (`4.0.1`, or
+   `4.1.0-rc.1` for a candidate), and **Dry run unticked**. Or:
+
+   ```bash
+   gh workflow run cut-release.yml --ref main -f version=4.0.1 -f dry_run=false
+   ```
+
+   [`cut-release.yml`](../.github/workflows/cut-release.yml) then:
+
+   - checks the version is semver, that its tag does not exist, that it sorts
+     above every release tag, and that every check `main`'s ruleset requires
+     passed on `main`'s tip (a tip whose CI is still running is refused: run
+     it again when it finishes);
+   - opens a pull request, as the release App, setting `Version.swift` to
+     `let version = "4.0.1"`, waits for its required checks, and squash-merges
+     it (rebasing and waiting again if `main` moves meanwhile);
+   - creates the tag `v4.0.1` on the merge commit.
+
+   The tag push starts `release.yml` and, for a stable release,
+   `pages-release.yml`, exactly as a tag pushed by hand does, so everything
+   below about tags, attestation and the demo site holds for both. The
+   button's run takes about as long as `main`'s CI; the release run follows.
+
+   Leave *Dry run* ticked (the default) to check all of that without opening,
+   merging, tagging or publishing anything. A dry run may be started from any
+   branch, which is how a change to the workflow is tried before it merges;
+   its CI check then applies to that branch's tip.
+
+   Any version the button accepts may be typed, major and minor releases
+   included: there is no separate step for them. A candidate's version is
+   committed to `main` too, so source builds of `main` report it until the
+   next release.
+
+   **If it fails part-way,** run it again with the same version. A failed
+   required check on the pull request: re-run that check there, then run the
+   button again; it picks the open pull request up. Merged but not tagged:
+   the second run finds `Version.swift` already saying the version and only
+   tags. A failure after the tag exists belongs to `release.yml`, not the
+   button.
+4. After a final release, `release.yml` asks
+   [`bump-version.yml`](../.github/workflows/bump-version.yml) to open a pull
+   request bumping `Version.swift` to the next patch pre-release (`v4.0.1`
+   gives `4.0.2-pre.<sha>`), so builds from `main` never claim a released
+   version. Merge it. The release App opens it, so its CI runs on its own. A
+   candidate gets no bump, and neither does a `main` that no longer says the
+   released version.
+5. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
+   a homebrew-core pull request, to `…/archive/refs/tags/v4.0.0.tar.gz` with its
+   `sha256`. `brew bump-formula-pr` refuses an autobumped formula, and its URL
+   rewrite would produce `refs/tags/4.0.0.tar.gz`, which 404s
+   ([above](#releasing)).
+
+A release is not re-runnable over a published tag: `gh release create` refuses,
+on purpose, rather than swap binaries people have already downloaded.
+
+### Tagging by hand
+
+The fallback, for when the button cannot be used (the App is not set up, or a
+release off `main`'s line, which the button refuses). Steps 1, 2, 4 and 5
+above still apply; in place of step 3:
+
+1. **For a final release,** land a pull request that sets
    `Sources/XCTestHTMLReport/Version.swift` to the exact version, and tag the
    commit it merges as:
 
@@ -57,7 +122,7 @@ Two things about those package managers and the tag scheme:
    no release exists yet: delete the tag, land the version, and tag again. A
    candidate needs no such pull request; the workflow stamps its binary, and
    its source build reports whatever `main` said.
-4. Tag the commit and push the tag:
+2. Tag the commit and push the tag:
 
    ```bash
    git tag v4.0.1
@@ -71,33 +136,88 @@ Two things about those package managers and the tag scheme:
    git push origin v4.0.0-rc.2
    ```
 
-   Only a repository admin can push one: a ruleset restricts tags of this
-   shape ([why](#secrets)). Tags are v-prefixed [semver](https://semver.org):
-   `vX.Y.Z`, or `vX.Y.Z-<pre-release>` for a candidate (`-rc.N` by
-   convention). The `v` belongs to the tag only: the version the binary
-   reports, the archive name (`xchtmlreport-4.0.0-rc.2.zip`), the notes file
-   and the demo site's `/v/4.0.0/` path all go without it. A tag with any
-   pre-release suffix is published as a pre-release and never becomes
-   "Latest". Tags up to `4.0.0rc1` used the older unprefixed `X.Y.Z` and
-   `X.Y.ZrcN` forms; they keep their names, and a tag in either form on a new
-   commit triggers nothing.
-5. After a final release the workflow opens a pull request bumping
-   `Version.swift` to the next patch pre-release (`v4.0.0` gives
-   `4.0.1-pre.<sha>`), so builds from `main` never claim a released version.
-   Merge it. A major or minor release is still set by hand in step 3. A
-   candidate gets no bump: the action that proposes the
-   next version ignores pre-release tags, so after `v4.0.0-rc.2` it would
-   propose 3.0.1.
-6. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
-   a homebrew-core pull request, to `…/archive/refs/tags/v4.0.0.tar.gz` with its
-   `sha256`. `brew bump-formula-pr` refuses an autobumped formula, and its URL
-   rewrite would produce `refs/tags/4.0.0.tar.gz`, which 404s
-   ([above](#releasing)).
+Only a repository admin, or the release App, can create one: a ruleset
+restricts tags of this shape ([why](#secrets)). Tags are v-prefixed
+[semver](https://semver.org): `vX.Y.Z`, or `vX.Y.Z-<pre-release>` for a
+candidate (`-rc.N` by convention). The `v` belongs to the tag only: the
+version the binary reports, the archive name (`xchtmlreport-4.0.0-rc.2.zip`),
+the notes file and the demo site's `/v/4.0.0/` path all go without it. A tag
+with any pre-release suffix is published as a pre-release and never becomes
+"Latest". Tags up to `4.0.0rc1` used the older unprefixed `X.Y.Z` and
+`X.Y.ZrcN` forms; they keep their names, and a tag in either form on a new
+commit triggers nothing.
 
-A release is not re-runnable over a published tag: `gh release create` refuses,
-on purpose, rather than swap binaries people have already downloaded.
+### Setting up the release App
+
+Once, by an organization owner. The button cannot use the workflow's own
+`GITHUB_TOKEN`: a pull request that token opens gets no CI, a tag it creates
+starts no workflow, and the `release tags` ruleset refuses it the tag anyway
+([learning](learnings/the-workflow-token-cannot-cut-a-release.md)). A GitHub
+App owned by the organization does all three, and is the only actor besides
+admins allowed past that ruleset. `main`'s ruleset gets no bypass: the
+version reaches `main` through a pull request whose required checks passed.
+
+1. **Create the App.** *github.com/XCTestHTMLReport → Settings → Developer
+   settings → GitHub Apps → New GitHub App*.
+   - *GitHub App name*: anything unique, for example `XCTestHTMLReport
+     release`. It is the author shown on the version pull requests and tags.
+   - *Homepage URL*: `https://github.com/XCTestHTMLReport/XCTestHTMLReport`.
+   - *Webhook*: untick **Active**.
+   - *Repository permissions*: **Contents: Read and write**, **Pull
+     requests: Read and write**, **Checks: Read-only**. (*Metadata:
+     Read-only* is added on its own.) Nothing else, and no organization or
+     account permissions.
+   - *Where can this GitHub App be installed?*: **Only on this account**.
+   - **Create GitHub App**.
+2. **Note the Client ID** shown at the top of the App's *General* page (it
+   starts `Iv`). On the same page, under *Private keys*, **Generate a private
+   key**; a `.pem` file downloads. GitHub keeps no copy.
+3. **Install it on this repository only.** The App's page → *Install App* →
+   **Install** next to XCTestHTMLReport → **Only select repositories** →
+   `XCTestHTMLReport` → **Install**.
+4. **Create the environment.** The repository → *Settings → Environments →
+   New environment*, name **`cut-release`** → *Configure environment*. Under
+   *Deployment branches and tags* choose **Selected branches and tags** →
+   *Add deployment branch or tag rule* → *Ref type* **Branch**, pattern
+   **`main`** → *Add rule*. No tag rule: the bump runs on `main` too
+   (`bump-version.yml` says why). Create it before merging the pull request
+   that adds these workflows; a workflow that names a missing environment
+   creates it with no deployment rule at all.
+5. **Add the two secrets** to that environment (not to the repository), then
+   delete the `.pem`:
+
+   ```bash
+   gh secret set RELEASE_APP_CLIENT_ID --env cut-release -R XCTestHTMLReport/XCTestHTMLReport   # prompts: paste the Client ID
+   gh secret set RELEASE_APP_PRIVATE_KEY --env cut-release -R XCTestHTMLReport/XCTestHTMLReport < xctesthtmlreport-release.*.private-key.pem
+   rm xctesthtmlreport-release.*.private-key.pem
+   ```
+
+   Or *Settings → Environments → cut-release → Environment secrets → Add
+   environment secret*, pasting the whole `.pem`, header lines included.
+6. **Let the App past the tag ruleset.** *Settings → Rules → Rulesets →
+   release tags → Bypass list → Add bypass*, choose the App, keep **Always
+   allow**, and **Save changes**. Leave *Repository admin* on the list, so
+   tagging by hand keeps working. Do not add the App, or *GitHub Actions*, to
+   the `main` ruleset.
+7. **Try it:** a dry run of the button from `main`, then a candidate, which
+   is the first real exercise of the App.
+
+To replace a leaked or lost key, generate a new one on the App's page, set
+`RELEASE_APP_PRIVATE_KEY` again, and delete the old key there.
+
+**What this arrangement trusts.** Anyone who can run a workflow on `main` can
+press the button; that is anyone with write access, the same people who could
+already dispatch the release dry run. The App's key is reachable only from a
+job in `cut-release`, which admits `main` alone, so a branch carrying an
+edited workflow cannot mint its token. The App can merge a pull request only
+once `main`'s required checks pass, as anyone can, and can create a release
+tag, as an admin can. To make every real release wait for a person, add a
+required reviewer to `cut-release`; dry runs never enter it.
 
 ## Dry run
+
+This is the dry run of `release.yml`, the build and signing; the button has
+its own *Dry run* box ([above](#cutting-a-release)).
 
 *Actions → Release → Run workflow*, or:
 
@@ -211,9 +331,13 @@ the file that would do the preventing is the one being edited.
 It is closed by a companion setting, which is in place: the **`release tags`
 ruleset** (*Settings → Rules → Rulesets*). It targets tags matching `*.*.*`
 and restricts creating, updating and deleting them, with the *Repository
-admin* role as its only bypass. So only an admin can cut, move or remove a
-release tag, which also guards what Homebrew and Mint build from. Write access
-alone no longer reaches the secrets by either route.
+admin* role and the release App as its only bypasses. So only an admin, or
+the App acting for the Cut release button, can cut, move or remove a release
+tag, which also guards what Homebrew and Mint build from. The App only ever
+tags a commit that is on `main` with its required checks passed, and its key
+is a secret of the `cut-release` environment, which admits `main` alone
+([Setting up the release App](#setting-up-the-release-app)). Write access
+alone no longer reaches the secrets by any route.
 
 The two settings are a pair, and each is useless without the other: the
 environment without the ruleset leaves the tag route open, and the ruleset

@@ -1,0 +1,119 @@
+name: Bump version
+
+# Opens the pull request that moves main past a stable release, to the next
+# patch pre-release: v4.0.1 at abcdef0... gives 4.0.2-pre.abcdef0. Builds from
+# main then never claim a released version.
+#
+# The one bump path. release.yml's bump_version job dispatches this after it
+# publishes a stable release, whether the tag came from the Cut release button
+# or was pushed by hand. It lives in its own workflow because it opens the
+# pull request as the release App, whose key is a secret of the `cut-release`
+# environment, and that environment admits main only: a job in the tag-push
+# run (ref refs/tags/vX.Y.Z) would be refused it. A workflow_dispatch is the
+# one event GITHUB_TOKEN may cause that still starts a workflow, and it runs
+# here on main.
+#
+# Opened as the App, the pull request gets CI like any other. Until the App is
+# set up this falls back to GITHUB_TOKEN, as the old bump job used, and that
+# pull request gets no CI until someone closes and reopens it.
+#
+# Dispatching it by hand is safe: it bumps only when main still says exactly
+# the version of the tag it is given.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+        description: "The stable release tag just published, e.g. v4.0.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: cut-release
+    # For the GITHUB_TOKEN fallback only; with the App set up, everything
+    # that writes uses the App's token.
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      FILE: Sources/XCTestHTMLReport/Version.swift
+      HAVE_APP: ${{ secrets.RELEASE_APP_CLIENT_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Run from main
+      run: |
+        if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+          echo "::error::the bump is made against main, and this run is on ${GITHUB_REF}"
+          exit 1
+        fi
+
+    - name: Work out the next version
+      id: next
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        SHA="$(gh api "repos/${GH_REPO}/commits/${TAG}" --jq .sha)"
+        python3 scripts/cut_release.py --output "$GITHUB_OUTPUT" next-pre "$TAG" "$SHA"
+        python3 scripts/cut_release.py --output "$RUNNER_TEMP/current" current "$FILE"
+        # Main has already moved on (bumped by hand, or a newer release), and
+        # a bump now would step it backwards.
+        if grep -qxF "current=${TAG#v}" "$RUNNER_TEMP/current"; then
+          echo "bump=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::main's ${FILE} no longer says ${TAG#v} ($(cut -d= -f2 "$RUNNER_TEMP/current")); nothing to bump"
+          echo "bump=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Mint the App's token
+      id: app
+      if: steps.next.outputs.bump == 'true' && env.HAVE_APP == 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    # Through the API, as cut-release.yml does: a signed commit made by
+    # GitHub, and no credential on disk.
+    - name: Open the bump pull request
+      if: steps.next.outputs.bump == 'true'
+      env:
+        GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+        NEXT: ${{ steps.next.outputs.version }}
+        TAG: ${{ inputs.tag }}
+        BASE_SHA: ${{ github.sha }}
+      run: |
+        if [[ "$HAVE_APP" != "true" ]]; then
+          echo "::warning::the release App is not set up, so this pull request is opened with GITHUB_TOKEN and gets no CI until it is closed and reopened (docs/releasing.md)"
+        fi
+        BRANCH="version-bump/${NEXT}"
+        if gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
+          echo "::notice::${BRANCH} already exists; nothing to do"
+          exit 0
+        fi
+        gh api -X POST "repos/${GH_REPO}/git/refs" \
+          -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
+        BLOB="$(gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" --jq .sha)"
+        CONTENT="$(printf 'let version = "%s"\n' "$NEXT" | base64 -w0)"
+        gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
+          -f message="${NEXT} version bump" \
+          -f content="$CONTENT" -f sha="$BLOB" -f branch="$BRANCH" > /dev/null
+        gh pr create --base main --head "$BRANCH" \
+          --title "${NEXT} version bump" \
+          --body "Bumping version from ${TAG#v} to ${NEXT}, after ${TAG} was published." \
+          --reviewer tylervick
