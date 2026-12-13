@@ -104,7 +104,10 @@ jobs:
         BRANCH="version-bump/${NEXT}"
         # Each part is skipped when an earlier run already did it, so running
         # this again after a failure part-way finishes the job.
-        PR="$(gh pr list --head "$BRANCH" --base main --state all --json number --jq '.[0].number // empty')"
+        # An open or merged pull request is the bump; one closed unmerged is
+        # an abandoned one, and a run now makes it again.
+        PR="$(gh pr list --head "$BRANCH" --base main --state all --json number,state \
+          --jq '[.[] | select(.state != "CLOSED")][0].number // empty')"
         if [[ -n "$PR" ]]; then
           echo "::notice::#${PR} already bumps main to ${NEXT}; nothing to do"
           exit 0
