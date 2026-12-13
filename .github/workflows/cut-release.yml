@@ -144,7 +144,7 @@ jobs:
 
     - name: Summary
       env:
-        DRY_RUN: ${{ inputs.dry_run }}
+        DRY_RUN: ${{ inputs.dry_run != false }}
         TAG: ${{ steps.version.outputs.tag }}
         VERSION: ${{ steps.version.outputs.version }}
         BASE: ${{ steps.version.outputs.base_version }}
