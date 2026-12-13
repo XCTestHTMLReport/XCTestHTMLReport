@@ -102,17 +102,25 @@ jobs:
           echo "::warning::the release App is not set up, so this pull request is opened with GITHUB_TOKEN and gets no CI until it is closed and reopened (docs/releasing.md)"
         fi
         BRANCH="version-bump/${NEXT}"
-        if gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
-          echo "::notice::${BRANCH} already exists; nothing to do"
+        # Each part is skipped when an earlier run already did it, so running
+        # this again after a failure part-way finishes the job.
+        PR="$(gh pr list --head "$BRANCH" --base main --state all --json number --jq '.[0].number // empty')"
+        if [[ -n "$PR" ]]; then
+          echo "::notice::#${PR} already bumps main to ${NEXT}; nothing to do"
           exit 0
         fi
-        gh api -X POST "repos/${GH_REPO}/git/refs" \
-          -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
-        BLOB="$(gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" --jq .sha)"
-        CONTENT="$(printf 'let version = "%s"\n' "$NEXT" | base64 -w0)"
-        gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
-          -f message="${NEXT} version bump" \
-          -f content="$CONTENT" -f sha="$BLOB" -f branch="$BRANCH" > /dev/null
+        if ! gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
+          gh api -X POST "repos/${GH_REPO}/git/refs" \
+            -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
+        fi
+        gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" > "$RUNNER_TEMP/file.json"
+        LINE="$(printf 'let version = "%s"' "$NEXT")"
+        if [[ "$(jq -r .content "$RUNNER_TEMP/file.json" | base64 -d)" != "$LINE" ]]; then
+          gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
+            -f message="${NEXT} version bump" \
+            -f content="$(printf '%s\n' "$LINE" | base64 -w0)" \
+            -f sha="$(jq -r .sha "$RUNNER_TEMP/file.json")" -f branch="$BRANCH" > /dev/null
+        fi
         gh pr create --base main --head "$BRANCH" \
           --title "${NEXT} version bump" \
           --body "Bumping version from ${TAG#v} to ${NEXT}, after ${TAG} was published." \

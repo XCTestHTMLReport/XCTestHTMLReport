@@ -194,8 +194,12 @@ jobs:
     # the required checks take about half an hour.
     environment: cut-release
     timeout-minutes: 120
-    # Nothing here uses GITHUB_TOKEN; every call is made with the App's token.
-    permissions: {}
+    # GITHUB_TOKEN only reads, to wait on the pull request's checks; every
+    # write is made with the App's token.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     env:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.validate.outputs.tag }}
@@ -225,44 +229,47 @@ jobs:
           exit 1
         fi
 
-    # Scoped to what this job does: write the branch, the pull request, the
-    # merge and the tag, and read the check runs it waits on.
-    - name: Mint the App's token
-      id: app
+    # An installation token lasts an hour and is never refreshed, and the
+    # wait for CI can take longer. So one token opens the pull request, the
+    # wait reads with GITHUB_TOKEN (good for the whole job), and a fresh token
+    # merges and tags.
+    - name: Mint the App's token to open the pull request
+      id: open_token
+      if: needs.validate.outputs.needs_pr == 'true'
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
         private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
         permission-contents: write
         permission-pull-requests: write
-        permission-checks: read
 
     # Through the API, not git push: the commit is then made, and signed, by
-    # GitHub as the App, and no credential is ever written to disk. A pull
-    # request already open on the branch (a re-run after its CI failed) is
-    # picked up rather than opened twice.
+    # GitHub as the App, and no credential is ever written to disk. Each part
+    # is skipped when an earlier run already did it -- an open pull request,
+    # the branch, the commit on it -- so running the button again resumes.
     - name: Open the version pull request
       id: pr
       if: needs.validate.outputs.needs_pr == 'true'
       env:
-        GH_TOKEN: ${{ steps.app.outputs.token }}
+        GH_TOKEN: ${{ steps.open_token.outputs.token }}
         BASE_SHA: ${{ github.sha }}
       run: |
         PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
         if [[ -n "$PR" ]]; then
           echo "pull request #${PR} is already open on ${BRANCH}; waiting on it"
         else
-          if gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
-            echo "::error::${BRANCH} exists with no open pull request. Delete the branch, then run this again."
-            exit 1
+          if ! gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
+            gh api -X POST "repos/${GH_REPO}/git/refs" \
+              -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
           fi
-          gh api -X POST "repos/${GH_REPO}/git/refs" \
-            -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
-          BLOB="$(gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" --jq .sha)"
-          CONTENT="$(printf 'let version = "%s"\n' "$VERSION" | base64 -w0)"
-          gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
-            -f message="Set the version to ${VERSION}" \
-            -f content="$CONTENT" -f sha="$BLOB" -f branch="$BRANCH" > /dev/null
+          gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" > "$RUNNER_TEMP/file.json"
+          LINE="$(printf 'let version = "%s"' "$VERSION")"
+          if [[ "$(jq -r .content "$RUNNER_TEMP/file.json" | base64 -d)" != "$LINE" ]]; then
+            gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
+              -f message="Set the version to ${VERSION}" \
+              -f content="$(printf '%s\n' "$LINE" | base64 -w0)" \
+              -f sha="$(jq -r .sha "$RUNNER_TEMP/file.json")" -f branch="$BRANCH" > /dev/null
+          fi
           URL="$(gh pr create --base main --head "$BRANCH" \
             --title "Set the version to ${VERSION}" \
             --body "Opened by the Cut release workflow ([run](${GITHUB_SERVER_URL}/${GH_REPO}/actions/runs/${GITHUB_RUN_ID})). It is merged once main's required checks pass, and \`${TAG}\` is then created on the merge commit. Homebrew, Mint and \`swift build\` from the tag's tarball report what \`Version.swift\` says.")"
@@ -271,61 +278,86 @@ jobs:
         fi
         echo "number=${PR}" >> "$GITHUB_OUTPUT"
 
-    # The ruleset's required checks, on the pull request's head. If main
-    # moved meanwhile, the branch is rebased onto it and waited on again, so
-    # the commit that gets tagged is one CI ran on. The repository has
-    # auto-merge off, so the merge is made here, explicitly, once all pass.
-    - name: Wait for the required checks, then merge
+    # The ruleset's required checks, on the pull request's head.
+    - name: Wait for the required checks
+      id: wait
+      if: needs.validate.outputs.needs_pr == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ steps.pr.outputs.number }}
+      run: |
+        DEADLINE=$((SECONDS + 100 * 60))
+        HEAD="$(gh pr view "$PR" --json headRefOid --jq .headRefOid)"
+        echo "waiting on #${PR} at ${HEAD}"
+        while :; do
+          gh api "repos/${GH_REPO}/rules/branches/main" > "$RUNNER_TEMP/rules.json"
+          gh api --paginate "repos/${GH_REPO}/commits/${HEAD}/check-runs?per_page=100" \
+            --jq '.check_runs[] | {id, name, status, conclusion, app_id: .app.id}' \
+            > "$RUNNER_TEMP/runs.jsonl"
+          set +e
+          python3 scripts/cut_release.py checks "$RUNNER_TEMP/rules.json" "$RUNNER_TEMP/runs.jsonl" > "$RUNNER_TEMP/checks.txt"
+          STATUS=$?
+          set -e
+          if [[ "$STATUS" == 0 ]]; then
+            cat "$RUNNER_TEMP/checks.txt"
+            break
+          elif [[ "$STATUS" != 10 ]]; then
+            cat "$RUNNER_TEMP/checks.txt"
+            echo "::error::a required check failed on #${PR}. Re-run it there, or fix main, then run this workflow again: it picks the pull request up."
+            exit 1
+          elif (( SECONDS > DEADLINE )); then
+            cat "$RUNNER_TEMP/checks.txt"
+            echo "::error::#${PR}'s required checks did not finish in time. Run this workflow again once they have: it picks the pull request up."
+            exit 1
+          fi
+          sleep 60
+        done
+        echo "head=${HEAD}" >> "$GITHUB_OUTPUT"
+
+    - name: Mint the App's token to merge and tag
+      id: app
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    # The repository has auto-merge off, so the merge is made here,
+    # explicitly. What gets tagged must be exactly what CI ran on: the
+    # checked head, sitting on main's current tip. If main moved, the pull
+    # request is rebased and this run stops; the next run waits on the new
+    # head. And if main moves in the instant between that check and the
+    # merge, the squash commit's tree differs from the head's, and it is not
+    # tagged: the version is then on main, and the next run, once main's CI
+    # has passed, tags main's tip with no pull request.
+    - name: Merge
       id: merge
       if: needs.validate.outputs.needs_pr == 'true'
       env:
         GH_TOKEN: ${{ steps.app.outputs.token }}
         PR: ${{ steps.pr.outputs.number }}
+        HEAD: ${{ steps.wait.outputs.head }}
       run: |
-        DEADLINE=$((SECONDS + 100 * 60))
-        for attempt in 1 2 3; do
-          HEAD="$(gh pr view "$PR" --json headRefOid --jq .headRefOid)"
-          echo "waiting on #${PR} at ${HEAD} (attempt ${attempt})"
-          while :; do
-            gh api "repos/${GH_REPO}/rules/branches/main" > "$RUNNER_TEMP/rules.json"
-            gh api --paginate "repos/${GH_REPO}/commits/${HEAD}/check-runs?per_page=100" \
-              --jq '.check_runs[] | {id, name, status, conclusion, app_id: .app.id}' \
-              > "$RUNNER_TEMP/runs.jsonl"
-            set +e
-            python3 scripts/cut_release.py checks "$RUNNER_TEMP/rules.json" "$RUNNER_TEMP/runs.jsonl" > "$RUNNER_TEMP/checks.txt"
-            STATUS=$?
-            set -e
-            if [[ "$STATUS" == 0 ]]; then
-              cat "$RUNNER_TEMP/checks.txt"
-              break
-            elif [[ "$STATUS" != 10 ]]; then
-              cat "$RUNNER_TEMP/checks.txt"
-              echo "::error::a required check failed on #${PR}. Re-run it there, or fix main, then run this workflow again: it picks the pull request up."
-              exit 1
-            elif (( SECONDS > DEADLINE )); then
-              cat "$RUNNER_TEMP/checks.txt"
-              echo "::error::#${PR}'s required checks did not finish in time. Run this workflow again once they have: it picks the pull request up."
-              exit 1
-            fi
-            sleep 60
-          done
-          BEHIND="$(gh api "repos/${GH_REPO}/compare/main...${HEAD}" --jq .behind_by)"
-          if [[ "$BEHIND" == 0 ]]; then
-            MERGED="$(gh api -X PUT "repos/${GH_REPO}/pulls/${PR}/merge" \
-              -f merge_method=squash -f sha="$HEAD" \
-              -f commit_title="Set the version to ${VERSION} (#${PR})" \
-              -f commit_message="" --jq .sha)"
-            echo "merged #${PR} as ${MERGED}"
-            echo "sha=${MERGED}" >> "$GITHUB_OUTPUT"
-            gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}" > /dev/null 2>&1 || true
-            exit 0
-          fi
-          echo "main moved ${BEHIND} commit(s) past #${PR}; rebasing it and waiting again"
+        BEHIND="$(gh api "repos/${GH_REPO}/compare/main...${HEAD}" --jq .behind_by)"
+        if [[ "$BEHIND" != 0 ]]; then
           gh pr update-branch "$PR" --rebase
-          sleep 15
-        done
-        echo "::error::main kept moving under #${PR}. Run this workflow again when it is quiet: it picks the pull request up."
-        exit 1
+          echo "::error::main moved ${BEHIND} commit(s) past #${PR} while its checks ran, so it has been rebased onto main. Run this workflow again: it waits on the new head and merges that."
+          exit 1
+        fi
+        MERGED="$(gh api -X PUT "repos/${GH_REPO}/pulls/${PR}/merge" \
+          -f merge_method=squash -f sha="$HEAD" \
+          -f commit_title="Set the version to ${VERSION} (#${PR})" \
+          -f commit_message="" --jq .sha)"
+        echo "merged #${PR} as ${MERGED}"
+        gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}" > /dev/null 2>&1 || true
+        MERGED_TREE="$(gh api "repos/${GH_REPO}/git/commits/${MERGED}" --jq .tree.sha)"
+        HEAD_TREE="$(gh api "repos/${GH_REPO}/git/commits/${HEAD}" --jq .tree.sha)"
+        if [[ "$MERGED_TREE" != "$HEAD_TREE" ]]; then
+          echo "::error::main moved during the merge, so ${MERGED} is not the tree CI checked on #${PR}, and it is not tagged. The version is on main now: once main's CI passes, run this workflow again and it tags main's tip."
+          exit 1
+        fi
+        echo "sha=${MERGED}" >> "$GITHUB_OUTPUT"
 
     # Lightweight, like a tag pushed by hand. Created as the App, which the
     # "release tags" ruleset lets through; a tag the App creates starts

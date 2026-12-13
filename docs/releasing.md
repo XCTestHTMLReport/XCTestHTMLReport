@@ -53,7 +53,8 @@ Two things about those package managers and the tag scheme:
      it again when it finishes);
    - opens a pull request, as the release App, setting `Version.swift` to
      `let version = "4.0.1"`, waits for its required checks, and squash-merges
-     it (rebasing and waiting again if `main` moves meanwhile);
+     it (if `main` moved meanwhile, it rebases the pull request and stops, and
+     the next run waits on the rebased head);
    - creates the tag `v4.0.1` on the merge commit.
 
    The tag push starts `release.yml` and, for a stable release,
