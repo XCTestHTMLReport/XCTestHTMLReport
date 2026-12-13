@@ -191,9 +191,10 @@ jobs:
     runs-on: ubuntu-latest
     # The App's key is a secret of this environment, whose deployment rule
     # admits main only, so no branch can reach it. Waiting for CI dominates:
-    # the required checks take about half an hour.
+    # the required checks take about half an hour, and each of the two waits
+    # gives up with instructions after 100 minutes, inside this limit.
     environment: cut-release
-    timeout-minutes: 120
+    timeout-minutes: 240
     # GITHUB_TOKEN only reads, to wait on the pull request's checks; every
     # write is made with the App's token.
     permissions:

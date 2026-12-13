@@ -49,18 +49,22 @@ output() {
 
 # An open pull request from BRANCH into main carrying the version commit,
 # opening whatever part of that is missing. The branch is made at <base>.
+# With --fresh (a replacement), no existing pull request or branch is reused:
+# the branch must be created at <base> now, or nothing is opened.
 open_pr() {
-  local base="$1" pr url
+  local base="$1" fresh="${2:-}" pr url
   pr="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')" \
     || fail "could not list the pull requests on ${BRANCH}"
-  if [[ -n "$pr" ]]; then
+  if [[ -n "$pr" && "$fresh" == "--fresh" ]]; then
+    fail "#${pr} is still open on ${BRANCH} after it was closed. Close it and delete ${BRANCH}, then run this workflow again."
+  elif [[ -n "$pr" ]]; then
     echo "pull request #${pr} is already open on ${BRANCH}"
     output "number=${pr}"
     return
   fi
-  if ! gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
+  if [[ "$fresh" == "--fresh" ]] || ! gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
     gh api -X POST "repos/${GH_REPO}/git/refs" -f ref="refs/heads/${BRANCH}" -f sha="$base" > /dev/null \
-      || fail "could not create ${BRANCH} at ${base}"
+      || fail "could not create ${BRANCH} at ${base}. If the branch still exists, delete it, then run this workflow again."
   fi
   # Through the contents API rather than git push: GitHub makes and signs the
   # commit as the App, and no credential is written to disk.
@@ -116,7 +120,7 @@ wait_for_checks() {
 # pull request with one on main's new tip and reports retry=true, unless this
 # is the last attempt.
 merge() {
-  local pr="$1" head="$2" last="${3:-}" behind main merged
+  local pr="$1" head="$2" last="${3:-}" behind main merged merged_tree head_tree
   behind="$(gh api "repos/${GH_REPO}/compare/main...${head}" --jq .behind_by)" \
     || fail "could not compare #${pr} with main"
   if [[ "$behind" != 0 ]]; then
@@ -127,8 +131,11 @@ merge() {
     echo "main moved ${behind} commit(s) while #${pr}'s checks ran; replacing it with a pull request on ${main}"
     gh pr close "$pr" --comment "main moved while the checks ran. Replaced by a pull request on main's tip, ${main}." > /dev/null \
       || fail "could not close #${pr}. Close it and delete ${BRANCH}, then run this workflow again."
+    # A delete that fails leaves the old branch, and the replacement must not
+    # be opened on it: open_pr --fresh then fails to create the branch, and
+    # says so, rather than reusing a head that is still behind.
     gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}" > /dev/null 2>&1 || true
-    open_pr "$main"
+    open_pr "$main" --fresh
     output "retry=true"
     return
   fi
@@ -141,8 +148,13 @@ merge() {
   gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}" > /dev/null 2>&1 || true
   # main can move in the instant between the comparison and the merge; the
   # squash commit then holds more than CI checked.
-  if [[ "$(gh api "repos/${GH_REPO}/git/commits/${merged}" --jq .tree.sha)" \
-    != "$(gh api "repos/${GH_REPO}/git/commits/${head}" --jq .tree.sha)" ]]; then
+  # Read into variables first: a failed read inside [[ ]] would not stop the
+  # script, and two empty answers would compare equal.
+  merged_tree="$(gh api "repos/${GH_REPO}/git/commits/${merged}" --jq .tree.sha)" \
+    || fail "merged #${pr} as ${merged}, but could not read its tree to check it, so it is not tagged. Once main's CI passes, run this workflow again: it tags main's tip."
+  head_tree="$(gh api "repos/${GH_REPO}/git/commits/${head}" --jq .tree.sha)" \
+    || fail "merged #${pr} as ${merged}, but could not read the checked head's tree, so it is not tagged. Once main's CI passes, run this workflow again: it tags main's tip."
+  if [[ -z "$merged_tree" || "$merged_tree" != "$head_tree" ]]; then
     fail "main moved during the merge, so ${merged} is not the tree CI checked on #${pr}, and it is not tagged. The version is on main now: once main's CI passes, run this workflow again and it tags main's tip."
   fi
   output "sha=${merged}"
