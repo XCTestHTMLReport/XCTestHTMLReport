@@ -53,8 +53,8 @@ Two things about those package managers and the tag scheme:
      it again when it finishes);
    - opens a pull request, as the release App, setting `Version.swift` to
      `let version = "4.0.1"`, waits for its required checks, and squash-merges
-     it (if `main` moved meanwhile, it rebases the pull request and stops, and
-     the next run waits on the rebased head);
+     it (if `main` moved meanwhile, it closes that pull request, opens a new
+     one on `main`'s tip, and waits again, once);
    - creates the tag `v4.0.1` on the merge commit.
 
    The tag push starts `release.yml` and, for a stable release,
@@ -164,10 +164,11 @@ version reaches `main` through a pull request whose required checks passed.
      release`. It is the author shown on the version pull requests and tags.
    - *Homepage URL*: `https://github.com/XCTestHTMLReport/XCTestHTMLReport`.
    - *Webhook*: untick **Active**.
-   - *Repository permissions*: **Contents: Read and write**, **Pull
-     requests: Read and write**, **Checks: Read-only**. (*Metadata:
-     Read-only* is added on its own.) Nothing else, and no organization or
-     account permissions.
+   - *Repository permissions*: **Contents: Read and write** and **Pull
+     requests: Read and write**. (*Metadata: Read-only* is added on its own.)
+     Nothing else: no *Workflows* permission, and no organization or account
+     permissions. The workflow reads check results with its own
+     `GITHUB_TOKEN`, so the App needs no *Checks* access.
    - *Where can this GitHub App be installed?*: **Only on this account**.
    - **Create GitHub App**.
 2. **Note the Client ID** shown at the top of the App's *General* page (it
@@ -200,7 +201,16 @@ version reaches `main` through a pull request whose required checks passed.
    allow**, and **Save changes**. Leave *Repository admin* on the list, so
    tagging by hand keeps working. Do not add the App, or *GitHub Actions*, to
    the `main` ruleset.
-7. **Try it:** a dry run of the button from `main`, then a candidate, which
+7. **Leave `main`'s ruleset alone.** It shows *Require an additional approval
+   for unattributed Copilot pull requests* switched on (the API calls it
+   `require_extra_approval_for_unattributed_changes`). GitHub turned it on for
+   every ruleset. It applies only to pull requests Copilot opens under its
+   own identity, and with zero required approvals, as here, it has no effect
+   ([GitHub's docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)).
+   Renovate, also a GitHub App, merges its own pull requests under this
+   ruleset (#535, #545). If the ruleset ever requires an approval, the
+   button's pull request will wait for it, and so will every other.
+8. **Try it:** a dry run of the button from `main`, then a candidate, which
    is the first real exercise of the App.
 
 To replace a leaked or lost key, generate a new one on the App's page, set
@@ -212,8 +222,16 @@ already dispatch the release dry run. The App's key is reachable only from a
 job in `cut-release`, which admits `main` alone, so a branch carrying an
 edited workflow cannot mint its token. The App can merge a pull request only
 once `main`'s required checks pass, as anyone can, and can create a release
-tag, as an admin can. To make every real release wait for a person, add a
-required reviewer to `cut-release`; dry runs never enter it.
+tag, as an admin can.
+
+To make every real release wait for a person, add a required reviewer to
+`cut-release` (*Settings → Environments → cut-release → Required
+reviewers*). Dry runs never enter it, but `bump-version.yml` does, because it
+holds the same key: each stable release then asks for two approvals, one when
+the button's `publish` job starts and one when the bump runs after the
+release is published. That is the cost of one environment. Giving the bump an
+environment of its own, with its own copy of the two secrets, would avoid
+it.
 
 ## Dry run
 

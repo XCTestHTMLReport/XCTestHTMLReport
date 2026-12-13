@@ -207,12 +207,15 @@ jobs:
       BRANCH: release/${{ needs.validate.outputs.tag }}
       FILE: Sources/XCTestHTMLReport/Version.swift
     steps:
-    # The two scripts, at the commit `validate` checked, and nothing else.
+    # The scripts, at the commit `validate` checked, and nothing else. The
+    # API calls are in scripts/release/cut_release.sh, which says why the
+    # version branch is replaced rather than rebased when main moves.
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
         sparse-checkout-cone-mode: false
         sparse-checkout: |
+          /scripts/release/cut_release.sh
           /scripts/cut_release.py
           /scripts/check_release_version.py
 
@@ -229,10 +232,9 @@ jobs:
           exit 1
         fi
 
-    # An installation token lasts an hour and is never refreshed, and the
-    # wait for CI can take longer. So one token opens the pull request, the
-    # wait reads with GITHUB_TOKEN (good for the whole job), and a fresh token
-    # merges and tags.
+    # An installation token lasts an hour and is never refreshed, and a wait
+    # for CI can take longer. So every wait reads with GITHUB_TOKEN (good for
+    # the whole job), and each write that follows a wait gets a fresh token.
     - name: Mint the App's token to open the pull request
       id: open_token
       if: needs.validate.outputs.needs_pr == 'true'
@@ -243,79 +245,25 @@ jobs:
         permission-contents: write
         permission-pull-requests: write
 
-    # Through the API, not git push: the commit is then made, and signed, by
-    # GitHub as the App, and no credential is ever written to disk. Each part
-    # is skipped when an earlier run already did it -- an open pull request,
-    # the branch, the commit on it -- so running the button again resumes.
     - name: Open the version pull request
       id: pr
       if: needs.validate.outputs.needs_pr == 'true'
       env:
         GH_TOKEN: ${{ steps.open_token.outputs.token }}
         BASE_SHA: ${{ github.sha }}
-      run: |
-        PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
-        if [[ -n "$PR" ]]; then
-          echo "pull request #${PR} is already open on ${BRANCH}; waiting on it"
-        else
-          if ! gh api "repos/${GH_REPO}/git/ref/heads/${BRANCH}" > /dev/null 2>&1; then
-            gh api -X POST "repos/${GH_REPO}/git/refs" \
-              -f ref="refs/heads/${BRANCH}" -f sha="$BASE_SHA" > /dev/null
-          fi
-          gh api "repos/${GH_REPO}/contents/${FILE}?ref=${BRANCH}" > "$RUNNER_TEMP/file.json"
-          LINE="$(printf 'let version = "%s"' "$VERSION")"
-          if [[ "$(jq -r .content "$RUNNER_TEMP/file.json" | base64 -d)" != "$LINE" ]]; then
-            gh api -X PUT "repos/${GH_REPO}/contents/${FILE}" \
-              -f message="Set the version to ${VERSION}" \
-              -f content="$(printf '%s\n' "$LINE" | base64 -w0)" \
-              -f sha="$(jq -r .sha "$RUNNER_TEMP/file.json")" -f branch="$BRANCH" > /dev/null
-          fi
-          URL="$(gh pr create --base main --head "$BRANCH" \
-            --title "Set the version to ${VERSION}" \
-            --body "Opened by the Cut release workflow ([run](${GITHUB_SERVER_URL}/${GH_REPO}/actions/runs/${GITHUB_RUN_ID})). It is merged once main's required checks pass, and \`${TAG}\` is then created on the merge commit. Homebrew, Mint and \`swift build\` from the tag's tarball report what \`Version.swift\` says.")"
-          PR="${URL##*/}"
-          echo "opened ${URL}"
-        fi
-        echo "number=${PR}" >> "$GITHUB_OUTPUT"
+      run: scripts/release/cut_release.sh open "$BASE_SHA"
 
-    # The ruleset's required checks, on the pull request's head.
     - name: Wait for the required checks
       id: wait
       if: needs.validate.outputs.needs_pr == 'true'
       env:
         GH_TOKEN: ${{ github.token }}
         PR: ${{ steps.pr.outputs.number }}
-      run: |
-        DEADLINE=$((SECONDS + 100 * 60))
-        HEAD="$(gh pr view "$PR" --json headRefOid --jq .headRefOid)"
-        echo "waiting on #${PR} at ${HEAD}"
-        while :; do
-          gh api "repos/${GH_REPO}/rules/branches/main" > "$RUNNER_TEMP/rules.json"
-          gh api --paginate "repos/${GH_REPO}/commits/${HEAD}/check-runs?per_page=100" \
-            --jq '.check_runs[] | {id, name, status, conclusion, app_id: .app.id}' \
-            > "$RUNNER_TEMP/runs.jsonl"
-          set +e
-          python3 scripts/cut_release.py checks "$RUNNER_TEMP/rules.json" "$RUNNER_TEMP/runs.jsonl" > "$RUNNER_TEMP/checks.txt"
-          STATUS=$?
-          set -e
-          if [[ "$STATUS" == 0 ]]; then
-            cat "$RUNNER_TEMP/checks.txt"
-            break
-          elif [[ "$STATUS" != 10 ]]; then
-            cat "$RUNNER_TEMP/checks.txt"
-            echo "::error::a required check failed on #${PR}. Re-run it there, or fix main, then run this workflow again: it picks the pull request up."
-            exit 1
-          elif (( SECONDS > DEADLINE )); then
-            cat "$RUNNER_TEMP/checks.txt"
-            echo "::error::#${PR}'s required checks did not finish in time. Run this workflow again once they have: it picks the pull request up."
-            exit 1
-          fi
-          sleep 60
-        done
-        echo "head=${HEAD}" >> "$GITHUB_OUTPUT"
+      run: scripts/release/cut_release.sh wait "$PR"
 
-    - name: Mint the App's token to merge and tag
-      id: app
+    - name: Mint the App's token to merge
+      id: merge_token
+      if: needs.validate.outputs.needs_pr == 'true'
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
       with:
         client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
@@ -324,58 +272,66 @@ jobs:
         permission-pull-requests: write
 
     # The repository has auto-merge off, so the merge is made here,
-    # explicitly. What gets tagged must be exactly what CI ran on: the
-    # checked head, sitting on main's current tip. If main moved, the pull
-    # request is rebased and this run stops; the next run waits on the new
-    # head. And if main moves in the instant between that check and the
-    # merge, the squash commit's tree differs from the head's, and it is not
-    # tagged: the version is then on main, and the next run, once main's CI
-    # has passed, tags main's tip with no pull request.
+    # explicitly. If main moved during the wait, this replaces the pull
+    # request with one on main's tip (retry=true), and the three steps after
+    # it wait on and merge that one, once. A second move fails the run with
+    # instructions; running the button again starts over from main's tip.
     - name: Merge
       id: merge
       if: needs.validate.outputs.needs_pr == 'true'
       env:
-        GH_TOKEN: ${{ steps.app.outputs.token }}
+        GH_TOKEN: ${{ steps.merge_token.outputs.token }}
         PR: ${{ steps.pr.outputs.number }}
         HEAD: ${{ steps.wait.outputs.head }}
-      run: |
-        BEHIND="$(gh api "repos/${GH_REPO}/compare/main...${HEAD}" --jq .behind_by)"
-        if [[ "$BEHIND" != 0 ]]; then
-          gh pr update-branch "$PR" --rebase
-          echo "::error::main moved ${BEHIND} commit(s) past #${PR} while its checks ran, so it has been rebased onto main. Run this workflow again: it waits on the new head and merges that."
-          exit 1
-        fi
-        MERGED="$(gh api -X PUT "repos/${GH_REPO}/pulls/${PR}/merge" \
-          -f merge_method=squash -f sha="$HEAD" \
-          -f commit_title="Set the version to ${VERSION} (#${PR})" \
-          -f commit_message="" --jq .sha)"
-        echo "merged #${PR} as ${MERGED}"
-        gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}" > /dev/null 2>&1 || true
-        MERGED_TREE="$(gh api "repos/${GH_REPO}/git/commits/${MERGED}" --jq .tree.sha)"
-        HEAD_TREE="$(gh api "repos/${GH_REPO}/git/commits/${HEAD}" --jq .tree.sha)"
-        if [[ "$MERGED_TREE" != "$HEAD_TREE" ]]; then
-          echo "::error::main moved during the merge, so ${MERGED} is not the tree CI checked on #${PR}, and it is not tagged. The version is on main now: once main's CI passes, run this workflow again and it tags main's tip."
-          exit 1
-        fi
-        echo "sha=${MERGED}" >> "$GITHUB_OUTPUT"
+      run: scripts/release/cut_release.sh merge "$PR" "$HEAD"
 
-    # Lightweight, like a tag pushed by hand. Created as the App, which the
-    # "release tags" ruleset lets through; a tag the App creates starts
-    # release.yml and pages-release.yml on push, where GITHUB_TOKEN's would
-    # start nothing.
+    - name: Wait for the required checks on the replacement
+      id: wait_again
+      if: steps.merge.outputs.retry == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ steps.merge.outputs.number }}
+      run: scripts/release/cut_release.sh wait "$PR"
+
+    - name: Mint the App's token to merge the replacement
+      id: merge_again_token
+      if: steps.merge.outputs.retry == 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Merge the replacement
+      id: merge_again
+      if: steps.merge.outputs.retry == 'true'
+      env:
+        GH_TOKEN: ${{ steps.merge_again_token.outputs.token }}
+        PR: ${{ steps.merge.outputs.number }}
+        HEAD: ${{ steps.wait_again.outputs.head }}
+      run: scripts/release/cut_release.sh merge "$PR" "$HEAD" --last
+
+    # Seconds after a merge, so the merge's token is still good; when no pull
+    # request was needed, a token of its own.
+    - name: Mint the App's token to tag
+      id: tag_token
+      if: needs.validate.outputs.needs_pr != 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+
+    # Created as the App, which the "release tags" ruleset lets through; a
+    # tag the App creates starts release.yml and pages-release.yml on push,
+    # where GITHUB_TOKEN's would start nothing.
     - name: Tag the release
       env:
-        GH_TOKEN: ${{ steps.app.outputs.token }}
-        TARGET: ${{ steps.merge.outputs.sha || github.sha }}
+        GH_TOKEN: ${{ steps.merge_again_token.outputs.token || steps.merge_token.outputs.token || steps.tag_token.outputs.token }}
+        TARGET: ${{ steps.merge_again.outputs.sha || steps.merge.outputs.sha || github.sha }}
       run: |
-        # The guard release.yml runs first, here against the commit about to
-        # be tagged, so a tag this makes is never one the release refuses.
-        gh api "repos/${GH_REPO}/contents/${FILE}?ref=${TARGET}" --jq .content \
-          | base64 -d > "$RUNNER_TEMP/Version.swift"
-        python3 scripts/check_release_version.py "$TAG" "$RUNNER_TEMP/Version.swift"
-        gh api -X POST "repos/${GH_REPO}/git/refs" \
-          -f ref="refs/tags/${TAG}" -f sha="$TARGET" > /dev/null
-        echo "tagged ${TARGET} as ${TAG}"
+        scripts/release/cut_release.sh tag "$TARGET"
         {
           echo "### ${TAG} is tagged"
           echo
