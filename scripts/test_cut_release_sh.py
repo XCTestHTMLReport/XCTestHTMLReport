@@ -101,7 +101,12 @@ class CutReleaseShTests(unittest.TestCase):
 
     # --- merge, main has not moved ------------------------------------------
 
-    UP_TO_DATE = [["api repos/o/r/compare/main...head*", 0, "0"], ["api -X PUT repos/o/r/pulls/7/merge*", 0, "merged"]]
+    CHANGES_VERSION_ONLY = [
+        ["api repos/o/r/compare/main...head --jq .behind_by", 0, "0"],
+        ["api repos/o/r/compare/main...head --jq *files*", 0, "Sources/XCTestHTMLReport/Version.swift"],
+        ["api repos/o/r/contents/Sources/XCTestHTMLReport/Version.swift?ref=head --jq .content", 0, "bGV0IHZlcnNpb24gPSAiNC4wLjEiCg=="],
+    ]
+    UP_TO_DATE = CHANGES_VERSION_ONLY + [["api -X PUT repos/o/r/pulls/7/merge*", 0, "merged"]]
 
     def test_a_clean_merge_writes_its_sha(self):
         rules = self.UP_TO_DATE + [["api repos/o/r/git/commits/* --jq .tree.sha", 0, "tree"]]
@@ -132,8 +137,29 @@ class CutReleaseShTests(unittest.TestCase):
         self.assertFails(self.run_script(rules, "merge", "7", "head"), "checked head's tree")
         self.assertEqual(self.written(), "")
 
+    def test_a_head_changing_more_than_the_version_is_not_merged(self):
+        # A pull request from a branch of the same name that is not the one
+        # this workflow opened, or one somebody pushed to since.
+        rules = [
+            ["api repos/o/r/compare/main...head --jq .behind_by", 0, "0"],
+            ["api repos/o/r/compare/main...head --jq *files*", 0, ".github/workflows/release.yml,Sources/XCTestHTMLReport/Version.swift"],
+            ["api -X PUT repos/o/r/pulls/7/merge*", 0, "merged"],
+        ]
+        self.assertFails(self.run_script(rules, "merge", "7", "head"), "not the version pull request")
+        self.assertFalse([c for c in self.calls() if "pulls/7/merge" in c])
+
+    def test_a_head_setting_another_version_is_not_merged(self):
+        rules = [
+            ["api repos/o/r/compare/main...head --jq .behind_by", 0, "0"],
+            ["api repos/o/r/compare/main...head --jq *files*", 0, "Sources/XCTestHTMLReport/Version.swift"],
+            ["api repos/o/r/contents/*", 0, "bGV0IHZlcnNpb24gPSAiOS45LjkiCg=="],  # 9.9.9
+            ["api -X PUT repos/o/r/pulls/7/merge*", 0, "merged"],
+        ]
+        self.assertFails(self.run_script(rules, "merge", "7", "head"), "does not set")
+        self.assertFalse([c for c in self.calls() if "pulls/7/merge" in c])
+
     def test_a_refused_merge_says_so(self):
-        rules = [["api repos/o/r/compare/main...head*", 0, "0"], ["api -X PUT repos/o/r/pulls/7/merge*", 1, "HTTP 405"]]
+        rules = self.CHANGES_VERSION_ONLY + [["api -X PUT repos/o/r/pulls/7/merge*", 1, "HTTP 405"]]
         self.assertFails(self.run_script(rules, "merge", "7", "head"), "GitHub refused to merge #7")
 
     # --- merge, main moved --------------------------------------------------
@@ -182,10 +208,18 @@ class CutReleaseShTests(unittest.TestCase):
     # --- open ---------------------------------------------------------------
 
     def test_open_picks_up_a_pull_request_already_open(self):
+        # The fake answers as the --jq filter would; that the filter keeps
+        # forks out is pinned by the next test, on the arguments.
         result = self.run_script([["pr list*", 0, "5"]], "open", "base")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.written(), "number=5\n")
         self.assertEqual(len(self.calls()), 1)
+
+    def test_open_ignores_pull_requests_from_forks(self):
+        self.run_script([["pr list*", 0, "5"]], "open", "base")
+        listing = self.calls()[0]
+        self.assertIn("isCrossRepository", listing)
+        self.assertIn("select(.isCrossRepository | not)", listing)
 
     def test_open_creates_the_branch_commit_and_pull_request(self):
         rules = [

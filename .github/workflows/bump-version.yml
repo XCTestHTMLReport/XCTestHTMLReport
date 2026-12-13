@@ -106,8 +106,9 @@ jobs:
         # this again after a failure part-way finishes the job.
         # An open or merged pull request is the bump; one closed unmerged is
         # an abandoned one, and a run now makes it again.
-        PR="$(gh pr list --head "$BRANCH" --base main --state all --json number,state \
-          --jq '[.[] | select(.state != "CLOSED")][0].number // empty')"
+        # Same-repository ones only: a fork's branch of the same name is not it.
+        PR="$(gh pr list --head "$BRANCH" --base main --state all --json number,state,isCrossRepository \
+          --jq '[.[] | select(.state != "CLOSED" and (.isCrossRepository | not))][0].number // empty')"
         if [[ -n "$PR" ]]; then
           echo "::notice::#${PR} already bumps main to ${NEXT}; nothing to do"
           exit 0

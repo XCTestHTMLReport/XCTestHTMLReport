@@ -53,7 +53,10 @@ output() {
 # the branch must be created at <base> now, or nothing is opened.
 open_pr() {
   local base="$1" fresh="${2:-}" pr url
-  pr="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')" \
+  # Same-repository pull requests only: --head matches the branch name alone,
+  # and a fork can open a pull request from a branch of the same name.
+  pr="$(gh pr list --head "$BRANCH" --base main --state open --json number,isCrossRepository \
+    --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')" \
     || fail "could not list the pull requests on ${BRANCH}"
   if [[ -n "$pr" && "$fresh" == "--fresh" ]]; then
     fail "#${pr} is still open on ${BRANCH} after it was closed. Close it and delete ${BRANCH}, then run this workflow again."
@@ -120,7 +123,7 @@ wait_for_checks() {
 # pull request with one on main's new tip and reports retry=true, unless this
 # is the last attempt.
 merge() {
-  local pr="$1" head="$2" last="${3:-}" behind main merged merged_tree head_tree
+  local pr="$1" head="$2" last="${3:-}" behind main files merged merged_tree head_tree
   behind="$(gh api "repos/${GH_REPO}/compare/main...${head}" --jq .behind_by)" \
     || fail "could not compare #${pr} with main"
   if [[ "$behind" != 0 ]]; then
@@ -139,6 +142,16 @@ merge() {
     output "retry=true"
     return
   fi
+  # Merge only what this workflow opened: a head whose one difference from
+  # main is the version line, whoever pushed to the branch since.
+  files="$(gh api "repos/${GH_REPO}/compare/main...${head}" --jq '[.files[].filename] | join(",")')" \
+    || fail "could not read what #${pr} changes"
+  [[ "$files" == "$FILE" ]] \
+    || fail "#${pr} changes ${files:-nothing}, not ${FILE} alone, so it is not the version pull request this workflow opens. It is not merged. Close it, delete ${BRANCH}, then run this workflow again."
+  gh api "repos/${GH_REPO}/contents/${FILE}?ref=${head}" --jq .content | base64 -d > "$WORK/head-version" \
+    || fail "could not read ${FILE} at ${head}"
+  [[ "$(cat "$WORK/head-version")" == "$LINE" ]] \
+    || fail "#${pr} does not set ${FILE} to exactly '${LINE}'. It is not merged. Close it, delete ${BRANCH}, then run this workflow again."
   merged="$(gh api -X PUT "repos/${GH_REPO}/pulls/${pr}/merge" \
     -f merge_method=squash -f sha="$head" \
     -f commit_title="Set the version to ${VERSION} (#${pr})" \
