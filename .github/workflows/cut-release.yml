@@ -57,7 +57,7 @@ permissions:
 # group with nothing, so they never hold up, or get dropped behind, a release
 # (docs/learnings/one-pending-run-per-concurrency-group.md).
 concurrency:
-  group: cut-release-${{ inputs.dry_run && github.run_id || 'publish' }}
+  group: cut-release-${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run) && github.run_id || 'publish' }}
   cancel-in-progress: false
 
 jobs:
@@ -84,7 +84,7 @@ jobs:
     # The button releases main. A dry run may start anywhere, which is how a
     # change to this file is tried before it merges.
     - name: Run from main
-      if: inputs.dry_run == false
+      if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
       run: |
         if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
           echo "::error::a release is cut from main, and this run is on ${GITHUB_REF}. Start it from main, or tick dry run."
@@ -149,7 +149,7 @@ jobs:
 
     - name: Summary
       env:
-        DRY_RUN: ${{ inputs.dry_run != false }}
+        DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
         TAG: ${{ steps.version.outputs.tag }}
         VERSION: ${{ steps.version.outputs.version }}
         BASE: ${{ steps.version.outputs.base_version }}
@@ -189,9 +189,10 @@ jobs:
 
   publish:
     needs: validate
-    # Compared with false rather than negated: an unticked box is the only
-    # thing that publishes, and a run without the input never does.
-    if: inputs.dry_run == false
+    # Only an unticked box on a manual run publishes. Not `inputs.dry_run ==
+    # false`: in an expression null == false is true, so that would publish
+    # from any run without the input (docs/learnings/null-equals-false.md).
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
     runs-on: ubuntu-latest
     # The App's key is a secret of this environment, whose deployment rule
     # admits main only, so no branch can reach it. Waiting for CI dominates:
