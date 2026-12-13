@@ -34,11 +34,6 @@ name: Cut release
 # merge, no tag, nothing published. It runs from any branch, and needs neither
 # the environment nor the App.
 on:
-  # TEMPORARY, removed before merge: a workflow_dispatch workflow cannot be
-  # dispatched until it is on the default branch, so this branch exercises the
-  # dry run on push. A run without inputs never publishes.
-  push:
-    branches: [tylervick/snapper]
   workflow_dispatch:
     inputs:
       version:
@@ -97,7 +92,7 @@ jobs:
     - name: Check the version
       id: version
       env:
-        VERSION_INPUT: ${{ inputs.version || '4.0.1' }}
+        VERSION_INPUT: ${{ inputs.version }}
       run: |
         git ls-remote --tags "https://github.com/${GH_REPO}.git" > "$RUNNER_TEMP/tags"
         python3 scripts/cut_release.py --output "$GITHUB_OUTPUT" \
