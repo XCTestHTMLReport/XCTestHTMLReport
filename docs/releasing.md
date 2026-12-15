@@ -66,15 +66,19 @@ Two things about those package managers and the tag scheme:
    on `main`'s head, which `main`'s own Demo Site run has already deployed,
    and Pages keeps the earlier artifact when a commit is deployed twice
    ([learning](learnings/pages-deploys-are-keyed-by-commit.md)). That red is
-   expected only when `publish-version` passed and `verify` alone failed: the
-   version is then in the `pages-site` store, and `/v/<version>/` goes live
-   with the next deploy from `main` that starts after `publish-version`
-   finished. Merging step 4's bump pull request does it, but `publish-version`
-   takes about twenty minutes, so merge the bump only once it is green, then
-   check that `/v/<version>/` loads. If `publish-version` failed, nothing
-   reached the store and no deploy from `main` will publish it: fix the cause
-   and re-run the failed run. Re-running a run whose `verify` alone failed
-   publishes nothing.
+   the expected one only when `publish-version` passed and `verify` alone
+   failed with `live site declares [<the previous versions>]`. Any other
+   `verify` error, such as `could not read …/versions.json`, is a real fault.
+   In the expected case the version is in the `pages-site` store, and
+   `/v/<version>/` goes live with the first Demo Site deploy of a *new* commit
+   on `main` that starts after `publish-version` finished. A dispatched run on
+   an already-deployed `main` does not count. Merging step 4's bump pull
+   request does it, but `publish-version` takes about twenty minutes, so
+   merge the bump only once it is green, then check that the live
+   `versions.json` lists the version and `/v/<version>/` loads. If
+   `publish-version` failed, nothing reached the store: fix the cause,
+   re-run the failed run, and then land a new commit on `main`. Re-running a
+   run whose `verify` alone failed publishes nothing.
 
    Leave *Dry run* ticked (the default) to check all of that without opening,
    merging, tagging or publishing anything. A dry run may be started from any
