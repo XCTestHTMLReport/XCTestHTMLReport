@@ -75,10 +75,9 @@ Two things about those package managers and the tag scheme:
    an already-deployed `main` does not count. Merging step 4's bump pull
    request does it, but `publish-version` takes about twenty minutes, so
    merge the bump only once it is green, then check that the live
-   `versions.json` lists the version and `/v/<version>/` loads. Re-running a
-   run whose `verify` alone failed publishes nothing. If `publish-version`
-   failed, nothing reached the store and none of this applies: that is a
-   fault to diagnose, not the expected red.
+   `versions.json` lists the version and `/v/<version>/` loads. Re-running
+   the failed `verify` job publishes nothing. If `publish-version` failed,
+   none of this applies: that is a fault to diagnose, not the expected red.
 
    Leave *Dry run* ticked (the default) to check all of that without opening,
    merging, tagging or publishing anything. A dry run may be started from any
