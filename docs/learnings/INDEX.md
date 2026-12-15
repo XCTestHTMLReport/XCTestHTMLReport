@@ -12,6 +12,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [One pending run per concurrency group](one-pending-run-per-concurrency-group.md) — a ref-keyed group drops runs on `main`
 - [The release job is unreachable by the dry run](release-job-is-unreachable-by-dry-run.md) — it builds and signs; attesting, publishing and the second artifact hand-off wait for a tag
 - [A tag's shape reaches the package managers](tag-shape-reaches-package-managers.md) — Mint, Homebrew and version-increment each parse tags their own way
+- [The workflow token cannot cut a release](the-workflow-token-cannot-cut-a-release.md) — no CI on its pull requests, no workflows from its tags, no way past the rulesets
 - [Source builds skip the version stamp](source-builds-skip-the-version-stamp.md) — the workflow stamps its binary; Homebrew and Mint build the tag as committed
 - [Pages deployments are keyed by commit](pages-deploys-are-keyed-by-commit.md) — redeploying an already-deployed SHA reports success and changes nothing
 
@@ -30,3 +31,4 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [`read` under `set -e` skips its guard](read-under-set-e-skips-its-guard.md) — empty input kills the script before the error message
 - [Signing git commits from the maintainer's Mac](signing-commits-from-the-maintainers-mac.md) — agent key inline, HTTPS push, never unsigned
 - [mise needs TLS 1.3 on macOS to verify attestations](mise-needs-tls-1-3-on-macos.md) — the signer-workflow mismatch is a red herring; the trust-root fetch is the cause
+- [In a workflow expression, null equals false](null-equals-false.md) — `inputs.flag == false` is true on a run without the input

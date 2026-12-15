@@ -1,0 +1,340 @@
+name: Cut release
+
+# The release button. Actions -> Cut release -> Run workflow, with a version:
+#
+#   validate  checks the version, that its tag does not exist, and that every
+#             check main's ruleset requires has passed on main's tip. It then
+#             writes the one-line Version.swift and runs the same guard the
+#             release itself will (scripts/check_release_version.py).
+#   publish   opens that change as a pull request, waits for its required
+#             checks, squash-merges it, and tags the merge commit vX.Y.Z.
+#
+# The tag push then starts release.yml (build, sign, notarize, attest,
+# publish, and the post-release bump) and pages-release.yml, exactly as a tag
+# pushed by hand does. Nothing here builds or publishes a binary itself.
+#
+# WHY A GITHUB APP. Everything `publish` writes is written as the release App
+# (docs/releasing.md, "Setting up the release App"), with a token minted from
+# secrets of the `cut-release` environment. The workflow's own GITHUB_TOKEN
+# could do none of it usefully:
+# - a pull request it opens gets no CI (GitHub starts no workflow for events
+#   that token causes), so the required checks never report and it never
+#   merges;
+# - a tag it creates starts no workflow either, so release.yml would have to
+#   be called as a reusable workflow, and under workflow_call the run's ref is
+#   this one's (refs/heads/main), so the provenance attestation would name
+#   main rather than the tag and pages-release.yml would not run at all;
+# - and the "release tags" ruleset refuses it the tag in the first place:
+#   only admins, and the App, may create one.
+# main's ruleset is untouched. The App bypasses "release tags" only, so the
+# version reaches main the way every other change does: a pull request whose
+# required checks passed.
+#
+# A dry run (the default) runs `validate` and stops: no pull request, no
+# merge, no tag, nothing published. It runs from any branch, and needs neither
+# the environment nor the App.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        type: string
+        required: true
+        description: "Version to release, without the v: 4.0.1, or 4.1.0-rc.1 for a candidate"
+      dry_run:
+        type: boolean
+        default: true
+        description: "Dry run: check everything and show the version change, but open no pull request, create no tag and publish nothing. Untick to release."
+
+permissions:
+  contents: read
+
+# One real release at a time, queued rather than cancelled. Dry runs share a
+# group with nothing, so they never hold up, or get dropped behind, a release
+# (docs/learnings/one-pending-run-per-concurrency-group.md).
+concurrency:
+  group: cut-release-${{ (github.event_name != 'workflow_dispatch' || inputs.dry_run) && github.run_id || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The check runs on the commit being released.
+      checks: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      needs_pr: ${{ steps.change.outputs.needs_pr }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    # The button releases main. A dry run may start anywhere, which is how a
+    # change to this file is tried before it merges.
+    - name: Run from main
+      if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+      run: |
+        if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+          echo "::error::a release is cut from main, and this run is on ${GITHUB_REF}. Start it from main, or tick dry run."
+          exit 1
+        fi
+
+    # Semver, not an existing tag, and above the newest release tag. The
+    # input reaches the script through the environment, never through ${{ }}
+    # in the script body: anyone with write access can type into it.
+    - name: Check the version
+      id: version
+      env:
+        VERSION_INPUT: ${{ inputs.version }}
+      run: |
+        git ls-remote --tags "https://github.com/${GH_REPO}.git" > "$RUNNER_TEMP/tags"
+        python3 scripts/cut_release.py --output "$GITHUB_OUTPUT" \
+          validate "$VERSION_INPUT" "$RUNNER_TEMP/tags"
+
+    # The checks main's rulesets require, read from the rulesets rather than
+    # listed here, so this cannot drift from what a pull request must pass.
+    # On the commit this run started from: main's tip, for a release. Not
+    # waited for: a tip whose CI is still running is a reason to come back
+    # later, not to release it.
+    - name: Check CI passed on ${{ github.sha }}
+      run: |
+        gh api "repos/${GH_REPO}/rules/branches/main" > "$RUNNER_TEMP/rules.json"
+        gh api --paginate "repos/${GH_REPO}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
+          --jq '.check_runs[] | {id, name, status, conclusion, app_id: .app.id}' \
+          > "$RUNNER_TEMP/runs.jsonl"
+        set +e
+        python3 scripts/cut_release.py checks "$RUNNER_TEMP/rules.json" "$RUNNER_TEMP/runs.jsonl"
+        STATUS=$?
+        set -e
+        case "$STATUS" in
+          0) echo "every required check passed on ${GITHUB_SHA}" ;;
+          10) echo "::error::CI on ${GITHUB_SHA} has not finished. Run this again once it has."; exit 1 ;;
+          *) echo "::error::CI on ${GITHUB_SHA} is not green (above). Fix main first."; exit 1 ;;
+        esac
+
+    # The exact change the pull request will carry, checked by the guard the
+    # tag push will run. When main already says the version (a run that
+    # merged its pull request and then failed to tag, or a version landed by
+    # hand), there is nothing to merge and `publish` goes straight to the tag.
+    - name: Write the version
+      id: change
+      env:
+        TAG: ${{ steps.version.outputs.tag }}
+        VERSION: ${{ steps.version.outputs.version }}
+      run: |
+        FILE=Sources/XCTestHTMLReport/Version.swift
+        python3 scripts/cut_release.py --output "$RUNNER_TEMP/current" current "$FILE"
+        if grep -qxF "current=${VERSION}" "$RUNNER_TEMP/current"; then
+          echo "needs_pr=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "needs_pr=true" >> "$GITHUB_OUTPUT"
+        fi
+        # The line's shape is load-bearing: Homebrew's formula rewrites it
+        # with an inreplace matching /let version = ".*"/.
+        printf 'let version = "%s"\n' "$VERSION" > "$FILE"
+        git diff
+        python3 scripts/check_release_version.py "$TAG"
+
+    - name: Summary
+      env:
+        DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
+        TAG: ${{ steps.version.outputs.tag }}
+        VERSION: ${{ steps.version.outputs.version }}
+        BASE: ${{ steps.version.outputs.base_version }}
+        PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        NEEDS_PR: ${{ steps.change.outputs.needs_pr }}
+      run: |
+        {
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo "### Dry run: ${TAG} could be cut from ${GITHUB_SHA::7}"
+          else
+            echo "### Cutting ${TAG} from ${GITHUB_SHA::7}"
+          fi
+          echo
+          echo "- The version is new, and every check main requires passed on ${GITHUB_SHA::7}."
+          if [[ "$NEEDS_PR" == "true" ]]; then
+            echo "- A pull request sets \`Version.swift\` to \`let version = \"${VERSION}\"\`, waits for its required checks, and is squash-merged."
+            echo "- \`${TAG}\` is created on the merge commit."
+          else
+            echo "- \`Version.swift\` already says ${VERSION}, so \`${TAG}\` is created on ${GITHUB_SHA::7} with no pull request."
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            echo "- The tag push publishes a pre-release. A candidate gets no version bump afterwards."
+          else
+            echo "- The tag push publishes the release and the demo site's /v/${VERSION}/, then opens the bump of main to the next \`-pre\`."
+          fi
+          if [[ ! -f "docs/release-notes/${BASE}.md" ]]; then
+            echo "- No \`docs/release-notes/${BASE}.md\`: the release will carry GitHub's generated notes alone."
+          fi
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo
+            echo "Nothing was opened, merged, tagged or published."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        if [[ ! -f "docs/release-notes/${BASE}.md" ]]; then
+          echo "::notice::no docs/release-notes/${BASE}.md; the release will carry generated notes alone"
+        fi
+
+  publish:
+    needs: validate
+    # Only an unticked box on a manual run publishes. Not `inputs.dry_run ==
+    # false`: in an expression null == false is true, so that would publish
+    # from any run without the input (docs/learnings/null-equals-false.md).
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    # The App's key is a secret of this environment, whose deployment rule
+    # admits main only, so no branch can reach it. Waiting for CI dominates:
+    # the required checks take about half an hour, and each of the two waits
+    # gives up with instructions after 100 minutes, inside this limit.
+    environment: cut-release
+    timeout-minutes: 240
+    # GITHUB_TOKEN only reads, to wait on the pull request's checks; every
+    # write is made with the App's token.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+      BRANCH: release/${{ needs.validate.outputs.tag }}
+      FILE: Sources/XCTestHTMLReport/Version.swift
+    steps:
+    # The scripts, at the commit `validate` checked, and nothing else. The
+    # API calls are in scripts/release/cut_release.sh, which says why the
+    # version branch is replaced rather than rebased when main moves.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        sparse-checkout-cone-mode: false
+        sparse-checkout: |
+          /scripts/release/cut_release.sh
+          /scripts/cut_release.py
+          /scripts/check_release_version.py
+
+    - name: Check the App's credentials are set
+      env:
+        CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      run: |
+        missing=()
+        [[ -n "$CLIENT_ID" ]] || missing+=(RELEASE_APP_CLIENT_ID)
+        [[ -n "$PRIVATE_KEY" ]] || missing+=(RELEASE_APP_PRIVATE_KEY)
+        if (( ${#missing[@]} )); then
+          echo "::error::not set in the cut-release environment: ${missing[*]}. See docs/releasing.md, \"Setting up the release App\"."
+          exit 1
+        fi
+
+    # An installation token lasts an hour and is never refreshed, and a wait
+    # for CI can take longer. So every wait reads with GITHUB_TOKEN (good for
+    # the whole job), and each write that follows a wait gets a fresh token.
+    - name: Mint the App's token to open the pull request
+      id: open_token
+      if: needs.validate.outputs.needs_pr == 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Open the version pull request
+      id: pr
+      if: needs.validate.outputs.needs_pr == 'true'
+      env:
+        GH_TOKEN: ${{ steps.open_token.outputs.token }}
+        BASE_SHA: ${{ github.sha }}
+      run: scripts/release/cut_release.sh open "$BASE_SHA"
+
+    - name: Wait for the required checks
+      id: wait
+      if: needs.validate.outputs.needs_pr == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ steps.pr.outputs.number }}
+      run: scripts/release/cut_release.sh wait "$PR"
+
+    - name: Mint the App's token to merge
+      id: merge_token
+      if: needs.validate.outputs.needs_pr == 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    # The repository has auto-merge off, so the merge is made here,
+    # explicitly. If main moved during the wait, this replaces the pull
+    # request with one on main's tip (retry=true), and the three steps after
+    # it wait on and merge that one, once. A second move fails the run with
+    # instructions; running the button again starts over from main's tip.
+    - name: Merge
+      id: merge
+      if: needs.validate.outputs.needs_pr == 'true'
+      env:
+        GH_TOKEN: ${{ steps.merge_token.outputs.token }}
+        PR: ${{ steps.pr.outputs.number }}
+        HEAD: ${{ steps.wait.outputs.head }}
+      run: scripts/release/cut_release.sh merge "$PR" "$HEAD"
+
+    - name: Wait for the required checks on the replacement
+      id: wait_again
+      if: steps.merge.outputs.retry == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ steps.merge.outputs.number }}
+      run: scripts/release/cut_release.sh wait "$PR"
+
+    - name: Mint the App's token to merge the replacement
+      id: merge_again_token
+      if: steps.merge.outputs.retry == 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+        permission-pull-requests: write
+
+    - name: Merge the replacement
+      id: merge_again
+      if: steps.merge.outputs.retry == 'true'
+      env:
+        GH_TOKEN: ${{ steps.merge_again_token.outputs.token }}
+        PR: ${{ steps.merge.outputs.number }}
+        HEAD: ${{ steps.wait_again.outputs.head }}
+      run: scripts/release/cut_release.sh merge "$PR" "$HEAD" --last
+
+    # Seconds after a merge, so the merge's token is still good; when no pull
+    # request was needed, a token of its own.
+    - name: Mint the App's token to tag
+      id: tag_token
+      if: needs.validate.outputs.needs_pr != 'true'
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        permission-contents: write
+
+    # Created as the App, which the "release tags" ruleset lets through; a
+    # tag the App creates starts release.yml and pages-release.yml on push,
+    # where GITHUB_TOKEN's would start nothing.
+    - name: Tag the release
+      env:
+        GH_TOKEN: ${{ steps.merge_again_token.outputs.token || steps.merge_token.outputs.token || steps.tag_token.outputs.token }}
+        TARGET: ${{ steps.merge_again.outputs.sha || steps.merge.outputs.sha || github.sha }}
+      run: |
+        scripts/release/cut_release.sh tag "$TARGET"
+        {
+          echo "### ${TAG} is tagged"
+          echo
+          echo "On ${TARGET}. The tag push has started the [Release](${GITHUB_SERVER_URL}/${GH_REPO}/actions/workflows/release.yml) workflow, which builds, signs, notarizes and publishes it."
+        } >> "$GITHUB_STEP_SUMMARY"
