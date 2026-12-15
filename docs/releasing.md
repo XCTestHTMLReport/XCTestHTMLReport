@@ -78,13 +78,37 @@ Two things about those package managers and the tag scheme:
    the second run finds `Version.swift` already saying the version and only
    tags. A failure after the tag exists belongs to `release.yml`, not the
    button.
+
+   **Expect *Demo Site (release)* to go red in `verify`.** The tag is always
+   on `main`'s head, which `main`'s own Demo Site run has already deployed,
+   and Pages keeps the earlier artifact when a commit is deployed twice
+   ([learning](learnings/pages-deploys-are-keyed-by-commit.md)). That red is
+   the expected one only when `publish-version` passed and `verify` alone
+   failed with `live site declares [<the previous versions>]`. Any other
+   `verify` error, such as `could not read …/versions.json`, is a real fault.
+   In the expected case the version is in the `pages-site` store, and
+   `/v/<version>/` goes live with the first Demo Site deploy of a *new* commit
+   on `main` that starts after `publish-version` finished. A dispatched run on
+   an already-deployed `main` does not count. Merging step 4's bump pull
+   request does it, but only if you wait until the `publish-version` job of
+   *Demo Site (release)* has passed. That job can take more than half an hour
+   from the tag push, because it waits for a macOS runner and then generates
+   fixtures. For v4.0.1 it finished 37 minutes after the tag, and the bump
+   pull request had opened 18 minutes after the tag. A bump merged earlier
+   deploys a new commit without the version, and the version then stays off
+   the site until another commit lands on `main`. After the bump deploys,
+   check that the live `versions.json` lists the version and `/v/<version>/`
+   loads. Re-running the failed `verify` job publishes nothing. If
+   `publish-version` failed, none of this applies: that is a fault to
+   diagnose, not the expected red.
 4. After a final release, `release.yml` asks
    [`bump-version.yml`](../.github/workflows/bump-version.yml) to open a pull
    request bumping `Version.swift` to the next patch pre-release (`v4.0.1`
    gives `4.0.2-pre.<sha>`), so builds from `main` never claim a released
-   version. Merge it. The release App opens it, so its CI runs on its own. A
-   candidate gets no bump, and neither does a `main` that no longer says the
-   released version.
+   version. For a stable release, merge it only once the `publish-version` job
+   of *Demo Site (release)* has passed (see the Demo Site note in step 3).
+   The release App opens it, so its CI runs on its own. A candidate gets no
+   bump, and neither does a `main` that no longer says the released version.
 5. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
    a homebrew-core pull request, to `…/archive/refs/tags/v4.0.0.tar.gz` with its
    `sha256`. `brew bump-formula-pr` refuses an autobumped formula, and its URL

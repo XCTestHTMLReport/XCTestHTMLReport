@@ -14,7 +14,11 @@ reported `Created deployment for 9c9c964…, ID: 9c9c964…`, the same ID as the
 December 7 deploy. The live `versions.json` still returned `[]`, with
 `Last-Modified` at the December 7 deploy time, so `/v/4.0.0/` was a 404.
 
-**A tag cut from main's head will always hit this.** So will
+**A tag cut from main's head will always hit this**, and the Cut release
+button always tags main's head. v4.0.1 (run 49455695604) deployed `b44b5f5`,
+which main had deployed 37 minutes earlier, and its `verify` failed. The next
+merge's Demo Site run, queued behind it in the `pages` group, deployed
+`76122d5` with both versions a minute after that `verify` gave up. So will
 `gh workflow run "Demo Site" --ref main` when main has not moved, and so will
 "Re-run all jobs" on a main run after the store has changed. The render is
 safe in the store either way.
