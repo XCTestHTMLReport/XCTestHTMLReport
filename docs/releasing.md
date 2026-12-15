@@ -62,6 +62,15 @@ Two things about those package managers and the tag scheme:
    below about tags, attestation and the demo site holds for both. The
    button's run takes about as long as `main`'s CI; the release run follows.
 
+   **Expect *Demo Site (release)* to go red.** The tag is always on `main`'s
+   head, which `main`'s own Demo Site run has already deployed, and Pages
+   keeps the earlier artifact when a commit is deployed twice
+   ([learning](learnings/pages-deploys-are-keyed-by-commit.md)). The version
+   is safe in the `pages-site` store, and its `verify` job fails after about
+   twelve minutes. `/v/<version>/` goes live with the next deploy from `main`:
+   merging step 4's bump pull request does it. Re-running the red run
+   publishes nothing.
+
    Leave *Dry run* ticked (the default) to check all of that without opening,
    merging, tagging or publishing anything. A dry run may be started from any
    branch, which is how a change to the workflow is tried before it merges;
