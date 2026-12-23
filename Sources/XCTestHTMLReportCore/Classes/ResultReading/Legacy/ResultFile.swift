@@ -90,17 +90,15 @@ class ResultFile {
 
     /// Whether an export actually produced a payload at `url`.
     ///
-    /// `XCResultFile.exportPayload(id:)` returns its temp path unconditionally:
-    /// the `xcresulttool export` it wraps is `@discardableResult` and its exit
-    /// status is never inspected, so the `URL?` it hands back is not a failure
-    /// signal and a bare `guard let` on it was dead code (#388). The file on
+    /// `XCResultFile.exportAttachment` returns nothing and never inspects the
+    /// exit status of the `xcresulttool export` it wraps (#388). The file on
     /// disk is the only evidence there is. A failed export leaves nothing
     /// behind, and an attachment with no bytes carries no payload reference at
     /// all (#387) — so an empty file is a failed export, not an empty payload.
     ///
     /// A directory is rejected outright rather than measured: a directory's
     /// reported size is its own bookkeeping, not a payload's, so a size test
-    /// alone would pass one. `exportPayload(id:)` always exports
+    /// alone would pass one. `withStagedPayload(id:)` always exports
     /// `ExportType.file`, so a directory here is not a payload of ours.
     ///
     /// Not private so a test can pin the empty-file arm, which no reachable
@@ -116,7 +114,65 @@ class ResultFile {
         return size > 0
     }
 
+    /// Puts a copy of `source` at `destination` in one step, for when the two
+    /// are on different volumes and `rename(2)` cannot.
+    ///
+    /// The slow half, the copy, goes to a file of its own beside the
+    /// destination, and a rename on that volume then replaces whatever is
+    /// there. Copying straight to the destination let a second `xchtmlreport`
+    /// over this bundle remove or read a half-written payload (#547).
+    ///
+    /// The copy's name starts with a dot, so it is neither a name the report
+    /// links nor one `isOwnExportFileName` lets another run's `-d` delete.
+    ///
+    /// Not private so a test can reach it without a second volume.
+    static func copyIntoPlace(_ source: URL, at destination: URL) throws {
+        let fileManager = FileManager.default
+        let copy = destination.deletingLastPathComponent()
+            .appendingPathComponent(".xchtmlreport-copy-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: copy) }
+        try fileManager.copyItem(at: source, to: copy)
+
+        // A directory is no payload of ours, and a file cannot be renamed over
+        // one. Anything else the rename replaces.
+        let existing = try? fileManager.attributesOfItem(atPath: destination.path)
+        if (existing?[.type] as? FileAttributeType) == .typeDirectory {
+            try fileManager.removeItem(at: destination)
+        }
+        guard rename(copy.path, destination.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+    }
+
     // MARK: - Private
+
+    /// Exports `id` into a directory of its own, hands `body` the path the
+    /// payload should be at, and removes the directory once `body` is done.
+    ///
+    /// Not `XCResultFile.exportPayload(id:)`, which stages at
+    /// `NSTemporaryDirectory()/<id>`. Payload ids are content-addressed, so two
+    /// processes reading one attachment shared that path, consumed each
+    /// other's file, and one of them exited 3 (#547).
+    ///
+    /// One directory per export rather than one per provider, because a
+    /// provider has no reliable moment to clean up in: the tool exits without
+    /// its `deinit` having run. The UUID makes the name unique; the process id
+    /// says whose it is.
+    ///
+    /// Whether the payload is there is for `exportProducedPayload(at:)` to
+    /// say. That covers a directory that could not be created, since
+    /// `xcresulttool` then has nowhere to write.
+    private func withStagedPayload<T>(id: String, _ body: (URL) -> T) -> T {
+        let processID = ProcessInfo.processInfo.processIdentifier
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchtmlreport-export-\(processID)-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let staged = directory.appendingPathComponent(id)
+        file.exportAttachment(id: id, outputPath: staged.path, type: .file)
+        return body(staged)
+    }
 
     /// Lock guarding every export of `id`, created on first use.
     private func payloadLock(for id: String) -> NSLock {
@@ -136,31 +192,33 @@ class ResultFile {
 extension ResultFile: PayloadProviding {
     func exportPayload(reference: String, fileName: String?) -> URL? {
         // Distinct attachments can share a single payload ref — screen
-        // recordings under `-retry-tests-on-failure` routinely do. XCResultKit
-        // exports every caller of an id to the same temp path
-        // (`NSTemporaryDirectory()/<id>`), so concurrent exports of one id race
-        // on both that temp file and the destination: the first move consumes
-        // the temp file and every other caller fails with "the former doesn't
-        // exist", yielding a spurious unresolved attachment. Parsing is
-        // concurrent (see `Run.swift` and `Test.swift`), so serialize per id.
-        // Different ids still export in parallel.
+        // recordings under `-retry-tests-on-failure` routinely do — and they
+        // share its destination too, so concurrent exports of one id race on
+        // the removal and move below. Parsing is concurrent (see `Run.swift`
+        // and `Test.swift`), so serialize per id. Different ids still export
+        // in parallel.
         let lock = payloadLock(for: reference)
         lock.lock()
         defer { lock.unlock() }
 
+        return withStagedPayload(id: reference) { stagedURL in
+            moveIntoBundle(stagedURL, reference: reference, resolvedName: fileName ?? reference)
+        }
+    }
+
+    /// The second half of `exportPayload(reference:fileName:)`. Call with the
+    /// id's lock held.
+    private func moveIntoBundle(
+        _ stagedURL: URL, reference: String, resolvedName: String
+    ) -> URL? {
         let fileManager = FileManager.default
-        let resolvedName = fileName ?? reference
         let destination = url.appendingPathComponent(resolvedName)
 
-        guard let savedURL = file.exportPayload(id: reference),
-              Self.exportProducedPayload(at: savedURL)
-        else {
-            // The same belt and braces the move's catch applies below, and for
-            // the same race: another exporter of this id can consume the shared
-            // temp file before we look at it. Destinations are named after the
-            // payload id, so a file already there *is* this payload and our
-            // export producing nothing is not a degradation. Without this the
-            // check above would turn #449 back into spurious faults.
+        guard Self.exportProducedPayload(at: stagedURL) else {
+            // The same belt and braces the move's catch applies below.
+            // Destinations are named after the payload id, so a file already
+            // there *is* this payload and our export producing nothing is not
+            // a degradation (#449).
             if Self.exportProducedPayload(at: destination) {
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
@@ -170,10 +228,13 @@ extension ResultFile: PayloadProviding {
         }
 
         do {
-            // Serialized per id above, so nothing can slot a file into the
-            // destination between this removal and the move.
-            try? fileManager.removeItem(at: destination)
-            try fileManager.moveItem(at: savedURL, to: destination)
+            // `rename(2)` replaces whatever file is there in one step, so a
+            // second `xchtmlreport` over this bundle never finds the payload
+            // missing. It cannot cross volumes, and `$TMPDIR` and the bundle
+            // may be on different ones.
+            if rename(stagedURL.path, destination.path) != 0 {
+                try Self.copyIntoPlace(stagedURL, at: destination)
+            }
             return relativeUrl.appendingPathComponent(resolvedName)
         } catch {
             // Belt and braces against any remaining source of contention (a
@@ -185,7 +246,7 @@ extension ResultFile: PayloadProviding {
             }
             Logger
                 .warning(
-                    "Can't move item from \(savedURL) to \(destination). \(error.localizedDescription)"
+                    "Can't move item from \(stagedURL) to \(destination). \(error.localizedDescription)"
                 )
             faultCollector.record(.payloadExportFailed, "payload id \(reference) (\(resolvedName))")
             return nil
@@ -193,46 +254,23 @@ extension ResultFile: PayloadProviding {
     }
 
     func exportPayloadData(reference: String) -> Data? {
-        // Same shared temp path as `exportPayload(reference:fileName:)`: without
-        // this a concurrent export of the same id can truncate the file out
-        // from under `Data(contentsOf:)`.
-        let lock = payloadLock(for: reference)
-        lock.lock()
-        defer { lock.unlock() }
-
-        let exported = file.exportPayload(id: reference)
-        // Unlike `exportPayload(reference:fileName:)`, which moves the temp
-        // file into the bundle, this one only reads it — so every inline
-        // export used to leave a full copy behind at
-        // `NSTemporaryDirectory()/<id>`, which for screen recordings is tens
-        // of megabytes per run. `ModernPayloadStore` cleans up its export
-        // directory for the same reason. It also keeps the check below
-        // honest: nothing survives to satisfy it on a later, failed export of
-        // the same id.
-        //
-        // Registered before the guard, so a half-made file an unsuccessful
-        // export left behind is cleaned up too.
-        defer {
-            if let exported {
-                try? FileManager.default.removeItem(at: exported)
+        withStagedPayload(id: reference) { stagedURL in
+            guard Self.exportProducedPayload(at: stagedURL) else {
+                Logger.warning("Can't export payload with id \(reference)")
+                faultCollector.record(.payloadExportFailed, "payload id \(reference)")
+                return nil
             }
-        }
-
-        guard let savedURL = exported, Self.exportProducedPayload(at: savedURL) else {
-            Logger.warning("Can't export payload with id \(reference)")
-            faultCollector.record(.payloadExportFailed, "payload id \(reference)")
-            return nil
-        }
-        do {
-            return try Data(contentsOf: savedURL)
-        } catch {
-            // An exported file we cannot read is a real failure, not a format
-            // limitation — the same call the modern store already makes
-            // (`ModernPayloadStore.exportPayloadData`). Without the fault an
-            // inline render drops the attachment and still exits 0.
-            Logger.warning("Can't get content of \(savedURL). \(error.localizedDescription)")
-            faultCollector.record(.payloadExportFailed, "payload id \(reference)")
-            return nil
+            do {
+                return try Data(contentsOf: stagedURL)
+            } catch {
+                // An exported file we cannot read is a real failure, not a
+                // format limitation — the same call the modern store already
+                // makes (`ModernPayloadStore.exportPayloadData`). Without the
+                // fault an inline render drops the attachment and still exits 0.
+                Logger.warning("Can't get content of \(stagedURL). \(error.localizedDescription)")
+                faultCollector.record(.payloadExportFailed, "payload id \(reference)")
+                return nil
+            }
         }
     }
 
