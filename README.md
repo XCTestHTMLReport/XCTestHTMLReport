@@ -210,9 +210,10 @@ JSON report successfully created at /path/to/report.json
 [docs/json-schema.md](docs/json-schema.md) is the contract. The *schema* is
 identical whichever result reader produced it: same keys, same nesting, same
 `schemaVersion`. A few *values* legitimately differ between readers — the
-four differences listed under "Choosing the result reader" below, plus
-`testCase.arguments`, which only the modern reader can populate — and the
-contract documents each one. Earlier versions, 3.0.0 included, write
+three differences listed under "Choosing the result reader" below,
+`testCase.arguments`, which only the modern reader can populate, and small
+differences in measured durations — and the contract documents each one.
+Earlier versions, 3.0.0 included, write
 `xcresulttool`'s legacy invocation record as XCResultKit decodes it: an array
 with one entry per bundle, `null` for a bundle it could not read, otherwise an
 object with the keys `actions` (an array), `issues`, `metrics` and
@@ -231,7 +232,7 @@ since 4.0:
 ``` json
 {
   "runs" : [ ... ],
-  "schemaVersion" : "1.0.0"
+  "schemaVersion" : "1.0.1"
 }
 ```
 
@@ -272,9 +273,6 @@ avoid:
 - **Wrapper groups.** Legacy nests two extra levels
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
   format does not have; the modern reader renders the natural flat tree.
-- **Group durations.** The new format reports no duration for test suites
-  and bundles, so the modern reader shows `(0.00s)` where legacy shows a
-  real value.
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing
 `@Test(arguments:)` values), which only the modern reader can populate — the

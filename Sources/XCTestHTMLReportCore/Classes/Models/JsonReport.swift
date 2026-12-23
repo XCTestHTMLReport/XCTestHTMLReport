@@ -27,7 +27,7 @@ import Foundation
 struct JsonReport {
     /// The wire contract's version. Bumped by the policy in
     /// docs/json-schema.md — never as a side effect of a model change.
-    static let schemaVersion = "1.0.0"
+    static let schemaVersion = "1.0.1"
 
     let runs: [ParsedRun]
 

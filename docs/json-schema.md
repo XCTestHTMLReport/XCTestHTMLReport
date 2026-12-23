@@ -22,7 +22,7 @@ bundles passed. The document is a single object:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | string | The version of this contract, semver. `"1.0.0"` as of this document. |
+| `schemaVersion` | string | The version of this contract, semver. `"1.0.1"` as of this document. |
 | `runs` | array of Run | Every run from every bundle, in bundle-argument order, then in the bundle's own action/device order. |
 
 The document is pretty-printed with lexicographically sorted keys, so two
@@ -185,7 +185,10 @@ equality.
 millisecond per run of the test but is **not** byte-identical, because the two
 formats report it from different documents. A parameterized Swift Testing test
 can differ by more: legacy adds up its argument runs and modern does not (#477).
-A group's `duration` inherits whatever its tests differ by. Treat every
+A group's `duration` inherits whatever its tests differ by. These limits do
+not hold for a bundle with results from several devices, where modern reports
+each test's average across the devices
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
 `duration` as a per-backend measurement, not a comparison key.
 
 ## What is deliberately not in the schema
@@ -285,7 +288,7 @@ test with one attachment), modern reader:
                   "name" : "testOne()"
                 }
               ],
-              "duration" : 0,
+              "duration" : 0.06264996528625488,
               "identifier" : "FirstSuite",
               "kind" : "group",
               "name" : "FirstSuite"
@@ -296,7 +299,7 @@ test with one attachment), modern reader:
       ]
     }
   ],
-  "schemaVersion" : "1.0.0"
+  "schemaVersion" : "1.0.1"
 }
 ```
 
