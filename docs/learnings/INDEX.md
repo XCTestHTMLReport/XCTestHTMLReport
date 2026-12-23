@@ -29,6 +29,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 ## Tooling
 
 - [SwiftLint run unscoped lints `.build`](swiftlint-unscoped-reads-build.md) — thousands of findings means the wrong tree
+- [`swiftlint-static` assumes Swift 5.0](swiftlint-static-assumes-swift-5.md) — name the Swift version or enabled rules silently do nothing
 - [`read` under `set -e` skips its guard](read-under-set-e-skips-its-guard.md) — empty input kills the script before the error message
 - [Signing git commits from the maintainer's Mac](signing-commits-from-the-maintainers-mac.md) — agent key inline, HTTPS push, never unsigned
 - [mise needs TLS 1.3 on macOS to verify attestations](mise-needs-tls-1-3-on-macos.md) — the signer-workflow mismatch is a red herring; the trust-root fetch is the cause
