@@ -244,7 +244,7 @@ struct ModernResultReader: ResultReader {
         let status = Self.status(node.result)
         let messages = failureMessages(of: node)
         let joined = joiningFailureMessages(
-            messages, into: nodes.map(parseActivity(pruning:)), status: status
+            messages, into: nodes.map { parseActivity(pruning: $0) }, status: status
         )
         return ParsedIteration(
             iterationNumber: number,
@@ -347,12 +347,25 @@ struct ModernResultReader: ResultReader {
     ///    non-failure guards are load-bearing: a genuine failure row can share
     ///    the attachment's millisecond (observed on
     ///    `testWithSpecialChars()`), and must survive.
-    func parseActivity(pruning node: ActivityNode) -> ParsedActivity {
+    ///
+    /// `hidingExpectedFailures` leaves out the rows of expected failures and
+    /// nothing else: a step emptied by it is not bookkeeping, so whether a row
+    /// has content is still asked of the node as the document states it.
+    func parseActivity(
+        pruning node: ActivityNode, hidingExpectedFailures: Bool = false
+    ) -> ParsedActivity {
         let attachmentTimes = Set((node.attachments ?? []).compactMap(\.timestamp))
         let children: [ParsedActivity] = (node.childActivities ?? []).compactMap { child in
-            let parsed = parseActivity(pruning: child)
+            if hidingExpectedFailures, isExpectedFailureRow(child) {
+                return nil
+            }
+            let parsed = parseActivity(
+                pruning: child, hidingExpectedFailures: hidingExpectedFailures
+            )
             let hasContent = parsed.isFailure || !parsed.attachments.isEmpty
                 || !parsed.subActivities.isEmpty
+                || (hidingExpectedFailures
+                    && !parseActivity(pruning: child).subActivities.isEmpty)
             guard !hasContent else {
                 return parsed
             }

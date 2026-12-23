@@ -135,6 +135,22 @@ final class FailureNestingTests: XCTestCase {
         )
     }
 
+    /// An attachment also has an empty row of its own, starting when its step's
+    /// other content may start. A sub-step emptied by hiding what was in it
+    /// looks the same, and must not be dropped for it.
+    func testHidingAnExpectedFailureNeverRemovesTheStepItWasIn() throws {
+        try assertSteps(
+            [
+                .step("Checkout", 1, [
+                    .step("Pay by card", 1, [.expected("known", 1)]),
+                    .step("Pay later", 1, [.step("Confirm", 1, [.expected(nil, 1)])]),
+                ], attachment: true),
+                .failure("boom", 2),
+            ],
+            ["Checkout +attachment", "  Pay by card", "  Pay later", "    Confirm", "! boom"]
+        )
+    }
+
     /// With no reason given, the message is the assertion's own text while the
     /// row is called "Expected failure", so the two titles never match.
     func testAnExpectedFailureWithNoReasonBesideARealOneIsNotDrawn() throws {
@@ -279,12 +295,15 @@ final class FailureNestingTests: XCTestCase {
 private extension FailureNestingTests {
     /// What a test did, in neither reader's format.
     enum Row {
-        case step(String, Int, [Row] = [])
+        case step(String, Int, [Row] = [], attachment: Bool = false)
         case failure(String, Int)
         /// The reason given to `XCTExpectFailure`, if any.
         case expected(String?, Int)
+
         /// A step holding one attachment and nothing else.
-        case evidence(String, Int)
+        static func evidence(_ title: String, _ start: Int) -> Row {
+            .step(title, start, attachment: true)
+        }
     }
 
     var nestedIteration: ParsedIteration {
@@ -420,7 +439,7 @@ private extension FailureNestingTests {
             // Every failure carries a childless, untimed row naming its frame.
             let frame: [[String: Any]] = [["title": ""]]
             switch row {
-            case let .step(title, start, children):
+            case let .step(title, start, children, attachment):
                 // Only the step a failure happened in is flagged, not the ones
                 // around it.
                 let failed = children.contains {
@@ -431,9 +450,17 @@ private extension FailureNestingTests {
                 }
                 var step: [String: Any] = [
                     "title": title, "startTime": start,
-                    "childActivities": children.map(node),
                 ]
+                var below = children.map(node)
                 step["isAssociatedWithFailure"] = failed ? true : nil
+                if attachment {
+                    // The untitled child is the attachment's shadow.
+                    below.insert(["title": "", "startTime": start], at: 0)
+                    step["attachments"] = [
+                        ["uuid": "A", "payloadId": "P", "timestamp": start] as [String: Any],
+                    ]
+                }
+                step["childActivities"] = below
                 return step
             case let .failure(title, start):
                 messages.append([
@@ -451,14 +478,6 @@ private extension FailureNestingTests {
                 return [
                     "title": reason ?? "Expected failure", "startTime": start,
                     "childActivities": frame,
-                ]
-            case let .evidence(title, start):
-                // The untitled child is the attachment's shadow.
-                return [
-                    "title": title, "startTime": start,
-                    "attachments": [["uuid": "A", "payloadId": "P", "timestamp": start]
-                        as [String: Any]],
-                    "childActivities": [["title": "", "startTime": start] as [String: Any]],
                 ]
             }
         }
@@ -517,23 +536,16 @@ private extension FailureNestingTests {
         var failures: [AnyObject] = []
         // The step itself, or nil for a failure, which is filed separately.
         func step(_ row: Row) -> AnyObject? {
-            let title: String, start: Int, children: [Row]
-            var attachments: [AnyObject] = []
-            switch row {
-            case let .step(name, second, rows):
-                (title, start, children) = (name, second, rows)
-            case let .evidence(name, second):
-                (title, start, children) = (name, second, [])
-                attachments = [[
-                    "_type": ["_name": "ActionTestAttachment"] as AnyObject,
-                    "uniformTypeIdentifier": value("String", "public.plain-text"),
-                    "lifetime": value("String", "keepAlways"),
-                    "inActivityIdentifier": value("Int", "1"),
-                    "payloadSize": value("Int", "1"),
-                ] as AnyObject]
-            case .failure, .expected:
+            guard case let .step(title, start, children, attachment) = row else {
                 return nil
             }
+            let attachments: [AnyObject] = attachment ? [[
+                "_type": ["_name": "ActionTestAttachment"] as AnyObject,
+                "uniformTypeIdentifier": value("String", "public.plain-text"),
+                "lifetime": value("String", "keepAlways"),
+                "inActivityIdentifier": value("Int", "1"),
+                "payloadSize": value("Int", "1"),
+            ] as AnyObject] : []
             return [
                 "_type": ["_name": "ActionTestActivitySummary"] as AnyObject,
                 "title": value("String", title),

@@ -167,24 +167,13 @@ extension ModernResultReader {
         guard status == .failed else {
             return joined
         }
-        var expected: [ActivityNode] = []
-        func removingRows(_ nodes: [ActivityNode]) -> [ActivityNode] {
-            nodes.compactMap { node in
-                if isExpectedFailureRow(node) {
-                    expected.append(node)
-                    return nil
-                }
-                return ActivityNode(
-                    title: node.title,
-                    startTime: node.startTime,
-                    isAssociatedWithFailure: node.isAssociatedWithFailure,
-                    activityType: node.activityType,
-                    attachments: node.attachments,
-                    childActivities: node.childActivities.map(removingRows)
-                )
+        func expectedRows(in nodes: [ActivityNode]) -> [ActivityNode] {
+            nodes.flatMap { node in
+                isExpectedFailureRow(node)
+                    ? [node] : expectedRows(in: node.childActivities ?? [])
             }
         }
-        let steps = removingRows(nodes)
+        let expected = expectedRows(in: nodes)
         // The join adds a row per message it could not place, and nothing else.
         let unplaced = joined.count - nodes.count
         var titles = joined.suffix(unplaced).map(\.title)
@@ -198,8 +187,10 @@ extension ModernResultReader {
                 return joined
             }
         }
-        return mergingFailureMessages(messages, into: steps.map(parseActivity(pruning:)))
-            .dropLast(unplaced)
+        let steps = nodes
+            .filter { !isExpectedFailureRow($0) }
+            .map { parseActivity(pruning: $0, hidingExpectedFailures: true) }
+        return mergingFailureMessages(messages, into: steps).dropLast(unplaced)
     }
 
     /// The row title of an `XCTExpectFailure` given no reason. Its message is
