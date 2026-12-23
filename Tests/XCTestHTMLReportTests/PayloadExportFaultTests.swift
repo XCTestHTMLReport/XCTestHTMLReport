@@ -71,11 +71,8 @@ final class PayloadExportFaultTests: XCTestCase {
     }
 
     func testInlineExportDoesNotLeaveItsTempFileBehind() throws {
-        // Every export of an id writes to the same shared
-        // `NSTemporaryDirectory()/<id>` path, and unlike the linking export
-        // this one never moves the file away. Left in place it would satisfy
-        // the exists-and-non-empty check on a *later*, failed export of the
-        // same id, handing back stale bytes as a success.
+        // Unlike the linking export this one never moves the staged file away,
+        // so left in place every inline export would leak a full copy.
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
         )
@@ -89,13 +86,117 @@ final class PayloadExportFaultTests: XCTestCase {
 
         XCTAssertNotNil(file.exportPayloadData(reference: reference))
 
-        let tempPath = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent(reference)
+        XCTAssertEqual(
+            try Self.stagingDirectories(), [],
+            "The inline export must not leave its staging directory behind"
+        )
+        // Where every export of an id was staged before #547.
         XCTAssertFalse(
-            FileManager.default.fileExists(atPath: tempPath.path),
+            FileManager.default.fileExists(
+                atPath: URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent(reference).path
+            ),
             "The inline export must not leave its temp file behind"
         )
         XCTAssertEqual(collector.faults, [], "A payload that exported is not degradation")
+    }
+
+    /// #547: every export of an id used to be staged at
+    /// `NSTemporaryDirectory()/<id>`, and ids are content-addressed, so two
+    /// runs over one attachment consumed each other's file and one exited 3.
+    /// The per-id lock lives in the provider, so separate providers contend
+    /// exactly as separate processes do.
+    func testProvidersExportingTheSamePayloadAtOnceDoNotCollide() throws {
+        let url = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
+        )
+        let parsed = try XCTUnwrap(
+            LegacyResultReader(file: ResultFile(url: url, faultCollector: FaultCollector())).read()
+        )
+        let reference = try XCTUnwrap(Self.firstPayloadReference(in: parsed))
+
+        let collector = FaultCollector()
+        let providers = (0 ..< 6).map { _ in ResultFile(url: url, faultCollector: collector) }
+        let expected = try XCTUnwrap(providers[0].exportPayloadData(reference: reference))
+
+        let lock = NSLock()
+        var mismatches = 0
+        DispatchQueue.concurrentPerform(iterations: providers.count) { index in
+            for _ in 0 ..< 5 where
+                providers[index].exportPayloadData(reference: reference) != expected
+            {
+                lock.lock()
+                mismatches += 1
+                lock.unlock()
+            }
+        }
+
+        XCTAssertEqual(mismatches, 0, "Every provider must read back the whole payload")
+        XCTAssertEqual(collector.faults, [], "Sharing a payload id is not degradation")
+    }
+
+    /// #547: nothing staged outlives the run, on the clean path or on the one
+    /// that exits 3. Run through the CLI because cleaning up in `deinit` looks
+    /// right in process and is not: the tool exits without running it.
+    func testRunLeavesNoStagingDirectoryWhetherOrNotItSucceeds() throws {
+        let source = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
+        )
+        let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-staging-\(UUID().uuidString)")
+        let bundle = scratch.appendingPathComponent("TestResults.xcresult")
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
+        try FileManager.default.copyItem(at: source, to: bundle)
+
+        for mode in ["linking", "inline"] {
+            let run = try legacyRun(over: bundle, renderingMode: mode)
+            XCTAssertEqual(run.status, 0, "\(mode): a readable bundle exits 0")
+            XCTAssertEqual(try Self.stagingDirectories(of: run.pid), [], mode)
+        }
+
+        // Take one payload's bytes out of the bundle: everything else still
+        // exports, and that one attachment is a fault.
+        let parsed = try XCTUnwrap(
+            LegacyResultReader(file: ResultFile(url: bundle, faultCollector: FaultCollector()))
+                .read()
+        )
+        let reference = try XCTUnwrap(Self.firstPayloadReference(in: parsed))
+        try FileManager.default.removeItem(
+            at: bundle.appendingPathComponent("Data/data.\(reference)")
+        )
+
+        let failed = try legacyRun(over: bundle, renderingMode: "inline")
+        XCTAssertEqual(failed.status, 3, "A payload that cannot be exported is a fault")
+        XCTAssertEqual(try Self.stagingDirectories(of: failed.pid), [])
+    }
+
+    /// Runs the tool to completion and says which process it was, which
+    /// `xchtmlreportCmd` does not.
+    private func legacyRun(
+        over bundle: URL, renderingMode: String
+    ) throws -> (status: Int32, pid: Int32) {
+        let process = Process()
+        process.executableURL = productsDirectory.appendingPathComponent("xchtmlreport")
+        process.arguments = [
+            "--result-reader", "legacy", "--rendering-mode", renderingMode, bundle.path,
+        ]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return (process.terminationStatus, process.processIdentifier)
+    }
+
+    /// Names of the staging directories `pid` has in the temporary directory.
+    /// By process, so another run on this machine cannot show up here.
+    private static func stagingDirectories(
+        of pid: Int32 = ProcessInfo.processInfo.processIdentifier
+    ) throws -> Set<String> {
+        try Set(
+            FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())
+                .filter { $0.hasPrefix("xchtmlreport-export-\(pid)-") }
+        )
     }
 
     private static func firstPayloadReference(in result: ParsedResult) -> String? {
