@@ -83,8 +83,8 @@ extension DifferentialTests {
     func testSuiteDurationsAgreeAcrossBackends() throws {
         try requireBothBackends()
         for fixture in Self.fixtures {
-            let legacy = try suites(in: summary(fixture, .legacy))
-            let modern = try suites(in: summary(fixture, .modern))
+            let legacy = try suites(in: summary(fixture, .legacy), fixture)
+            let modern = try suites(in: summary(fixture, .modern), fixture)
             XCTAssertFalse(modern.isEmpty, "\(fixture): no suites to compare")
 
             for (identifier, modernSuite) in modern {
@@ -104,7 +104,9 @@ extension DifferentialTests {
         }
     }
 
-    private func suites(in summary: Summary) -> [String: TestGroup] {
+    /// Fails, rather than comparing only one of them, if two suites share an
+    /// identifier: a fixture with several runs needs the run in the key.
+    private func suites(in summary: Summary, _ fixture: String) -> [String: TestGroup] {
         func walk(_ test: Test) -> [TestGroup] {
             guard let group = test as? TestGroup else {
                 return []
@@ -120,8 +122,12 @@ extension DifferentialTests {
                     $0.identifier.hasPrefix(Self.divergentDurationIdentifier)
                 }
             }
-        return Dictionary(
+        let keyed = Dictionary(
             comparable.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first }
         )
+        XCTAssertEqual(
+            keyed.count, comparable.count, "\(fixture): two suites share an identifier"
+        )
+        return keyed
     }
 }
