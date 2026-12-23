@@ -3396,8 +3396,8 @@ Synthetic run log line two
     // test they did not filter for arrives on screen.
     countExecutionsOnScreen(row.closest('.run-view'));
 
-    // A step holding a failure starts open; reopen any the reader closed, so
-    // the jump ends with the failure on screen and not only its test.
+    // A step holding a failure starts open; reopen any the reader closed. A
+    // retried test's iterations stay as they are: there can be hundreds.
     var panels = row.querySelectorAll('.sub-activities');
     for (var p = 0; p < panels.length; p++) {
       if (panels[p].style.display !== 'block'

@@ -113,6 +113,15 @@ final class FailureNestingTests: XCTestCase {
         )
     }
 
+    /// A step may be named exactly like the expected failure inside it. Only
+    /// the failure's own row goes, not the step and the real failure in it.
+    func testAStepNamedLikeItsExpectedFailureKeepsItsRealOne() throws {
+        try assertSteps(
+            [.step("known", 1, [.expected("known", 1), .failure("boom", 2)])],
+            ["known", "  ! boom"]
+        )
+    }
+
     // MARK: - Retries and arguments
 
     func testEachRepetitionOfARealRetryNestsItsOwnFailure() throws {

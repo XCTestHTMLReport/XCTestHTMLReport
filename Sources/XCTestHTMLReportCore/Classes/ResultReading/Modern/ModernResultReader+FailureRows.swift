@@ -150,7 +150,8 @@ extension ModernResultReader {
     /// nothing and is appended, while the row it belongs to stays in its step.
     /// The report draws expected failures nowhere, and legacy lists them apart
     /// from the failures. What identifies one is that pair: an appended message
-    /// and an activity of exactly that title that is not failure-flagged.
+    /// and an activity of exactly that title that is not failure-flagged and
+    /// holds no rows, so a step that shares the title is left alone.
     ///
     /// For the drawn steps only. `--json` has always carried both rows.
     func removingExpectedFailures(
@@ -164,7 +165,7 @@ extension ModernResultReader {
         ) -> [ParsedActivity]? {
             for (index, activity) in list.enumerated() {
                 var rest = list
-                if !activity.isFailure, activity.title == title {
+                if !activity.isFailure, activity.subActivities.isEmpty, activity.title == title {
                     rest.remove(at: index)
                     return rest
                 }

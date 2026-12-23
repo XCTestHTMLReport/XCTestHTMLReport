@@ -141,10 +141,14 @@ value — derive it by folding `iterations[].status`.
 
 ## Where a failure row appears
 
-A failure row is always at the top level of `activities`, beside the step it
-fired in and never inside it. The HTML report draws the same failure within
-its step; this output keeps the flat timeline so that existing consumers read
-what they always have.
+A failure row is at the top level of `activities`, beside the step it fired in
+rather than inside it. The HTML report draws the same failure within its step;
+this output keeps the flat timeline so that existing consumers read what they
+always have.
+
+The exception is a bundle written before Xcode 14, whose format nests the
+assertion in its step. The legacy reader passes that nesting through, so look
+in `subActivities` too if you read such bundles.
 
 ## Ordering guarantees
 
