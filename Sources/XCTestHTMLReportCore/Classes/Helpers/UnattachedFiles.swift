@@ -10,7 +10,7 @@ import Foundation
 /// - an exported attachment, named after its payload id by
 ///   `ParsedAttachment.exportFileName` (`0~<base64url>[=padding][.<ext>]`, with
 ///   `=` only as trailing padding, and including the
-///   `.jpeg` that `-z` writes in place of the original);
+///   `.jpeg` written for a HEIC image, or by `-z` in place of the original);
 /// - an exported run log, named after the run's identifier path
 ///   (`<32 hex digits>.log`).
 ///
@@ -27,8 +27,8 @@ func isOwnExportFileName(_ name: String) -> Bool {
 }
 
 /// Deletes this tool's own exports that the report being written does not
-/// link, such as the original image left behind by an earlier run without
-/// `-z`, and returns how many files it removed.
+/// link, such as the original of a converted HEIC image, or the image left
+/// behind by an earlier run without `-z`, and returns how many files it removed.
 ///
 /// Before #220 this deleted every file in the bundle and its `Data/`
 /// directory that the report did not link, which included `Info.plist`, the

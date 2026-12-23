@@ -5,12 +5,87 @@
 
 import Cocoa
 import Foundation
+import ImageIO
 
 enum ResizeError: Error {
     case largerThanOriginal
     case contentNotImage
     case imageFileNotFound
     case imageEncodingFailed
+}
+
+enum ImageConversionError: Error {
+    case unreadableImage
+    case encodingFailed
+}
+
+/// Re-encodes a HEIC image as a JPEG at its full pixel size, keeping its
+/// orientation and colour profile.
+///
+/// JPEG rather than PNG because a report can hold thousands of screenshots and
+/// a PNG of one is several times larger. JPEG has no transparency, so a
+/// transparent image is flattened onto white; ImageIO would make it black.
+func jpegData(fromHEIC heic: Data) throws -> Data {
+    guard let source = CGImageSourceCreateWithData(heic as CFData, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else {
+        throw ImageConversionError.unreadableImage
+    }
+
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+        output, "public.jpeg" as CFString, 1, nil
+    ) else {
+        throw ImageConversionError.encodingFailed
+    }
+    let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.9]
+    switch image.alphaInfo {
+    case .none, .noneSkipFirst, .noneSkipLast:
+        CGImageDestinationAddImageFromSource(destination, source, 0, options as CFDictionary)
+    default:
+        // The source's properties carry its orientation.
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+            as? [CFString: Any] ?? [:]
+        try CGImageDestinationAddImage(
+            destination,
+            flattenedOntoWhite(image),
+            properties.merging(options) { $1 } as CFDictionary
+        )
+    }
+
+    // ImageIO decodes lazily and reports success for a truncated HEIC while
+    // writing a JPEG that holds no image, so check that the result decodes.
+    guard CGImageDestinationFinalize(destination),
+          let written = CGImageSourceCreateWithData(output, nil),
+          CGImageSourceCreateImageAtIndex(written, 0, nil) != nil
+    else {
+        throw ImageConversionError.encodingFailed
+    }
+    return output as Data
+}
+
+private func flattenedOntoWhite(_ image: CGImage) throws -> CGImage {
+    let space = image.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+        ?? CGColorSpaceCreateDeviceRGB()
+    guard let context = CGContext(
+        data: nil,
+        width: image.width,
+        height: image.height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+    ) else {
+        throw ImageConversionError.encodingFailed
+    }
+    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    context.setFillColor(CGColor.white)
+    context.fill(bounds)
+    context.draw(image, in: bounds)
+    guard let flattened = context.makeImage() else {
+        throw ImageConversionError.encodingFailed
+    }
+    return flattened
 }
 
 extension RenderingContent {
@@ -34,6 +109,10 @@ extension RenderingContent {
         case .none:
             throw ResizeError.contentNotImage
         }
+    }
+
+    static func downsize(_ data: Data, downsizeScaleFactor: CGFloat) throws -> Data {
+        try resize(content: data, downsizeScaleFactor: downsizeScaleFactor)
     }
 
     /// Performs an  resize for the image data, scaling to 0.25 of the size while maintaining aspect
@@ -92,7 +171,8 @@ extension Data: NSImageResizable {
 extension URL: NSImageResizable {
     static func from(content url: URL, image: NSImage) throws -> URL {
         try FileManager.default.removeItem(at: url)
-        // Rewrite the URL from .heic to .jpeg
+        // The bytes written below are JPEG whatever the original was. HEIC does
+        // not come through here: `Attachment.convertingHEIC` handles it.
         let jpegUrl = url.deletingPathExtension().appendingPathExtension("jpeg")
         try image.jpegData(compression: RenderingContent.imageCompression)?
             .write(to: jpegUrl, options: .atomic)

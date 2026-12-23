@@ -39,9 +39,9 @@ Xcode-like HTML report for Unit and UI Tests
     so the bundle stays about its original size
 -   Render as a single html file with inline attachments (`-i` flag) or as a bundle
 -   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`)
--   Convert .heic images to JPEG, but only when downsizing with `-z`. Without it
-    they are left as .heic, which not every browser can display
-    ([#322](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/322))
+-   Convert .heic images to full-size JPEG, because most browsers cannot display
+    .heic. An image that cannot be converted is kept as a download, and the run
+    exits 3
 
 ## Requirements
 

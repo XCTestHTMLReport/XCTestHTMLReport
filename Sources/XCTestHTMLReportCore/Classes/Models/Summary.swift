@@ -281,6 +281,18 @@ public struct Summary {
             faultCollector.record(.unresolvedAttachment, attachment.faultDescription)
         }
 
+        var flaggedConversions = Set(
+            recorded.filter { $0.kind == .imageConversionFailed }.map(\.detail)
+        )
+        for attachment in allAttachments where attachment.imageConversionFailed {
+            let detail = "\(attachment.faultDescription) kept as HEIC, "
+                + "which most browsers cannot display"
+            guard flaggedConversions.insert(detail).inserted else {
+                continue
+            }
+            faultCollector.record(.imageConversionFailed, detail)
+        }
+
         for run in runs {
             guard run.logFailedToResolve,
                   flaggedLogs.insert(run.logFaultDescription).inserted
