@@ -84,15 +84,23 @@ extension ModernResultReader {
         return ParsedGroup(
             name: node.name ?? "---group-name-not-found---",
             identifier: node.nodeIdentifier ?? node.name ?? "---group-identifier-not-found---",
-            // `durationInSeconds` is null on every Test Suite, Test Plan and
-            // *test bundle node in all three fixtures, so this is always 0 for
-            // groups while legacy reports a real value. Not a bug to fix here —
-            // the format does not carry it — but it is why `durations` is an
-            // allow-list entry. Do not synthesise a sum of children: that would
-            // be a fabricated number, and it would make the two backends agree
-            // by inventing data rather than by sharing it.
-            duration: node.durationInSeconds ?? 0,
+            // The format records no duration on a Test Suite node, so this is
+            // the sum of the suite's tests. That is what the legacy format
+            // records for a suite, to the last digit on every bundle compared
+            // for #537, and `testSuiteDurationsAgreeAcrossBackends` holds the
+            // two readers to it.
+            duration: node.durationInSeconds
+                ?? children.reduce(0) { $0 + Self.duration(of: $1) },
             children: children
         )
+    }
+
+    /// A test's repetitions add up, as in `TestCase.duration`.
+    private static func duration(of node: ParsedNode) -> TimeInterval {
+        switch node {
+        case let .group(group): return group.duration
+        case let .testCase(testCase):
+            return testCase.iterations.reduce(0) { $0 + $1.duration }
+        }
     }
 }

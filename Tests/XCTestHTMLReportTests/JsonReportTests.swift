@@ -3,9 +3,10 @@
 //
 //  Holds `--json` to its wire contract (docs/json-schema.md): our own schema,
 //  not the legacy object graph, and identical across backends up to exactly
-//  the two permitted value-difference classes — the four declared
-//  render-level losses (class 1) and the modern-only `arguments` capability
-//  (class 2). Every mask applied here carries a non-vacuity guard, so a
+//  the three permitted value-difference classes — the three declared
+//  render-level losses (class 1), the modern-only `arguments` capability
+//  (class 2) and durations, which each format measures itself (class 3).
+//  Every mask applied here carries a non-vacuity guard, so a
 //  divergence that stops existing fails the test rather than rotting as dead
 //  masking.
 //
@@ -224,13 +225,13 @@ final class JsonReportTests: XCTestCase {
         }
     }
 
-    // MARK: - The differential: values equal outside the two classes
+    // MARK: - The differential: values equal outside the three classes
 
     /// Mask exactly the declared losses out of both documents, then require
-    /// deep equality. Any value difference outside the two permitted classes
+    /// deep equality. Any value difference outside the three permitted classes
     /// is a reader bug, not a permitted variance (the spec's words), and this
     /// is the assertion that catches it.
-    func testValueDifferencesAreConfinedToTheTwoPermittedClasses() throws {
+    func testValueDifferencesAreConfinedToTheThreePermittedClasses() throws {
         try requireBothBackends()
 
         for fixture in Self.fixtures {
