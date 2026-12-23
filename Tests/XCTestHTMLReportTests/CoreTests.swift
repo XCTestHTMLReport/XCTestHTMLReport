@@ -150,6 +150,7 @@ final class CoreTests: XCTestCase {
         )
         let junit = summary.junit(includeRunDestinationInfo: false)
 
+        XCTAssertEqual(junit.tests, 4)
         XCTAssertEqual(junit.failures, 1)
         XCTAssertEqual(junit.suites.count, 1)
 
@@ -246,7 +247,8 @@ private extension CoreTests {
     /// Checks the results that carry an outcome, exactly. The remaining ones are
     /// activity lines ("Start Test at …", "Set Up", "Tear Down"): how many of
     /// those a test records is up to the Xcode that ran it, and has changed
-    /// between versions, so they are deliberately not counted (#378).
+    /// between versions, so they are deliberately not counted (#378). Every
+    /// version records some, though, so no results at all means they were lost.
     func assertJunitResults(
         _ results: [JUnitReport.TestResult],
         failed: Int,
@@ -258,6 +260,7 @@ private extension CoreTests {
         func count(_ state: JUnitReport.TestResult.State) -> Int {
             results.filter { $0.state == state }.count
         }
+        XCTAssertFalse(results.isEmpty, "no results", file: file, line: line)
         XCTAssertEqual(count(.failed), failed, "failed", file: file, line: line)
         XCTAssertEqual(count(.systemErr), systemErr, "systemErr", file: file, line: line)
         XCTAssertEqual(count(.skipped), skipped, "skipped", file: file, line: line)
