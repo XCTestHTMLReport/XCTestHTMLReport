@@ -18,7 +18,10 @@ struct Iteration: Test {
     let nodeKind: NodeKind = .testCase // TODO: Modify html template
     let duration: TimeInterval
     let status: Status
+    /// The steps as the report draws them, a failure inside its own step.
     let activities: [Activity]
+    /// The flat timeline JUnit writes — see `ParsedIteration.activities`.
+    let timeline: [ParsedActivity]
     /// 1-based repetition number, `nil` when the backend reports none.
     let iterationNumber: Int?
 
@@ -42,13 +45,14 @@ struct Iteration: Test {
         status = Status(iteration.status)
         duration = iteration.duration
         iterationNumber = iteration.iterationNumber
-        // The reader already interleaved failure rows among the activities, so
+        timeline = iteration.activities
+        // The reader already placed the failure rows among the steps, so
         // this is a straight one-to-one mapping. Failure rows render one
         // indentation level shallower than regular activities — the old
         // failure-summary initializer defaulted its padding to 0 where
         // activity summaries were given 20 — and that rendered fact survives
         // the port.
-        activities = iteration.activities.enumerated().map { index, activity in
+        activities = iteration.steps.enumerated().map { index, activity in
             Activity(
                 activity: activity,
                 identifierPath: identifierPath.appending("activity\(index)"),

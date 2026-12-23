@@ -173,6 +173,17 @@ struct LegacyResultReader: ResultReader {
             )
         }
 
+        return iteration(
+            from: summary,
+            status: Self.status(metadata.testStatus),
+            duration: metadata.duration ?? 0
+        )
+    }
+
+    /// One test summary translated, with no bundle access of its own.
+    func iteration(
+        from summary: ActionTestSummary, status: ParsedStatus, duration: TimeInterval
+    ) -> ParsedIteration {
         let activities = summary.activitySummaries.map(parseActivity)
 
         // As of xcresulttool 3.39 assertion failures are no longer nested in
@@ -184,6 +195,10 @@ struct LegacyResultReader: ResultReader {
             failures = []
         } else {
             failures = summary.failureSummaries.map(parseFailure)
+        }
+        let failureSteps = Self.failureSteps(in: summary.activitySummaries)
+        let failureRows = zip(failures, summary.failureSummaries).map { row, failure in
+            ParsedActivity.FailureRow(row: row, step: failureSteps[failure.uuid] ?? [])
         }
 
         // The skip reason lives on its own summary object, which this reader
@@ -211,10 +226,35 @@ struct LegacyResultReader: ResultReader {
 
         return ParsedIteration(
             iterationNumber: summary.repetitionPolicySummary?.iteration,
-            status: Self.status(metadata.testStatus),
-            duration: metadata.duration ?? 0,
-            activities: combined
+            status: status,
+            duration: duration,
+            activities: combined,
+            steps: ParsedActivity.nestingFailureRows(
+                failureRows + skipNotice.map { .init(row: $0, step: []) }, in: activities
+            )
         )
+    }
+
+    /// Where each failure happened, by failure id: the step that lists it in
+    /// `failureSummaryIDs`. The format names only the innermost step; should
+    /// one ever be listed by a step and its sub-step, the sub-step wins.
+    private static func failureSteps(
+        in activities: [ActionTestActivitySummary]
+    ) -> [String: [Int]] {
+        var steps: [String: [Int]] = [:]
+        func visit(_ activities: [ActionTestActivitySummary], at path: [Int]) {
+            for (index, activity) in activities.enumerated() {
+                let step = path + [index]
+                for id in activity.failureSummaryIDs
+                    where step.count > (steps[id]?.count ?? 0)
+                {
+                    steps[id] = step
+                }
+                visit(activity.subactivities, at: step)
+            }
+        }
+        visit(activities, at: [])
+        return steps
     }
 
     /// Collapses Swift Testing argument executions into one iteration.
@@ -258,7 +298,8 @@ struct LegacyResultReader: ResultReader {
             iterationNumber: nil,
             status: merged,
             duration: iterations.reduce(0) { $0 + $1.duration },
-            activities: iterations.flatMap(\.activities)
+            activities: iterations.flatMap(\.activities),
+            steps: iterations.flatMap(\.steps)
         )]
     }
 
@@ -287,7 +328,8 @@ struct LegacyResultReader: ResultReader {
             iterationNumber: nil,
             status: only.status,
             duration: only.duration,
-            activities: only.activities
+            activities: only.activities,
+            steps: only.steps
         )]
     }
 

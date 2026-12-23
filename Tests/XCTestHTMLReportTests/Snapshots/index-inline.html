@@ -2175,6 +2175,58 @@
   <div id="activities-35ad28c1a36df8df00034ad8eb0a2ffb" class="sub-activities">
       
   </div>
+</div><div class="activity activity-assertion-failure ">
+  <p class="list-item">
+    <span style="margin-left: 20px" class="padding"></span>
+    <span class="icon drop-down-icon dropped" onclick="toggle(this, '9717509962fcbec83dfd343ea4f243ee')"></span>
+    <span class="row-name">Failing step</span>
+    <span class="icon paperclip-icon" style="display: none"></span>
+  </p>
+  <div id="attachments-9717509962fcbec83dfd343ea4f243ee" class="attachments" style="display: block">
+      
+  </div>
+  <div id="activities-9717509962fcbec83dfd343ea4f243ee" class="sub-activities" style="display: block">
+      <div class="activity  no-drop-down">
+  <p class="list-item">
+    <span style="margin-left: 48px" class="padding"></span>
+    <span class="icon drop-down-icon" onclick="toggle(this, '355c03079dcd0cb1ee8dbe64e0af225c')"></span>
+    <span class="row-name">Step that passed</span>
+    <span class="icon paperclip-icon" style="display: none"></span>
+  </p>
+  <div id="attachments-355c03079dcd0cb1ee8dbe64e0af225c" class="attachments">
+      
+  </div>
+  <div id="activities-355c03079dcd0cb1ee8dbe64e0af225c" class="sub-activities">
+      
+  </div>
+</div><div class="activity activity-assertion-failure ">
+  <p class="list-item">
+    <span style="margin-left: 30px" class="padding"></span>
+    <span class="icon drop-down-icon dropped" onclick="toggle(this, 'cb9457c6a0736fe35cba3f0a8c2ce75c')"></span>
+    <span class="row-name">Inner failing step</span>
+    <span class="icon paperclip-icon" style="display: none"></span>
+  </p>
+  <div id="attachments-cb9457c6a0736fe35cba3f0a8c2ce75c" class="attachments" style="display: block">
+      
+  </div>
+  <div id="activities-cb9457c6a0736fe35cba3f0a8c2ce75c" class="sub-activities" style="display: block">
+      <div class="activity activity-assertion-failure no-drop-down">
+  <p class="list-item">
+    <span style="margin-left: 58px" class="padding"></span>
+    <span class="icon drop-down-icon" onclick="toggle(this, '98e153831587304174238a7ad93f3536')"></span>
+    <span class="row-name">Synthetic.swift:52: assertion failed inside a step</span>
+    <span class="icon paperclip-icon" style="display: none"></span>
+  </p>
+  <div id="attachments-98e153831587304174238a7ad93f3536" class="attachments">
+      
+  </div>
+  <div id="activities-98e153831587304174238a7ad93f3536" class="sub-activities">
+      
+  </div>
+</div>
+  </div>
+</div>
+  </div>
 </div>
       </div>
   </div>  <img class="screenshot-tail" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" id="screenshot-screenshot.png" alt="Screenshot" loading="lazy"/>
@@ -3343,6 +3395,16 @@ Synthetic run log line two
     // is `aria-live`: silence here is a reader being told nothing while a
     // test they did not filter for arrives on screen.
     countExecutionsOnScreen(row.closest('.run-view'));
+
+    // A step holding a failure starts open; reopen any the reader closed. A
+    // retried test's iterations stay as they are: there can be hundreds.
+    var panels = row.querySelectorAll('.sub-activities');
+    for (var p = 0; p < panels.length; p++) {
+      if (panels[p].style.display !== 'block'
+          && panels[p].querySelector('.activity-assertion-failure')) {
+        panels[p].parentElement.querySelector('.drop-down-icon').onclick();
+      }
+    }
 
     disclosure.style.display = 'block';
     var chevron = row.querySelector('.drop-down-icon');

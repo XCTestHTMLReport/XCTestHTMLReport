@@ -139,6 +139,17 @@ value — derive it by folding `iterations[].status`.
   a trailing `Z`: `2026-08-12T21:22:33.123Z`. Both underlying formats stamp
   at millisecond granularity, so no precision is invented or lost.
 
+## Where a failure row appears
+
+A failure row is at the top level of `activities`, beside the step it fired in
+rather than inside it. The HTML report draws the same failure within its step;
+this output keeps the flat timeline so that existing consumers read what they
+always have.
+
+The exception is a bundle written before Xcode 14, whose format nests the
+assertion in its step. The legacy reader passes that nesting through, so look
+in `subActivities` too if you read such bundles.
+
 ## Ordering guarantees
 
 Consumers may diff two reports line by line; every array order is

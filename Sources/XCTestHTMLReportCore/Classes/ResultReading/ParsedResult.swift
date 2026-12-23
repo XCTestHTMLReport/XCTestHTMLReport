@@ -240,7 +240,31 @@ public struct ParsedIteration {
     public let iterationNumber: Int?
     public let status: ParsedStatus
     public let duration: TimeInterval
+    /// The timeline `--json` and JUnit write: every failure row at the top
+    /// level, placed by `ParsedActivity.interleavingFailureRows`. Both are
+    /// published output, so this list keeps that shape although the bundle
+    /// says more — see `steps`.
     public let activities: [ParsedActivity]
+    /// The same rows as the HTML report draws them: each failure inside the
+    /// step it was recorded in, as Xcode shows it (#323). A failure the bundle
+    /// ties to no step is at the top level, exactly where `activities` has it.
+    public let steps: [ParsedActivity]
+
+    /// `steps` defaults to `activities`, which is right only for an iteration
+    /// with no failure inside a step.
+    init(
+        iterationNumber: Int?,
+        status: ParsedStatus,
+        duration: TimeInterval,
+        activities: [ParsedActivity],
+        steps: [ParsedActivity]? = nil
+    ) {
+        self.iterationNumber = iterationNumber
+        self.status = status
+        self.duration = duration
+        self.activities = activities
+        self.steps = steps ?? activities
+    }
 }
 
 public struct ParsedActivity {
@@ -321,6 +345,43 @@ public struct ParsedActivity {
                 return lhs.index < rhs.index
             }
             .map(\.row)
+    }
+
+    /// A failure row and the step the bundle records it in.
+    struct FailureRow {
+        let row: ParsedActivity
+        /// The step's position as an index per level; empty when the bundle
+        /// ties the failure to no step.
+        let step: [Int]
+    }
+
+    /// Puts each failure row inside the step it was recorded in (#323).
+    ///
+    /// Shared by both readers for the reason `interleavingFailureRows` is, and
+    /// built on it, so a step orders its failures among its sub-steps exactly
+    /// as the top level does. The step comes from an identifier or a nesting
+    /// the bundle states, never from comparing times: steps collide at the
+    /// format's millisecond granularity, and matching on them misplaced rows.
+    static func nestingFailureRows(
+        _ failureRows: [FailureRow], in steps: [ParsedActivity]
+    ) -> [ParsedActivity] {
+        func fill(_ steps: [ParsedActivity], at path: [Int]) -> [ParsedActivity] {
+            let filled = steps.enumerated().map { index, step in
+                ParsedActivity(
+                    title: step.title,
+                    isFailure: step.isFailure,
+                    start: step.start,
+                    attachments: step.attachments,
+                    subActivities: fill(step.subActivities, at: path + [index])
+                )
+            }
+            let rows = failureRows.filter { $0.step == path }.map(\.row)
+            // A step with no failure of its own keeps its document order.
+            return rows.isEmpty && !path.isEmpty
+                ? filled
+                : interleavingFailureRows(activities: filled, failureRows: rows)
+        }
+        return fill(steps, at: [])
     }
 }
 

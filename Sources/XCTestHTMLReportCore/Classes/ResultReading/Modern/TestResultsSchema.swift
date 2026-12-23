@@ -103,6 +103,10 @@ struct ActivityNode: Decodable {
     let title: String?
     let startTime: Double?
     let isAssociatedWithFailure: Bool?
+    /// Stated on steps, never on the row of a failure, by Xcode 27.1. Not in
+    /// the older documents this reader was written against, so its absence
+    /// means nothing on its own.
+    let activityType: String?
     let attachments: [ActivityAttachment]?
     let childActivities: [ActivityNode]?
 }

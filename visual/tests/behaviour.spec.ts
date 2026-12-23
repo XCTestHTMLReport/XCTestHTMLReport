@@ -298,6 +298,41 @@ test('a digest jump expands the failing test it names', async ({ page }) => {
   ).toContainText(name!);
 });
 
+// A failure is drawn inside the step it happened in (#323), so a closed step
+// can hide one. The steps that hold a failure start open, and a jump reopens
+// them if the reader closed one.
+test('a failure inside nested steps is on screen, and a jump brings it back', async ({ page }) => {
+  await page.goto(reportURL);
+
+  const jump = page.locator('.digest-jump').first();
+  const test = page.locator(`#activities-${await jump.getAttribute('data-target')}`);
+  const row = (name: string, within = test) =>
+    within.locator('.activity', { has: page.locator(`xpath=./p/span[text()="${name}"]`) });
+  const outer = row('Failing step');
+  const inner = row('Inner failing step', outer);
+  const failure = inner.getByText('assertion failed inside a step');
+
+  await jump.click();
+  await expect(failure, 'no click is needed beyond opening the test').toBeVisible();
+  await expect(outer).toHaveClass(/activity-assertion-failure/);
+  await expect(inner).toHaveClass(/activity-assertion-failure/);
+  await expect(row('Step that passed')).not.toHaveClass(/activity-assertion-failure/);
+  await expect(
+    test.getByText('assertion failed inside a step'),
+    'and it is drawn once',
+  ).toHaveCount(1);
+
+  const chevron = outer.locator('> p > .drop-down-icon');
+  await expect(chevron).toHaveClass(/dropped/);
+  await chevron.click();
+  await expect(failure, 'the first click closes an open step').toBeHidden();
+  await expect(chevron).not.toHaveClass(/dropped/);
+
+  await jump.click();
+  await expect(failure).toBeVisible();
+  await expect(chevron).toHaveClass(/dropped/);
+});
+
 // A digest row for a test the active filter has hidden still has to reach it.
 test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await page.goto(reportURL);

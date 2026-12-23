@@ -195,7 +195,7 @@ private extension JUnitReport.TestCase {
         // Activities can be nested in infinite levels so here everything should be flatted
         // To replicate cascading we add some indent
         func flatSubActivities(
-            of activity: Activity,
+            of activity: ParsedActivity,
             indent: Int,
             isFailureFatal: Bool
         ) -> [JUnitReport.TestResult] {
@@ -219,7 +219,7 @@ private extension JUnitReport.TestCase {
                     return isLastIteration && iteration.didFail
                 }()
                 results += iteration
-                    .activities
+                    .timeline
                     .map { flatSubActivities(of: $0, indent: 0, isFailureFatal: isFailureFatal) }
                     .flatMap { $0 }
 
@@ -249,7 +249,7 @@ private extension Iteration {
 }
 
 private extension JUnitReport.TestResult {
-    init(activity: Activity, indent: Int, isFailureFatal: Bool) {
+    init(activity: ParsedActivity, indent: Int, isFailureFatal: Bool) {
         title = String(repeating: " ", count: indent * 2) + activity.title
         // The failure flag is all that survives of the legacy activity
         // taxonomy (decision 2): `.systemOut` (user-created) and `.skipped`

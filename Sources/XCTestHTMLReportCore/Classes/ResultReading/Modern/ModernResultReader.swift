@@ -194,33 +194,20 @@ struct ModernResultReader: ResultReader {
 
         let iterations: [ParsedIteration]
         if repetitions.isEmpty {
-            let status = Self.status(node.result)
-            iterations = [ParsedIteration(
-                iterationNumber: nil,
-                status: status,
-                duration: node.durationInSeconds ?? 0,
-                activities: hoistingFailureRows(joiningFailureMessages(
-                    failureMessages(of: node),
-                    into: activities(in: document, for: identifier, iteration: nil),
-                    status: status
-                ))
+            iterations = [parseIteration(
+                node,
+                number: nil,
+                nodes: activities(in: document, for: identifier, iteration: nil)
             )]
         } else {
             // The parent node's own `result` summarises the retries and is not
             // the legacy status: a test that failed then passed reports
             // "Passed" here while legacy reports mixed. Derive from children.
             iterations = repetitions.enumerated().map { index, repetition in
-                let status = Self.status(repetition.result)
-                return ParsedIteration(
-                    iterationNumber: repetition.nodeIdentifier.flatMap(Int.init)
-                        ?? (index + 1),
-                    status: status,
-                    duration: repetition.durationInSeconds ?? 0,
-                    activities: hoistingFailureRows(joiningFailureMessages(
-                        failureMessages(of: repetition),
-                        into: activities(in: document, for: identifier, iteration: index),
-                        status: status
-                    ))
+                parseIteration(
+                    repetition,
+                    number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
+                    nodes: activities(in: document, for: identifier, iteration: index)
                 )
             }
         }
@@ -250,6 +237,26 @@ struct ModernResultReader: ResultReader {
         )
     }
 
+    /// One execution of a test: the test node itself, or one `Repetition`.
+    private func parseIteration(
+        _ node: TestNode, number: Int?, nodes: [ActivityNode]
+    ) -> ParsedIteration {
+        let status = Self.status(node.result)
+        let messages = failureMessages(of: node)
+        let joined = joiningFailureMessages(
+            messages, into: nodes.map { parseActivity(pruning: $0) }, status: status
+        )
+        return ParsedIteration(
+            iterationNumber: number,
+            status: status,
+            duration: node.durationInSeconds ?? 0,
+            activities: hoistingFailureRows(joined),
+            steps: nestingFailureRows(removingExpectedFailures(
+                from: joined, messages: messages, nodes: nodes, status: status
+            ))
+        )
+    }
+
     private func failureMessages(of node: TestNode) -> [String] {
         (node.children ?? [])
             .filter { $0.nodeType == "Failure Message" }
@@ -264,7 +271,7 @@ struct ModernResultReader: ResultReader {
         in document: TestActivities?,
         for identifier: String,
         iteration: Int?
-    ) -> [ParsedActivity] {
+    ) -> [ActivityNode] {
         guard let document else {
             return []
         }
@@ -289,7 +296,7 @@ struct ModernResultReader: ResultReader {
         } else {
             run = runs.first
         }
-        return (run?.activities ?? []).map { parseActivity(pruning: $0) }
+        return run?.activities ?? []
     }
 
     /// The `activities` document for one test — the reader's one subprocess per
@@ -340,12 +347,25 @@ struct ModernResultReader: ResultReader {
     ///    non-failure guards are load-bearing: a genuine failure row can share
     ///    the attachment's millisecond (observed on
     ///    `testWithSpecialChars()`), and must survive.
-    private func parseActivity(pruning node: ActivityNode) -> ParsedActivity {
+    ///
+    /// `hidingExpectedFailures` leaves out the rows of expected failures and
+    /// nothing else: a step emptied by it is not bookkeeping, so whether a row
+    /// has content is still asked of the node as the document states it.
+    func parseActivity(
+        pruning node: ActivityNode, hidingExpectedFailures: Bool = false
+    ) -> ParsedActivity {
         let attachmentTimes = Set((node.attachments ?? []).compactMap(\.timestamp))
         let children: [ParsedActivity] = (node.childActivities ?? []).compactMap { child in
-            let parsed = parseActivity(pruning: child)
+            if hidingExpectedFailures, isExpectedFailureRow(child) {
+                return nil
+            }
+            let parsed = parseActivity(
+                pruning: child, hidingExpectedFailures: hidingExpectedFailures
+            )
             let hasContent = parsed.isFailure || !parsed.attachments.isEmpty
                 || !parsed.subActivities.isEmpty
+                || (hidingExpectedFailures
+                    && !parseActivity(pruning: child).subActivities.isEmpty)
             guard !hasContent else {
                 return parsed
             }
