@@ -534,7 +534,8 @@ are suppressed rather than appended.
 named like the reason. A row that states an `activityType`, or holds a row the
 report draws, is a step and stays. The rest go when they hold the untimed frame
 row of a failure, or, without one, when the rows of that title pair off one to
-one with the messages. Rows that cannot be told apart all stay.
+one with the messages and it has no attachment. Rows that cannot be told apart
+all stay.
 
 **Skip notices were a legacy reader gap, now read.** The modern reader has
 always surfaced the skip reason (an unmatched `Failure Message`, appended);

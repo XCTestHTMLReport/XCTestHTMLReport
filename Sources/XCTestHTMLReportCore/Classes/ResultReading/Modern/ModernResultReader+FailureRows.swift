@@ -240,6 +240,7 @@ extension ModernResultReader {
     ///
     /// - it has a frame, and there are no more such rows than messages, or
     /// - it has none, and all the rows pair off one to one with the messages.
+    ///   That is only a count, so it never takes a row with an attachment.
     ///
     /// Otherwise the rows stay, because a row too many costs less than a lost
     /// step or attachment.
@@ -248,9 +249,14 @@ extension ModernResultReader {
         in nodes: [ActivityNode]
     ) -> (ActivityNode) -> Bool {
         let expected = Dictionary(grouping: messages) { $0 }.mapValues(\.count)
+        func isCandidate(_ node: ActivityNode) -> Bool {
+            expected[node.title ?? ""] != nil
+                && (hasFrame(node) || (node.attachments ?? []).isEmpty)
+                && mayBeFailureRow(node)
+        }
         func candidates(in nodes: [ActivityNode], of parent: ActivityNode?) -> [ActivityNode] {
             nodes.flatMap { node -> [ActivityNode] in
-                if expected[node.title ?? ""] != nil, mayBeFailureRow(node) {
+                if isCandidate(node) {
                     // An attachment's shadow may have the same name too.
                     let isShadow = parent.map { isAttachmentShadow(node, in: $0) } ?? false
                     return isShadow && !hasFrame(node) ? [] : [node]
@@ -272,8 +278,7 @@ extension ModernResultReader {
             }
         }
         return { node in
-            (hasFrame(node) ? framed : frameless).contains(node.title ?? "")
-                && mayBeFailureRow(node)
+            (hasFrame(node) ? framed : frameless).contains(node.title ?? "") && isCandidate(node)
         }
     }
 

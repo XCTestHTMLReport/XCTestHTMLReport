@@ -94,6 +94,17 @@ extension ModernReaderRuleTests {
             ["known", "  sub"],
             "a row holding a step is not the failure"
         )
+
+        let evidence = #"""
+        {"title":"known","startTime":1,
+         "attachments":[{"uuid":"A","payloadId":"P","timestamp":1}]}
+        """#
+        XCTAssertEqual(
+            try rows("\(evidence),\(framed)", messages: ["known", "known"]),
+            ["known +attachment"],
+            "counting alone is not enough to lose an attachment"
+        )
+        XCTAssertEqual(try rows("\(evidence),\(bare)"), ["known +attachment"])
     }
 
     /// #575, as Xcode 27.1 writes it. The second step also has the name of the
