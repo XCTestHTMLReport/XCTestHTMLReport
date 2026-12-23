@@ -91,6 +91,27 @@ final class HEICConversionTests: XCTestCase {
         }
     }
 
+    /// `report.json` names the original, so `-d` has to leave it there.
+    func testDeletingUnattachedFilesKeepsTheOriginal() throws {
+        let bundle = try scratchBundle()
+        let summary = Summary(
+            parsedRuns: [Self.parsedRun],
+            payloads: DiskPayloadProvider(url: bundle, payload: Self.rotatedHEIC),
+            renderingMode: .linking,
+            downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5,
+            bundleNames: ["R"]
+        )
+        try Self.rotatedHEIC.write(to: bundle.appendingPathComponent("0~stale.heic"))
+
+        summary.deleteUnattachedFiles()
+
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: bundle.path).sorted(),
+            ["0~heic.heic", "0~heic.jpeg"]
+        )
+    }
+
     // MARK: Failure
 
     /// The second payload is cut short: ImageIO reports success for it while
