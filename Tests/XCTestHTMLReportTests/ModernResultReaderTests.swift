@@ -211,8 +211,10 @@ final class ModernResultReaderTests: XCTestCase {
         // right after it, not at the end of the test.
         let titles = firstAttempt.activities.map(\.title)
         let wrapperIndex = try XCTUnwrap(titles.firstIndex(of: "Retryable Activity"))
-        let failureIndex = try XCTUnwrap(titles
-            .firstIndex(where: { $0.hasPrefix("RetryTests.swift:") }))
+        let failureIndex = try XCTUnwrap(
+            titles
+                .firstIndex(where: { $0.hasPrefix("RetryTests.swift:") })
+        )
         XCTAssertEqual(
             failureIndex, wrapperIndex + 1,
             "Start-keyed interleave places the failure beside the activity it fired in"

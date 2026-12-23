@@ -103,8 +103,10 @@ jobs:
         actionlint -version
         actionlint
 
+  # On Linux because neither tool compiles anything, and GitHub's macOS runners
+  # are scarce enough that this required check was being cancelled unstarted.
   swift:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     # Under a minute in practice. The default is six hours.
     timeout-minutes: 10
     steps:
@@ -128,5 +130,13 @@ jobs:
     # as errors fail the build. The config starts green so the gate is trusted,
     # and is meant to be tightened deliberately rather than switched on already
     # failing and then ignored.
+    #
+    # swiftlint-static ships in the same pinned archive. The plain `swiftlint`
+    # beside it needs libxml2.so.2 and a Swift toolchain's SourceKit at run
+    # time, and a stock Ubuntu 26.04 has neither. Without SourceKit SwiftLint
+    # assumes Swift 5.0 and silently skips every rule that needs a newer one,
+    # so name the version. See docs/learnings/swiftlint-static-assumes-swift-5.md.
     - name: SwiftLint
-      run: swiftlint lint --reporter github-actions-logging
+      env:
+        SWIFTLINT_SWIFT_VERSION: "6.3"
+      run: swiftlint-static lint --reporter github-actions-logging

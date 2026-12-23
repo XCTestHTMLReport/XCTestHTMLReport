@@ -21,7 +21,7 @@ Sigstore trust root. The second half is the cause: `bad protocol version` is
 Secure Transport refusing a server that only speaks TLS 1.3. Homebrew builds
 mise with `native-tls`, which on macOS was Secure Transport (TLS 1.2 at most),
 and `tuf-repo-cdn.sigstore.dev` now refuses TLS 1.2. CI never saw this, and
-not because of the OS: the `swift` lint job runs mise on `macos-latest` too.
+not because of the OS: the `swift` lint job ran mise on `macos-latest` then.
 `jdx/mise-action` installs mise's own release binary, which is built with
 rustls, on every runner, while the `actions` job that installs zizmor runs on
 Linux. Only a Homebrew-built mise is affected. 1.32.0 was already installed
