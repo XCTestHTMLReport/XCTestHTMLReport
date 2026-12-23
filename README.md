@@ -304,9 +304,7 @@ crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
 
 Exit 0 means no faults were *detected*, which is not yet the same as a guaranteed
 complete report: some XCResultKit decode failures are not surfaced as faults today
-and are still only visible as messages on stderr. See
-[#378](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/378) and the
-follow-on work it tracks.
+and are still only visible as messages on stderr.
 
 Exit 1 covers failures to write the output. In 3.0.0 that includes `-o` pointing
 at a directory that does not exist. **Since 4.0** a missing `-o` directory is not one
