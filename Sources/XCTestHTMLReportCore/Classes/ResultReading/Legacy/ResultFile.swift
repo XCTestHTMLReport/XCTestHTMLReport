@@ -197,10 +197,19 @@ extension ResultFile: PayloadProviding {
             return nil
         }
 
+        // `rename(2)` replaces whatever file is there in one step, so a second
+        // `xchtmlreport` over this bundle never finds the payload missing.
+        // `moveItem` refuses to replace, which is why the fallback has to
+        // remove first.
+        if rename(stagedURL.path, destination.path) == 0 {
+            return relativeUrl.appendingPathComponent(resolvedName)
+        }
+
         do {
-            // Serialized per id by the caller, so nothing in this process can
-            // slot a file into the destination between this removal and the
-            // move.
+            // Reached when the bundle is on another volume, where no rename is
+            // possible. Serialized per id by the caller, so nothing in this
+            // process can slot a file into the destination between this
+            // removal and the move.
             try? fileManager.removeItem(at: destination)
             try fileManager.moveItem(at: stagedURL, to: destination)
             return relativeUrl.appendingPathComponent(resolvedName)

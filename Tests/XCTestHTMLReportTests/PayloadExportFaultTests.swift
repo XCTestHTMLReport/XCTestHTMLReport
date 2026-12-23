@@ -135,6 +135,46 @@ final class PayloadExportFaultTests: XCTestCase {
         XCTAssertEqual(collector.faults, [], "Sharing a payload id is not degradation")
     }
 
+    /// #547, the other path two runs over one bundle share: the exported
+    /// file's place in the bundle. Replacing it must never leave a moment with
+    /// nothing there, or the other run finds its payload missing.
+    func testReexportingALinkedPayloadNeverLeavesTheBundleWithoutIt() throws {
+        let source = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
+        )
+        // In the temporary directory, so staging and bundle share a volume:
+        // only there can the replacement be atomic.
+        let bundle = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-relink-\(UUID().uuidString).xcresult")
+        addTeardownBlock { try? FileManager.default.removeItem(at: bundle) }
+        try FileManager.default.copyItem(at: source, to: bundle)
+
+        let collector = FaultCollector()
+        let providers = (0 ..< 4).map { _ in ResultFile(url: bundle, faultCollector: collector) }
+        let parsed = try XCTUnwrap(LegacyResultReader(file: providers[0]).read())
+        let reference = try XCTUnwrap(Self.firstPayloadReference(in: parsed))
+        XCTAssertNotNil(providers[0].exportPayload(reference: reference, fileName: "linked"))
+
+        let exporters = DispatchGroup()
+        for provider in providers {
+            DispatchQueue.global().async(group: exporters) {
+                for _ in 0 ..< 10 {
+                    _ = provider.exportPayload(reference: reference, fileName: "linked")
+                }
+            }
+        }
+        let destination = bundle.appendingPathComponent("linked").path
+        var absences = 0
+        while exporters.wait(timeout: .now()) == .timedOut {
+            if access(destination, F_OK) != 0 {
+                absences += 1
+            }
+        }
+
+        XCTAssertEqual(absences, 0, "The payload must stay in place while it is replaced")
+        XCTAssertEqual(collector.faults, [], "Replacing a payload is not degradation")
+    }
+
     /// #547: nothing staged outlives the run, on the clean path or on the one
     /// that exits 3. Run through the CLI because cleaning up in `deinit` looks
     /// right in process and is not: the tool exits without running it.
