@@ -181,8 +181,10 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(testJustPass.state, .passed)
         assertJunitResults(testJustPass.results, failed: 0, systemErr: 0, skipped: 0)
 
-        let testInUnknownState = try XCTUnwrap(suite.cases
-            .first { $0.name == "testInUnknownState()" })
+        let testInUnknownState = try XCTUnwrap(
+            suite.cases
+                .first { $0.name == "testInUnknownState()" }
+        )
         XCTAssertEqual(testInUnknownState.state, .unknown)
         assertJunitResults(testInUnknownState.results, failed: 0, systemErr: 0, skipped: 0)
     }
