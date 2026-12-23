@@ -20,6 +20,10 @@ public struct Fault: Equatable {
         /// `Summary.validate()` after the model is assembled, which catches
         /// nested decode failures that the call sites below cannot see.
         case unresolvedAttachment
+        /// A HEIC image could not be converted to a format browsers show
+        /// (#322). The report keeps the original as a download, but most
+        /// browsers cannot display it. Found by `Summary.validate()`.
+        case imageConversionFailed
         /// A run's log reference survived parsing but resolved to no content,
         /// so the report ships without that run's log. The log analogue of
         /// `unresolvedAttachment`, found by `Summary.validate()` for the same

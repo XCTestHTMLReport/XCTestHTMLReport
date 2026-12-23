@@ -150,6 +150,10 @@ struct Attachment: HTML {
     /// The payload this attachment was resolved from, kept so that a failure to
     /// resolve it can be reported against something identifiable.
     let payloadId: String?
+    /// Whether this is a HEIC image that could not be converted to JPEG. The
+    /// original is kept as `content`, but most browsers cannot display it, so
+    /// it renders as a download and `Summary.validate()` records a fault.
+    let imageConversionFailed: Bool
 
     init(
         attachment: ParsedAttachment,
@@ -160,19 +164,39 @@ struct Attachment: HTML {
         downsizeScaleFactor: CGFloat
     ) {
         filename = attachment.filename ?? ""
-        type = attachment.filenameExtension
+        var type = attachment.filenameExtension
             .flatMap(AttachmentType.init(filenameExtension:)) ?? .unknown
         name = attachment.name.map(AttachmentName.init(rawValue:))
         payloadId = attachment.payloadReference
         self.padding = padding
         var content: RenderingContent = .none
+        var imageConversionFailed = false
         if let id = attachment.payloadReference {
             content = file.exportPayloadContent(
                 reference: id,
                 renderingMode: renderingMode,
                 fileName: attachment.filename
             )
-            if downsizeImagesEnabled, type.isImage {
+            if type == .heic {
+                do {
+                    // `nil` when there is no payload to convert, which
+                    // `failedToResolve` already reports.
+                    if let converted = try Self.convertingHEIC(
+                        content,
+                        reference: id,
+                        file: file,
+                        downsizeScaleFactor: downsizeImagesEnabled ? downsizeScaleFactor : nil
+                    ) {
+                        content = converted
+                        type = .jpeg
+                    }
+                } catch {
+                    // `content` is still the original, so it stays in the
+                    // report; `Summary.validate()` turns this into a fault.
+                    imageConversionFailed = true
+                    Logger.warning("Can't convert HEIC image \(filename) to JPEG: \(error)")
+                }
+            } else if downsizeImagesEnabled, type.isImage {
                 do {
                     if case let .url(link) = content {
                         // `link` is the report's relative link (see
@@ -201,7 +225,9 @@ struct Attachment: HTML {
                 }
             }
         }
+        self.type = type
         self.content = content
+        self.imageConversionFailed = imageConversionFailed
     }
 
     /// Whether this attachment represents a failure to resolve its payload.
@@ -287,12 +313,16 @@ struct Attachment: HTML {
     }
 
     var isScreenshot: Bool {
-        type.isImage
+        type.isImage && !imageConversionFailed
     }
 
     // PRAGMA MARK: - HTML
 
     var htmlTemplate: String {
+        if imageConversionFailed {
+            // An <img> would show as broken; a link still reaches the original.
+            return HTMLTemplates.link
+        }
         switch type {
         case .png, .jpeg, .heic:
             return HTMLTemplates.screenshot
