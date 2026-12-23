@@ -143,55 +143,85 @@ extension ModernResultReader {
         return (steps, failureRows)
     }
 
-    /// Drops the expected failures of a test that also really failed.
+    /// `joined` without the expected failures of a test that also really
+    /// failed, for the drawn steps. `--json` has always carried them.
     ///
-    /// Such a test's result is `Failed`, so `joiningFailureMessages` treats
-    /// its `XCTExpectFailure` text as one more failure message: it claims
-    /// nothing and is appended, while the row it belongs to stays in its step.
+    /// Such a test's result is `Failed`, so `joiningFailureMessages` treats the
+    /// message of each expected failure as one more real one: it claims no row
+    /// and is appended in red, while the row it belongs to stays in its step.
     /// The report draws expected failures nowhere, and legacy lists them apart
-    /// from the failures. What identifies one is that pair: an appended message
-    /// and an activity of exactly that title that is not failure-flagged and
-    /// holds no rows, so a step that shares the title is left alone.
+    /// from the failures.
     ///
-    /// For the drawn steps only. `--json` has always carried both rows.
+    /// All or nothing: they go only when the rows that look like expected
+    /// failures and the appended messages pair off one to one. Anything left
+    /// over means one was misread, and then every row stays, because a row too
+    /// many costs less than a lost step or attachment.
+    ///
+    /// - Parameter nodes: The top-level activities `joined` was read from.
     func removingExpectedFailures(
-        _ messages: [String], from activities: [ParsedActivity], status: ParsedStatus
+        from joined: [ParsedActivity],
+        messages: [String],
+        nodes: [ActivityNode],
+        status: ParsedStatus
     ) -> [ParsedActivity] {
         guard status == .failed else {
-            return activities
+            return joined
         }
-        func removingUnflaggedRow(
-            titled title: String, from list: [ParsedActivity]
-        ) -> [ParsedActivity]? {
-            for (index, activity) in list.enumerated() {
-                var rest = list
-                if !activity.isFailure, activity.subActivities.isEmpty, activity.title == title {
-                    rest.remove(at: index)
-                    return rest
+        var expected: [ActivityNode] = []
+        func removingRows(_ nodes: [ActivityNode]) -> [ActivityNode] {
+            nodes.compactMap { node in
+                if isExpectedFailureRow(node) {
+                    expected.append(node)
+                    return nil
                 }
-                if let below = removingUnflaggedRow(titled: title, from: activity.subActivities) {
-                    rest[index] = ParsedActivity(
-                        title: activity.title,
-                        isFailure: activity.isFailure,
-                        start: activity.start,
-                        attachments: activity.attachments,
-                        subActivities: below
-                    )
-                    return rest
-                }
+                return ActivityNode(
+                    title: node.title,
+                    startTime: node.startTime,
+                    isAssociatedWithFailure: node.isAssociatedWithFailure,
+                    activityType: node.activityType,
+                    attachments: node.attachments,
+                    childActivities: node.childActivities.map(removingRows)
+                )
             }
-            return nil
         }
-        return messages.reduce(activities) { steps, message in
-            guard let appended = steps.lastIndex(where: {
-                $0.isFailure && $0.start == nil && $0.title == message
-            }) else {
-                return steps
+        let steps = removingRows(nodes)
+        // The join adds a row per message it could not place, and nothing else.
+        let unplaced = joined.count - nodes.count
+        var titles = joined.suffix(unplaced).map(\.title)
+        guard !expected.isEmpty, expected.count == unplaced else {
+            return joined
+        }
+        for row in expected {
+            if let index = titles.firstIndex(of: row.title ?? "") {
+                titles.remove(at: index)
+            } else if row.title != Self.expectedFailureWithoutReason {
+                return joined
             }
-            var rest = steps
-            rest.remove(at: appended)
-            return removingUnflaggedRow(titled: message, from: rest) ?? steps
         }
+        return mergingFailureMessages(messages, into: steps.map(parseActivity(pruning:)))
+            .dropLast(unplaced)
+    }
+
+    /// The row title of an `XCTExpectFailure` given no reason. Its message is
+    /// the assertion's own text, so such a row pairs by count alone.
+    private static let expectedFailureWithoutReason = "Expected failure"
+
+    /// Whether a row reports an expected failure rather than a step.
+    ///
+    /// The row of any failure holds an untimed child naming its frame, which a
+    /// step does not, and an expected one is not failure-flagged. Where the
+    /// tool states an activity type, only steps have one.
+    ///
+    /// A row holding anything the report draws is never taken for one. That
+    /// includes an attachment: Xcode 27.1 does not export those of an expected
+    /// failure, so drawing the row is what records the fault that makes the
+    /// tool exit 3. Hiding it would turn a degraded report into exit 0.
+    func isExpectedFailureRow(_ node: ActivityNode) -> Bool {
+        node.activityType == nil
+            && node.isAssociatedWithFailure != true
+            && (node.attachments ?? []).isEmpty
+            && (node.childActivities ?? []).contains { $0.startTime == nil }
+            && parseActivity(pruning: node).subActivities.isEmpty
     }
 
     private func removingExpectedFailureRows(

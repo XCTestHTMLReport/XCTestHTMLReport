@@ -122,6 +122,75 @@ final class FailureNestingTests: XCTestCase {
         )
     }
 
+    /// Same name again, and this step holds nothing but an attachment, so
+    /// neither its title nor its lack of rows tells it from the failure's row.
+    func testAStepWithEvidenceNamedLikeALaterExpectedFailureIsKept() throws {
+        try assertSteps(
+            [
+                .evidence("known", 1),
+                .step("S", 2, [.expected("known", 2)]),
+                .failure("boom", 3),
+            ],
+            ["known +attachment", "S", "! boom"]
+        )
+    }
+
+    /// With no reason given, the message is the assertion's own text while the
+    /// row is called "Expected failure", so the two titles never match.
+    func testAnExpectedFailureWithNoReasonBesideARealOneIsNotDrawn() throws {
+        try assertSteps(
+            [
+                .evidence("Expected failure", 1),
+                .step("S", 2, [.expected(nil, 2), .expected("known", 2)]),
+                .failure("boom", 3),
+            ],
+            ["Expected failure +attachment", "S", "! boom"]
+        )
+    }
+
+    /// Rows that do not pair off exactly with the messages are not certain to
+    /// be expected failures. All of it stays: an extra row costs less than a
+    /// lost step.
+    func testRowsThatCannotBeToldApartAreAllKept() throws {
+        let rows: [Row] = [
+            .step("S", 1, [.expected("known", 1), .expected("known", 2)]),
+            .failure("boom", 3),
+        ]
+        let modern = try modernIteration(rows, result: .failed, droppingLastMessage: true)
+        XCTAssertEqual(
+            outline(modern.steps), ["S", "  known", "  known", "! boom", "! known"]
+        )
+    }
+
+    /// The type is stated by newer tools only, and settles it when it is there.
+    func testARowWithAnActivityTypeIsNeverAnExpectedFailure() throws {
+        let frame = #""childActivities":[{"title":""}]"#
+        func isExpected(_ fields: String) throws -> Bool {
+            let node = try JSONDecoder().decode(
+                ActivityNode.self,
+                from: Data("{\"title\":\"known\",\"startTime\":1,\(fields)}".utf8)
+            )
+            return ModernResultReader(
+                client: CraftedClient(tests: [:], activities: [:]), payloadStore: nil,
+                faultCollector: FaultCollector()
+            ).isExpectedFailureRow(node)
+        }
+        XCTAssertTrue(try isExpected(frame))
+        XCTAssertFalse(try isExpected(#""activityType":"userCreated","# + frame))
+        XCTAssertFalse(try isExpected(#""isAssociatedWithFailure":true,"# + frame))
+        XCTAssertFalse(try isExpected(#""childActivities":[]"#), "no frame")
+        XCTAssertFalse(
+            try isExpected(#""attachments":[{"uuid":"A"}],"# + frame),
+            "its attachment, and the fault if that has no payload, would go with it"
+        )
+        XCTAssertFalse(
+            try isExpected(
+                #""childActivities":[{"title":""},{"title":"sub-step","startTime":2}]"#
+            ),
+            "holds a row that would be lost with it"
+        )
+    }
+
     // MARK: - Retries and arguments
 
     func testEachRepetitionOfARealRetryNestsItsOwnFailure() throws {
@@ -212,7 +281,10 @@ private extension FailureNestingTests {
     enum Row {
         case step(String, Int, [Row] = [])
         case failure(String, Int)
-        case expected(String, Int)
+        /// The reason given to `XCTExpectFailure`, if any.
+        case expected(String?, Int)
+        /// A step holding one attachment and nothing else.
+        case evidence(String, Int)
     }
 
     var nestedIteration: ParsedIteration {
@@ -260,7 +332,8 @@ private extension FailureNestingTests {
             let message = row.title.components(separatedBy: ":").last ?? ""
             let title = row.isFailure
                 ? "! " + message.trimmingCharacters(in: .whitespaces) : row.title
-            return [String(repeating: "  ", count: depth) + title]
+            let evidence = row.attachments.isEmpty ? "" : " +attachment"
+            return [String(repeating: "  ", count: depth) + title + evidence]
                 + outline(row.subActivities, depth: depth + 1)
         }
     }
@@ -339,7 +412,9 @@ private extension FailureNestingTests {
         }
     }
 
-    func modernIteration(_ rows: [Row], result: ParsedStatus) throws -> ParsedIteration {
+    func modernIteration(
+        _ rows: [Row], result: ParsedStatus, droppingLastMessage: Bool = false
+    ) throws -> ParsedIteration {
         var messages: [[String: Any]] = []
         func node(_ row: Row) -> [String: Any] {
             // Every failure carries a childless, untimed row naming its frame.
@@ -369,12 +444,29 @@ private extension FailureNestingTests {
                     "title": title, "startTime": start, "isAssociatedWithFailure": true,
                     "childActivities": frame,
                 ]
-            case let .expected(title, start):
-                messages.append(["nodeType": "Failure Message", "name": title])
-                return ["title": title, "startTime": start, "childActivities": frame]
+            case let .expected(reason, start):
+                messages.append([
+                    "nodeType": "Failure Message", "name": reason ?? "F.swift:9: failed - quiet",
+                ])
+                return [
+                    "title": reason ?? "Expected failure", "startTime": start,
+                    "childActivities": frame,
+                ]
+            case let .evidence(title, start):
+                // The untitled child is the attachment's shadow.
+                return [
+                    "title": title, "startTime": start,
+                    "attachments": [["uuid": "A", "payloadId": "P", "timestamp": start]
+                        as [String: Any]],
+                    "childActivities": [["title": "", "startTime": start] as [String: Any]],
+                ]
             }
         }
         let activities = rows.map(node)
+        if droppingLastMessage {
+            let last = messages.lastIndex { $0["sourceLocation"] == nil }
+            try messages.remove(at: XCTUnwrap(last))
+        }
         let test: [String: Any] = [
             "nodeType": "Test Case", "name": "t()", "nodeIdentifier": "S/t()",
             "result": result == .expectedFailure ? "Expected Failure" : "Failed",
@@ -425,7 +517,21 @@ private extension FailureNestingTests {
         var failures: [AnyObject] = []
         // The step itself, or nil for a failure, which is filed separately.
         func step(_ row: Row) -> AnyObject? {
-            guard case let .step(title, start, children) = row else {
+            let title: String, start: Int, children: [Row]
+            var attachments: [AnyObject] = []
+            switch row {
+            case let .step(name, second, rows):
+                (title, start, children) = (name, second, rows)
+            case let .evidence(name, second):
+                (title, start, children) = (name, second, [])
+                attachments = [[
+                    "_type": ["_name": "ActionTestAttachment"] as AnyObject,
+                    "uniformTypeIdentifier": value("String", "public.plain-text"),
+                    "lifetime": value("String", "keepAlways"),
+                    "inActivityIdentifier": value("Int", "1"),
+                    "payloadSize": value("Int", "1"),
+                ] as AnyObject]
+            case .failure, .expected:
                 return nil
             }
             return [
@@ -436,6 +542,7 @@ private extension FailureNestingTests {
                 ),
                 "uuid": value("String", title),
                 "start": date(start),
+                "attachments": array(attachments),
                 "failureSummaryIDs": array(children.compactMap(file)),
                 "subactivities": array(children.compactMap(step)),
             ] as AnyObject

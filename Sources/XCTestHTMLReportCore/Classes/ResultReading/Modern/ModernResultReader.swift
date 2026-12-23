@@ -197,7 +197,7 @@ struct ModernResultReader: ResultReader {
             iterations = [parseIteration(
                 node,
                 number: nil,
-                activities: activities(in: document, for: identifier, iteration: nil)
+                nodes: activities(in: document, for: identifier, iteration: nil)
             )]
         } else {
             // The parent node's own `result` summarises the retries and is not
@@ -207,7 +207,7 @@ struct ModernResultReader: ResultReader {
                 parseIteration(
                     repetition,
                     number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
-                    activities: activities(in: document, for: identifier, iteration: index)
+                    nodes: activities(in: document, for: identifier, iteration: index)
                 )
             }
         }
@@ -239,19 +239,21 @@ struct ModernResultReader: ResultReader {
 
     /// One execution of a test: the test node itself, or one `Repetition`.
     private func parseIteration(
-        _ node: TestNode, number: Int?, activities: [ParsedActivity]
+        _ node: TestNode, number: Int?, nodes: [ActivityNode]
     ) -> ParsedIteration {
         let status = Self.status(node.result)
         let messages = failureMessages(of: node)
-        let joined = joiningFailureMessages(messages, into: activities, status: status)
+        let joined = joiningFailureMessages(
+            messages, into: nodes.map(parseActivity(pruning:)), status: status
+        )
         return ParsedIteration(
             iterationNumber: number,
             status: status,
             duration: node.durationInSeconds ?? 0,
             activities: hoistingFailureRows(joined),
-            steps: nestingFailureRows(
-                removingExpectedFailures(messages, from: joined, status: status)
-            )
+            steps: nestingFailureRows(removingExpectedFailures(
+                from: joined, messages: messages, nodes: nodes, status: status
+            ))
         )
     }
 
@@ -269,7 +271,7 @@ struct ModernResultReader: ResultReader {
         in document: TestActivities?,
         for identifier: String,
         iteration: Int?
-    ) -> [ParsedActivity] {
+    ) -> [ActivityNode] {
         guard let document else {
             return []
         }
@@ -294,7 +296,7 @@ struct ModernResultReader: ResultReader {
         } else {
             run = runs.first
         }
-        return (run?.activities ?? []).map { parseActivity(pruning: $0) }
+        return run?.activities ?? []
     }
 
     /// The `activities` document for one test — the reader's one subprocess per
@@ -345,7 +347,7 @@ struct ModernResultReader: ResultReader {
     ///    non-failure guards are load-bearing: a genuine failure row can share
     ///    the attachment's millisecond (observed on
     ///    `testWithSpecialChars()`), and must survive.
-    private func parseActivity(pruning node: ActivityNode) -> ParsedActivity {
+    func parseActivity(pruning node: ActivityNode) -> ParsedActivity {
         let attachmentTimes = Set((node.attachments ?? []).compactMap(\.timestamp))
         let children: [ParsedActivity] = (node.childActivities ?? []).compactMap { child in
             let parsed = parseActivity(pruning: child)
