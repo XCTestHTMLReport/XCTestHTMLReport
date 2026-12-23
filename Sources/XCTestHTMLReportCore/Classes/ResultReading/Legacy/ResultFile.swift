@@ -114,6 +114,36 @@ class ResultFile {
         return size > 0
     }
 
+    /// Puts a copy of `source` at `destination` in one step, for when the two
+    /// are on different volumes and `rename(2)` cannot.
+    ///
+    /// The slow half, the copy, goes to a file of its own beside the
+    /// destination, and a rename on that volume then replaces whatever is
+    /// there. Copying straight to the destination let a second `xchtmlreport`
+    /// over this bundle remove or read a half-written payload (#547).
+    ///
+    /// The copy's name starts with a dot, so it is neither a name the report
+    /// links nor one `isOwnExportFileName` lets another run's `-d` delete.
+    ///
+    /// Not private so a test can reach it without a second volume.
+    static func copyIntoPlace(_ source: URL, at destination: URL) throws {
+        let fileManager = FileManager.default
+        let copy = destination.deletingLastPathComponent()
+            .appendingPathComponent(".xchtmlreport-copy-\(UUID().uuidString)")
+        defer { try? fileManager.removeItem(at: copy) }
+        try fileManager.copyItem(at: source, to: copy)
+
+        // A directory is no payload of ours, and a file cannot be renamed over
+        // one. Anything else the rename replaces.
+        let existing = try? fileManager.attributesOfItem(atPath: destination.path)
+        if (existing?[.type] as? FileAttributeType) == .typeDirectory {
+            try fileManager.removeItem(at: destination)
+        }
+        guard rename(copy.path, destination.path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+    }
+
     // MARK: - Private
 
     /// Exports `id` into a directory of its own, hands `body` the path the
@@ -197,21 +227,14 @@ extension ResultFile: PayloadProviding {
             return nil
         }
 
-        // `rename(2)` replaces whatever file is there in one step, so a second
-        // `xchtmlreport` over this bundle never finds the payload missing.
-        // `moveItem` refuses to replace, which is why the fallback has to
-        // remove first.
-        if rename(stagedURL.path, destination.path) == 0 {
-            return relativeUrl.appendingPathComponent(resolvedName)
-        }
-
         do {
-            // Reached when the bundle is on another volume, where no rename is
-            // possible. Serialized per id by the caller, so nothing in this
-            // process can slot a file into the destination between this
-            // removal and the move.
-            try? fileManager.removeItem(at: destination)
-            try fileManager.moveItem(at: stagedURL, to: destination)
+            // `rename(2)` replaces whatever file is there in one step, so a
+            // second `xchtmlreport` over this bundle never finds the payload
+            // missing. It cannot cross volumes, and `$TMPDIR` and the bundle
+            // may be on different ones.
+            if rename(stagedURL.path, destination.path) != 0 {
+                try Self.copyIntoPlace(stagedURL, at: destination)
+            }
             return relativeUrl.appendingPathComponent(resolvedName)
         } catch {
             // Belt and braces against any remaining source of contention (a
