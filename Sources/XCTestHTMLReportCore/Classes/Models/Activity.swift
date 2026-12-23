@@ -41,6 +41,12 @@ struct Activity: HTML {
         subActivities.first(where: { $0.failingActivityRecursive != nil }) ?? failingActivity
     }
 
+    /// Whether a failure is drawn somewhere below this row. Such a step starts
+    /// open, so expanding a test shows its failures without a second click.
+    private var containsFailure: Bool {
+        subActivities.contains(where: \.hasFailingSubActivities)
+    }
+
     var cssClasses: String {
         isFailure || hasFailingSubActivities ? "activity-assertion-failure" : ""
     }
@@ -97,6 +103,8 @@ struct Activity: HTML {
             "ACTIVITY_TYPE_CLASS": cssClasses,
             "HAS_SUB-ACTIVITIES_CLASS": (subActivities.isEmpty && attachments.isEmpty) ?
                 "no-drop-down" : "",
+            "DROPPED_CLASS": containsFailure ? " dropped" : "",
+            "PANEL_STYLE": containsFailure ? " style=\"display: block\"" : "",
             "SUB_ACTIVITY": subActivities.accumulateHTMLAsString,
             "ATTACHMENTS": attachments.accumulateHTMLAsString,
         ]

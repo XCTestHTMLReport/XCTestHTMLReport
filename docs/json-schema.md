@@ -139,6 +139,13 @@ value — derive it by folding `iterations[].status`.
   a trailing `Z`: `2026-08-12T21:22:33.123Z`. Both underlying formats stamp
   at millisecond granularity, so no precision is invented or lost.
 
+## Where a failure row appears
+
+A failure row is always at the top level of `activities`, beside the step it
+fired in and never inside it. The HTML report draws the same failure within
+its step; this output keeps the flat timeline so that existing consumers read
+what they always have.
+
 ## Ordering guarantees
 
 Consumers may diff two reports line by line; every array order is

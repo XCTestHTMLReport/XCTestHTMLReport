@@ -172,9 +172,9 @@ final class ModernResultReaderTests: XCTestCase {
     /// The retried test's assertion fires inside the user's own activity, so
     /// the activities document nests the failure row. The join retitles it,
     /// and the hoist then moves it to the top level — positioned by its own
-    /// timestamp through the shared interleave — because the legacy format
-    /// cannot nest failure rows and re-nesting legacy's by time window was
-    /// tested and rejected (windows collide at millisecond granularity).
+    /// timestamp through the shared interleave — because that flat timeline is
+    /// what `--json` and JUnit publish. The HTML report draws `steps`, where
+    /// the failure stays in its activity (`FailureNestingTests`).
     func testNestedRetryFailureIsRetitledAndHoisted() throws {
         let retried = try XCTUnwrap(
             try testCases(in: read("RetryResults"))

@@ -72,13 +72,15 @@ enum SyntheticResult {
     static func iteration(
         number: Int?,
         status: ParsedStatus,
-        activities: [ParsedActivity]
+        activities: [ParsedActivity],
+        steps: [ParsedActivity]? = nil
     ) -> ParsedIteration {
         ParsedIteration(
             iterationNumber: number,
             status: status,
             duration: 1.5,
-            activities: activities
+            activities: activities,
+            steps: steps
         )
     }
 
@@ -122,6 +124,22 @@ enum SyntheticResult {
             subActivities: []
         )
 
+        // A failure two steps down (#323): the readers give the HTML a tree
+        // with the failure in its step, and everything else a flat timeline.
+        let nestedFailure = ParsedActivity(
+            title: "Synthetic.swift:52: assertion failed inside a step",
+            isFailure: true,
+            start: Date(timeIntervalSince1970: 2),
+            attachments: [],
+            subActivities: []
+        )
+        func failingStep(_ rows: [ParsedActivity]) -> ParsedActivity {
+            activity(title: "Failing step", subActivities: [
+                activity(title: "Step that passed"),
+                activity(title: "Inner failing step", subActivities: rows),
+            ])
+        }
+
         let group = ParsedGroup(
             name: "SyntheticSuite",
             identifier: "SyntheticSuite",
@@ -140,7 +158,10 @@ enum SyntheticResult {
                     iterations: [iteration(
                         number: nil,
                         status: .failed,
-                        activities: standardActivities + [failureActivity]
+                        activities: standardActivities
+                            + [failureActivity, failingStep([]), nestedFailure],
+                        steps: standardActivities
+                            + [failureActivity, failingStep([nestedFailure])]
                     )]
                 )),
                 .testCase(testCase(

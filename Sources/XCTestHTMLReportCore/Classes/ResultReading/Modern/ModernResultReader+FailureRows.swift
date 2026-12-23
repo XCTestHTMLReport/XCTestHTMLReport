@@ -94,37 +94,103 @@ extension ModernResultReader {
     /// Hoists failure rows out of the nested tree and interleaves them at the
     /// top level, through the same shared ordering the legacy reader uses.
     ///
-    /// The new format nests an assertion row inside the activity it fired in;
-    /// the legacy format structurally cannot (post-3.39 failure summaries are
-    /// separate objects), and re-nesting them by `[start, finish]` window was
-    /// tested and rejected — at the format's millisecond granularity the
-    /// windows collide and the join misplaces rows. So the modern reader
-    /// discards the nesting instead: hoisted rows keep their own subtree,
-    /// title, timestamp and attachments, only their position changes. This is
-    /// a deliberate scaffold constraint, not a design preference — once the
-    /// legacy backend is removed, this hoist can be deleted and the report
-    /// may show the native nesting again.
+    /// This is the timeline `--json` and JUnit publish, whose shape is a
+    /// contract; the HTML report draws `nestingFailureRows` instead (#323).
+    /// Hoisted rows keep their own subtree, title, timestamp and attachments,
+    /// only their position changes.
     func hoistingFailureRows(_ activities: [ParsedActivity]) -> [ParsedActivity] {
-        var failureRows: [ParsedActivity] = []
-        func strip(_ list: [ParsedActivity]) -> [ParsedActivity] {
-            list.compactMap { activity in
+        let (steps, failureRows) = separatingFailureRows(activities)
+        return ParsedActivity.interleavingFailureRows(
+            activities: steps, failureRows: failureRows.map(\.row)
+        )
+    }
+
+    /// The tree with each failure row in the step the format nests it in.
+    ///
+    /// The rows are taken out and put back rather than left alone so that the
+    /// shared function orders them: the legacy format names a failure's step
+    /// but not its place among the sub-steps, so document order here would be
+    /// an order legacy cannot reproduce.
+    func nestingFailureRows(_ activities: [ParsedActivity]) -> [ParsedActivity] {
+        let (steps, failureRows) = separatingFailureRows(activities)
+        return ParsedActivity.nestingFailureRows(failureRows, in: steps)
+    }
+
+    /// Splits the tree into its steps and its failure rows, each with the
+    /// position of its step in the tree that is left.
+    private func separatingFailureRows(
+        _ activities: [ParsedActivity]
+    ) -> (steps: [ParsedActivity], failureRows: [ParsedActivity.FailureRow]) {
+        var failureRows: [ParsedActivity.FailureRow] = []
+        func strip(_ list: [ParsedActivity], at path: [Int]) -> [ParsedActivity] {
+            var steps: [ParsedActivity] = []
+            for activity in list {
                 if activity.isFailure {
-                    failureRows.append(activity)
-                    return nil
+                    failureRows.append(.init(row: activity, step: path))
+                    continue
                 }
-                return ParsedActivity(
+                steps.append(ParsedActivity(
                     title: activity.title,
                     isFailure: activity.isFailure,
                     start: activity.start,
                     attachments: activity.attachments,
-                    subActivities: strip(activity.subActivities)
-                )
+                    subActivities: strip(activity.subActivities, at: path + [steps.count])
+                ))
             }
+            return steps
         }
-        let rest = strip(activities)
-        return ParsedActivity.interleavingFailureRows(
-            activities: rest, failureRows: failureRows
-        )
+        let steps = strip(activities, at: [])
+        return (steps, failureRows)
+    }
+
+    /// Drops the expected failures of a test that also really failed.
+    ///
+    /// Such a test's result is `Failed`, so `joiningFailureMessages` treats
+    /// its `XCTExpectFailure` text as one more failure message: it claims
+    /// nothing and is appended, while the row it belongs to stays in its step.
+    /// The report draws expected failures nowhere, and legacy lists them apart
+    /// from the failures. What identifies one is that pair: an appended message
+    /// and an activity of exactly that title that is not failure-flagged.
+    ///
+    /// For the drawn steps only. `--json` has always carried both rows.
+    func removingExpectedFailures(
+        _ messages: [String], from activities: [ParsedActivity], status: ParsedStatus
+    ) -> [ParsedActivity] {
+        guard status == .failed else {
+            return activities
+        }
+        func removingUnflaggedRow(
+            titled title: String, from list: [ParsedActivity]
+        ) -> [ParsedActivity]? {
+            for (index, activity) in list.enumerated() {
+                var rest = list
+                if !activity.isFailure, activity.title == title {
+                    rest.remove(at: index)
+                    return rest
+                }
+                if let below = removingUnflaggedRow(titled: title, from: activity.subActivities) {
+                    rest[index] = ParsedActivity(
+                        title: activity.title,
+                        isFailure: activity.isFailure,
+                        start: activity.start,
+                        attachments: activity.attachments,
+                        subActivities: below
+                    )
+                    return rest
+                }
+            }
+            return nil
+        }
+        return messages.reduce(activities) { steps, message in
+            guard let appended = steps.lastIndex(where: {
+                $0.isFailure && $0.start == nil && $0.title == message
+            }) else {
+                return steps
+            }
+            var rest = steps
+            rest.remove(at: appended)
+            return removingUnflaggedRow(titled: message, from: rest) ?? steps
+        }
     }
 
     private func removingExpectedFailureRows(

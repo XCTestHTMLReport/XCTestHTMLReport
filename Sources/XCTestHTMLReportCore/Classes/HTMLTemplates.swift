@@ -2867,6 +2867,16 @@ struct HTMLTemplates
       // test they did not filter for arrives on screen.
       countExecutionsOnScreen(row.closest('.run-view'));
 
+      // A step holding a failure starts open; reopen any the reader closed, so
+      // the jump ends with the failure on screen and not only its test.
+      var panels = row.querySelectorAll('.sub-activities');
+      for (var p = 0; p < panels.length; p++) {
+        if (panels[p].style.display !== 'block'
+            && panels[p].querySelector('.activity-assertion-failure')) {
+          panels[p].parentElement.querySelector('.drop-down-icon').onclick();
+        }
+      }
+
       disclosure.style.display = 'block';
       var chevron = row.querySelector('.drop-down-icon');
       if (chevron) {
@@ -3254,14 +3264,14 @@ struct HTMLTemplates
   <div class=\"activity [[ACTIVITY_TYPE_CLASS]] [[HAS_SUB-ACTIVITIES_CLASS]]\">
     <p class=\"list-item\">
       <span style=\"margin-left: [[PADDING]]px\" class=\"padding\"></span>
-      <span class=\"icon drop-down-icon\" onclick=\"toggle(this, '[[UUID]]')\"></span>
+      <span class=\"icon drop-down-icon[[DROPPED_CLASS]]\" onclick=\"toggle(this, '[[UUID]]')\"></span>
       <span class=\"row-name\">[[TITLE]]</span>
       <span class=\"icon paperclip-icon\" style=\"display: [[PAPER_CLIP_CLASS]]\"></span>
     </p>
-    <div id=\"attachments-[[UUID]]\" class=\"attachments\">
+    <div id=\"attachments-[[UUID]]\" class=\"attachments\"[[PANEL_STYLE]]>
         [[ATTACHMENTS]]
     </div>
-    <div id=\"activities-[[UUID]]\" class=\"sub-activities\">
+    <div id=\"activities-[[UUID]]\" class=\"sub-activities\"[[PANEL_STYLE]]>
         [[SUB_ACTIVITY]]
     </div>
   </div>

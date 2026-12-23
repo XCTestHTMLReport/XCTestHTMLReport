@@ -194,33 +194,20 @@ struct ModernResultReader: ResultReader {
 
         let iterations: [ParsedIteration]
         if repetitions.isEmpty {
-            let status = Self.status(node.result)
-            iterations = [ParsedIteration(
-                iterationNumber: nil,
-                status: status,
-                duration: node.durationInSeconds ?? 0,
-                activities: hoistingFailureRows(joiningFailureMessages(
-                    failureMessages(of: node),
-                    into: activities(in: document, for: identifier, iteration: nil),
-                    status: status
-                ))
+            iterations = [parseIteration(
+                node,
+                number: nil,
+                activities: activities(in: document, for: identifier, iteration: nil)
             )]
         } else {
             // The parent node's own `result` summarises the retries and is not
             // the legacy status: a test that failed then passed reports
             // "Passed" here while legacy reports mixed. Derive from children.
             iterations = repetitions.enumerated().map { index, repetition in
-                let status = Self.status(repetition.result)
-                return ParsedIteration(
-                    iterationNumber: repetition.nodeIdentifier.flatMap(Int.init)
-                        ?? (index + 1),
-                    status: status,
-                    duration: repetition.durationInSeconds ?? 0,
-                    activities: hoistingFailureRows(joiningFailureMessages(
-                        failureMessages(of: repetition),
-                        into: activities(in: document, for: identifier, iteration: index),
-                        status: status
-                    ))
+                parseIteration(
+                    repetition,
+                    number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
+                    activities: activities(in: document, for: identifier, iteration: index)
                 )
             }
         }
@@ -247,6 +234,24 @@ struct ModernResultReader: ResultReader {
             // `ParsedTestCase.executionCount`.
             executionCount: max(repetitions.count, argumentSets.count, 1),
             iterations: iterations
+        )
+    }
+
+    /// One execution of a test: the test node itself, or one `Repetition`.
+    private func parseIteration(
+        _ node: TestNode, number: Int?, activities: [ParsedActivity]
+    ) -> ParsedIteration {
+        let status = Self.status(node.result)
+        let messages = failureMessages(of: node)
+        let joined = joiningFailureMessages(messages, into: activities, status: status)
+        return ParsedIteration(
+            iterationNumber: number,
+            status: status,
+            duration: node.durationInSeconds ?? 0,
+            activities: hoistingFailureRows(joined),
+            steps: nestingFailureRows(
+                removingExpectedFailures(messages, from: joined, status: status)
+            )
         )
     }
 
