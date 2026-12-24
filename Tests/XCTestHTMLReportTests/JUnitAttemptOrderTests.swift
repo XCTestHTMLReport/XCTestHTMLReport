@@ -15,92 +15,151 @@ import XCTest
 final class JUnitAttemptOrderTests: XCTestCase {
     // MARK: - Modern reader
 
-    /// `-retry-tests-on-failure` and friends: numbered from 1, in run order.
-    func testModernRepetitionsOfOneRunKeepTheLastAttemptRule() throws {
-        try assertModern([(1, "Failed"), (2, "Passed")], failures: [])
-        try assertModern([(1, "Passed"), (2, "Failed")], failures: ["attempt 2"])
-        try assertModern([(1, "Failed"), (2, "Failed")], failures: ["attempt 2"])
+    /// One run with `-retry-tests-on-failure`: a later pass makes up for a
+    /// failure, and nothing else does.
+    func testModernRetryRun() throws {
+        try assertModern([.retry(1, "Failed"), .retry(2, "Passed")], failures: [])
+        try assertModern(
+            [.retry(1, "Failed"), .retry(2, "Failed"), .retry(3, "Passed")], failures: []
+        )
+        try assertModern(
+            [.retry(1, "Failed"), .retry(2, "Failed")], failures: ["attempt 2"]
+        )
+        // Xcode calls both of these failed.
+        try assertModern(
+            [.retry(1, "Failed"), .retry(2, "Skipped")], failures: ["attempt 1"]
+        )
+        try assertModern(
+            [.retry(1, "Failed"), .retry(2, "Expected Failure")], failures: ["attempt 1"]
+        )
+        // Swift Testing retries a known issue too.
+        try assertModern(
+            [.retry(1, "Expected Failure"), .retry(2, "Failed"), .retry(3, "Failed")],
+            failures: ["attempt 3"]
+        )
+        try assertModern(
+            [.retry(1, "Expected Failure"), .retry(2, "Passed")], failures: []
+        )
+    }
+
+    /// One run with `-test-iterations` or `-run-tests-until-failure`: every
+    /// failure stands (#592).
+    func testModernFixedRun() throws {
+        try assertModern([.fixed(1, "Passed"), .fixed(2, "Failed")], failures: ["attempt 2"])
+        try assertModern([.fixed(1, "Failed"), .fixed(2, "Passed")], failures: ["attempt 1"])
+        try assertModern(
+            [.fixed(1, "Passed"), .fixed(2, "Failed"), .fixed(3, "Passed")],
+            failures: ["attempt 2"]
+        )
+        try assertModern(
+            [.fixed(1, "Failed"), .fixed(2, "Failed")], failures: ["attempt 1", "attempt 2"]
+        )
+        try assertModern([.fixed(1, "Passed"), .fixed(2, "Skipped")], failures: [])
     }
 
     /// Two runs merged into one bundle. Xcode numbers both 0 and lists them in
     /// an order that says nothing about which ran first.
     func testModernMergedRunsCountAFailureInEitherRun() throws {
-        try assertModern([(0, "Passed"), (0, "Failed")], failures: ["attempt 2"])
-        try assertModern([(0, "Failed"), (0, "Passed")], failures: ["attempt 1"])
-        try assertModern([(0, "Failed"), (0, "Skipped")], failures: ["attempt 1"])
-        try assertModern([(0, "Failed"), (0, "Failed")], failures: ["attempt 1", "attempt 2"])
-        try assertModern([(0, "Passed"), (0, "Passed")], failures: [])
+        try assertModern([.plain("Passed"), .plain("Failed")], failures: ["attempt 2"])
+        try assertModern([.plain("Failed"), .plain("Passed")], failures: ["attempt 1"])
+        try assertModern([.plain("Failed"), .plain("Skipped")], failures: ["attempt 1"])
+        try assertModern(
+            [.plain("Failed"), .plain("Failed")], failures: ["attempt 1", "attempt 2"]
+        )
+        try assertModern([.plain("Passed"), .plain("Passed")], failures: [])
     }
 
     /// Every run ended in a pass, because a retry rescued the test wherever it
-    /// failed: as many runs reached the next attempt as failed this one.
+    /// failed.
     func testModernMergedRunsRescuedByARetryDoNotCount() throws {
         // Two rescued runs.
-        try assertModern([(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Passed")], failures: [])
+        try assertModern([
+            .retry(1, "Failed"), .retry(1, "Failed"), .retry(2, "Passed"), .retry(2, "Passed"),
+        ], failures: [])
         // One rescued run and one that passed. Xcode calls this failed or
         // passed depending on which bundle is merged first.
-        try assertModern(
-            [(1, "Failed"), (0, "Passed"), (2, "Passed")],
-            failures: [],
-            xcode: "Passed"
-        )
-        try assertModern(
-            [(0, "Passed"), (1, "Failed"), (2, "Passed")],
-            failures: [],
-            xcode: "Failed"
-        )
-    }
-
-    /// Two runs with `-retry-tests-on-failure`. Fewer runs reached the next
-    /// attempt than made this one, but Xcode names the later attempts "Retry",
-    /// and it only retries what failed.
-    func testModernMergedRunsUseTheRetryName() throws {
-        // One run was rescued and the other passed first time.
-        try assertModern(
-            [(1, "Failed"), (1, "Passed"), (2, "Passed")], failures: [], retryName: "Retry"
-        )
-        // Rescued by the first retry in one run and the second in the other.
-        try assertModern(
-            [(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Failed"), (3, "Passed")],
-            failures: [], retryName: "Retry"
-        )
-        // Both runs failed and only one was retried. Nothing says which, so
-        // both failures are written.
-        try assertModern(
-            [(1, "Failed"), (1, "Failed"), (2, "Passed")],
-            failures: ["attempt 1", "attempt 2"], retryName: "Retry"
-        )
-    }
-
-    /// Under any other name the numbers are all there is, and they do not say
-    /// which run stopped after its first attempt: the failure is not hidden.
-    func testModernMergedRunsWithoutTheRetryNameCountAFailureThatMayStand() throws {
-        for name in ["Repetition", "Another go"] {
+        for result in ["Passed", "Failed"] {
             try assertModern(
-                [(1, "Failed"), (1, "Passed"), (2, "Passed")], failures: ["attempt 1"],
-                retryName: name
-            )
-            try assertModern(
-                [(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Passed")], failures: [],
-                retryName: name
+                [.retry(1, "Failed"), .plain("Passed"), .retry(2, "Passed")],
+                failures: [], xcode: result
             )
         }
+        // One run was rescued and the other passed first time.
+        try assertModern(
+            [.retry(1, "Failed"), .retry(1, "Passed"), .retry(2, "Passed")], failures: []
+        )
+        // One run was rescued and the other skipped the test.
+        try assertModern(
+            [.retry(1, "Failed"), .retry(1, "Skipped"), .retry(2, "Passed")], failures: []
+        )
+        // Rescued by the first retry in one run and the second in the other.
+        try assertModern([
+            .retry(1, "Failed"), .retry(1, "Failed"), .retry(2, "Passed"),
+            .retry(2, "Failed"), .retry(3, "Passed"),
+        ], failures: [])
+    }
+
+    /// Both runs failed and only one was rescued. Nothing says which, so both
+    /// failures are written.
+    func testModernMergedRetryRunsCountAFailureThatMayStand() throws {
+        try assertModern(
+            [.retry(1, "Failed"), .retry(1, "Failed"), .retry(2, "Passed")],
+            failures: ["attempt 1", "attempt 2"]
+        )
+        try assertModern([
+            .retry(1, "Failed"), .retry(1, "Failed"), .retry(2, "Passed"), .retry(2, "Skipped"),
+        ], failures: ["attempt 1", "attempt 2"])
+    }
+
+    /// A retry run merged with a fixed one: each is judged by its own rule.
+    func testModernMergedRunsOfDifferentKinds() throws {
+        // The retry run passed first time, the fixed one failed and passed.
+        try assertModern(
+            [.retry(1, "Passed"), .fixed(1, "Failed"), .fixed(2, "Passed")],
+            failures: ["attempt 2"], xcode: "Passed"
+        )
+        // The retry run was rescued, the fixed one passed throughout.
+        try assertModern([
+            .retry(1, "Failed"), .fixed(1, "Passed"), .fixed(2, "Passed"), .retry(2, "Passed"),
+        ], failures: [])
+        // A pass in the fixed run rescues nothing in the retry run.
+        try assertModern([
+            .retry(1, "Failed"), .fixed(1, "Passed"), .fixed(2, "Passed"), .retry(2, "Failed"),
+        ], failures: ["attempt 4"])
+    }
+
+    /// Under any other name nothing says a retry was made, and the failure is
+    /// not hidden.
+    func testModernAttemptsWithAnUnknownNameCountEveryFailure() throws {
+        try assertModern(
+            [Attempt(1, "Failed", "Another go"), Attempt(2, "Passed", "Another go")],
+            failures: ["attempt 1"]
+        )
+        // Only one of the two names is unknown.
+        try assertModern(
+            [Attempt(1, "Failed", "Another go"), .retry(2, "Failed"), .retry(3, "Failed")],
+            failures: ["attempt 1", "attempt 3"]
+        )
     }
 
     /// One of the runs ended in a failure, whatever the others did.
     func testModernMergedRunsCountAFailureNoRetryRescued() throws {
         // A run that failed outright, which Xcode calls passed.
-        try assertModern([(1, "Passed"), (0, "Failed")], failures: ["attempt 2"], xcode: "Passed")
         try assertModern(
-            [(1, "Failed"), (0, "Failed"), (2, "Passed")], failures: ["attempt 2"],
-            xcode: "Passed"
+            [.fixed(1, "Passed"), .plain("Failed")], failures: ["attempt 2"], xcode: "Passed"
+        )
+        try assertModern(
+            [.retry(1, "Failed"), .plain("Failed"), .retry(2, "Passed")],
+            failures: ["attempt 2"], xcode: "Passed"
         )
         // Failed in the last attempt of a run.
-        try assertModern([(1, "Passed"), (1, "Passed"), (2, "Failed")], failures: ["attempt 3"])
         try assertModern(
-            [(1, "Failed"), (1, "Failed"), (2, "Failed"), (2, "Failed")],
-            failures: ["attempt 3", "attempt 4"]
+            [.fixed(1, "Passed"), .fixed(1, "Passed"), .fixed(2, "Failed")],
+            failures: ["attempt 3"]
         )
+        try assertModern([
+            .retry(1, "Failed"), .retry(1, "Failed"), .retry(2, "Failed"), .retry(2, "Failed"),
+        ], failures: ["attempt 3", "attempt 4"])
     }
 
     // MARK: - Legacy reader
@@ -137,12 +196,24 @@ final class JUnitAttemptOrderTests: XCTestCase {
         ], failures: ["argument 1, attempt 2", "argument 2, attempt 2"])
     }
 
-    /// The same entries without arguments: one list, last attempt decides.
-    func testLegacyRepetitionsWithoutArgumentsKeepTheLastAttemptRule() throws {
-        try assertLegacy([Entry(nil, 1, false), Entry(nil, 2)], failures: [])
+    /// The same entries without arguments: the mode decides (#592).
+    func testLegacyRepetitionsWithoutArguments() throws {
+        let rescued = [Entry(nil, 1, false), Entry(nil, 2)]
+        try assertLegacy(rescued, failures: [])
+        for mode in ["FixedIterations", "RunUntilFailure", nil] {
+            try assertLegacy(rescued, mode: mode, failures: ["argument -, attempt 1"])
+        }
         try assertLegacy(
-            [Entry(nil, 1), Entry(nil, 2, false)], failures: ["argument -, attempt 2"]
+            [Entry(nil, 1), Entry(nil, 2, false), Entry(nil, 3)], mode: "FixedIterations",
+            failures: ["argument -, attempt 2"]
         )
+    }
+
+    /// No argument is retried, so a later pass of the same one does not help.
+    func testLegacyArgumentsOfAFixedRunCountEveryFailure() throws {
+        try assertLegacy([
+            Entry("1", 1, false), Entry("2", 1), Entry("1", 2), Entry("2", 2),
+        ], mode: "FixedIterations", failures: ["argument 1, attempt 1"])
     }
 }
 
@@ -159,20 +230,28 @@ private extension JUnitAttemptOrderTests {
             logReference: nil,
             testables: [ParsedTestable(targetName: "T", groups: groups)]
         )
-        let xml = Summary(
+        let summary = Summary(
             parsedRuns: [run],
             payloads: SyntheticResult.payloads,
             renderingMode: .linking,
             downsizeImagesEnabled: false,
             downsizeScaleFactor: 0.5,
             bundleNames: ["Synthetic"]
-        ).junit(includeRunDestinationInfo: false).xmlString
+        )
+        let xml = summary.junit(includeRunDestinationInfo: false).xmlString
         let document = try SwiftSoup.parse(xml, "", Parser.xmlParser())
         let messages = try document.select("testcase > failure").array().map {
             // Only the location in front of the message differs by reader.
             try XCTUnwrap($0.attr("message").components(separatedBy: ":").last)
         }
         XCTAssertEqual(messages, failures, file: file, line: line)
+        XCTAssertEqual(
+            summary.runs.map(\.numberOfFailedTests),
+            [failures.isEmpty ? 0 : 1],
+            "the HTML count",
+            file: file,
+            line: line
+        )
         let count = failures.isEmpty ? "0" : "1"
         for element in ["testsuites", "testsuite"] {
             XCTAssertEqual(
@@ -206,15 +285,41 @@ private extension JUnitAttemptOrderTests {
         }
     }
 
+    /// One `Repetition` node, named and numbered as Xcode 27.1 does it.
+    struct Attempt {
+        let number: Int
+        let result: String
+        let name: String
+
+        init(_ number: Int, _ result: String, _ name: String) {
+            self.number = number
+            self.result = result
+            self.name = name
+        }
+
+        /// From a run with `-retry-tests-on-failure`.
+        static func retry(_ number: Int, _ result: String) -> Self {
+            Self(number, result, number == 1 ? "First Run" : "Retry \(number - 1)")
+        }
+
+        /// From a run with `-test-iterations` or `-run-tests-until-failure`.
+        static func fixed(_ number: Int, _ result: String) -> Self {
+            Self(number, result, "Repetition \(number)")
+        }
+
+        /// From an unrepeated run, in a merged bundle.
+        static func plain(_ result: String) -> Self {
+            Self(0, result, "Repetition 1")
+        }
+    }
+
     /// `repetitions` in the order the bundle lists them; a failure's message
     /// names the position it was listed at. `result` is what Xcode says about
-    /// the test as a whole, `retryName` what it calls every attempt after a
-    /// run's first.
+    /// the test as a whole.
     func assertModern(
-        _ repetitions: [(number: Int, result: String)],
+        _ repetitions: [Attempt],
         failures: [String],
         xcode result: String? = nil,
-        retryName: String = "Repetition",
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -225,7 +330,7 @@ private extension JUnitAttemptOrderTests {
         }
         let attempts = repetitions.enumerated().map { index, repetition -> [String: Any] in
             var attempt = node(
-                "Repetition", repetition.number > 1 ? "\(retryName) 1" : "First Run",
+                "Repetition", repetition.name,
                 repetition.result == "Failed"
                     ? [node("Failure Message", "attempt \(index + 1)", [])] : []
             )
@@ -271,14 +376,16 @@ private extension JUnitAttemptOrderTests {
         }
     }
 
+    /// `mode` is what the format calls the option the run used.
     func assertLegacy(
         _ entries: [Entry],
+        mode: String? = "RunRetryOnFailure",
         failures: [String],
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         let summaries = try entries.map {
-            try XCTUnwrap(ActionTestSummary(summaryObject($0) as [String: AnyObject]))
+            try XCTUnwrap(ActionTestSummary(summaryObject($0, mode: mode) as [String: AnyObject]))
         }
         let metadata = entries.enumerated().map { index, entry -> [String: Any] in
             let reference = object("Reference", ["id": value("String", String(index))])
@@ -305,17 +412,19 @@ private extension JUnitAttemptOrderTests {
         try assertReport(of: [group], failures: failures, file: file, line: line)
     }
 
-    func summaryObject(_ entry: Entry) -> [String: Any] {
+    func summaryObject(_ entry: Entry, mode: String?) -> [String: Any] {
         let message = "argument \(entry.argument ?? "-"), attempt \(entry.iteration)"
         let failure = object("ActionTestFailureSummary", [
             "message": value("String", message),
             "uuid": value("String", message),
             "issueType": value("String", "Assertion Failure"),
         ])
-        let policy = object("ActionTestRepetitionPolicySummary", [
+        var fields = [
             "iteration": value("Int", String(entry.iteration)),
             "totalIterations": value("Int", "3"),
-        ])
+        ]
+        fields["repetitionMode"] = mode.map { value("String", $0) }
+        let policy = object("ActionTestRepetitionPolicySummary", fields)
         return object("ActionTestSummary", common(entry).merging([
             "failureSummaries": array(entry.passed ? [] : [failure]),
             "repetitionPolicySummary": policy,

@@ -299,11 +299,12 @@ public struct ParsedIteration {
     /// not in `--json`: it is there to tell one argument's attempts from
     /// another's (#571).
     let argumentsID: String?
-    /// True when Xcode says this attempt was made because the one before it
-    /// failed. Only the modern reader sets it, because only that format folds
-    /// the runs of a merged bundle together, where the attempt numbers alone
-    /// do not say which run went on. Internal, like `argumentsID`.
-    let isRetry: Bool
+    /// True for every attempt, the first included, of a run that used
+    /// `-retry-tests-on-failure`, the one kind of run in which a later attempt
+    /// makes up for a failure (#592). False when the bundle does not say, so
+    /// that a failure is counted rather than hidden. Internal, like
+    /// `argumentsID`.
+    let isFromRetryRun: Bool
 
     /// `steps` defaults to `activities`, which is right only for an iteration
     /// with no failure inside a step.
@@ -314,7 +315,7 @@ public struct ParsedIteration {
         activities: [ParsedActivity],
         steps: [ParsedActivity]? = nil,
         argumentsID: String? = nil,
-        isRetry: Bool = false
+        isFromRetryRun: Bool = false
     ) {
         self.iterationNumber = iterationNumber
         self.status = status
@@ -322,7 +323,7 @@ public struct ParsedIteration {
         self.activities = activities
         self.steps = steps ?? activities
         self.argumentsID = argumentsID
-        self.isRetry = isRetry
+        self.isFromRetryRun = isFromRetryRun
     }
 }
 

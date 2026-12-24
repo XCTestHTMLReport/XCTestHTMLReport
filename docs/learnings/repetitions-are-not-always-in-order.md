@@ -19,15 +19,34 @@ say passed when one run failed outright (attempt 1 passed, attempt 0 failed) and
 failed when every run ended in a pass (1 failed, 0 passed, 2 passed). It also
 changes with the merge order.
 
-What the numbers do say: a failure at attempt k was followed by another when at
-least as many attempts have the number k + 1 as k. That holds from k = 1; an
-attempt numbered 0 is a whole run, with nothing after it.
-`-retry-tests-on-failure` also names its later attempts "Retry 1", "Retry 2",
-which only ever follow a failure, so as many retries at k + 1 as failures at k settles it too. That relies on the
-word "Retry" in the node's name, which the format says nowhere else. If Xcode
-renames it, the numbers still decide, and a failure that may stand is counted,
-not hidden.
+**The attempts say which kind of run they are from** (#592), and that decides
+what a failure means:
 
-`TestCase.decidingFailures` handles all of this for JUnit. A test for this must build
+| Run | Modern: name of the `Repetition` node | Legacy: `repetitionMode` |
+| --- | --- | --- |
+| `-retry-tests-on-failure` | `First Run`, `Retry 1`, `Retry 2` | `RunRetryOnFailure` |
+| `-test-iterations` | `Repetition 1`, `Repetition 2` | `FixedIterations` |
+| `-run-tests-until-failure` | `Repetition 1`, `Repetition 2` | `RunUntilFailure` |
+| unrepeated, in a merged bundle | `Repetition 1` or a later number, with the `nodeIdentifier` 0 | runs kept apart |
+
+A test that ran once in its bundle has no `Repetition` node, whatever the
+option, and needs none: its one result decides. The names survive a merge.
+Nothing else in the modern format tells the runs apart, so if Xcode renames
+them a rescued test counts as failed, but no failure is hidden.
+
+- **A failure outside a retry run always stands**, whatever came after it.
+- **A retry run stops at its first pass**, so each pass is one run that ended
+  well. With as many passes as runs, every failure was made up for. This works
+  in merged bundles too, where the numbers do not say which run went on.
+- **Only a pass makes up for a failure.** Xcode calls a test failed that
+  failed and was then skipped, or then failed as expected.
+
+**In a retry run, `xcodebuild` and the bundle can disagree.** `xcodebuild`
+exits 0 for that failed-then-skipped test, and for a parameterized test whose
+failing argument passed on retry, while the bundle calls both failed. For the
+parameterized test the two readers still differ (#589).
+
+`ParsedTestCase.standingFailures` holds the rule, and `ParsedTestCase.status`
+is what every report takes a test's outcome from. A test for this must build
 its input the way the format writes it: iterations put in order by hand pass
 either way.

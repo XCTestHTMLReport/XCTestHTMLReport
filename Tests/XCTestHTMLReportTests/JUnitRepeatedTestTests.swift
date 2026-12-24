@@ -1,10 +1,9 @@
 //
 //  JUnitRepeatedTestTests.swift
 //
-//  The last attempt decides what JUnit says about a repeated test, and the
-//  `failures` counts are the number of tests holding a `<failure>` (#571).
-//  Built from the port: no generated fixture holds a test that passes and
-//  then fails.
+//  What JUnit says about a repeated test, and that the `failures` counts are
+//  the number of tests holding a `<failure>` (#571, #592). Built from the
+//  port: no generated fixture holds a test that passes and then fails.
 //
 
 import SwiftSoup
@@ -21,9 +20,15 @@ final class JUnitRepeatedTestTests: XCTestCase {
     }
 
     /// What `-retry-tests-on-failure` records: the retry rescued the test.
-    func testFailThenPassDoesNotCount() throws {
-        try assertFailures(0, [.failed, .passed])
-        try assertFailures(0, [.failed, .failed, .passed])
+    func testFailThenPassOnRetryDoesNotCount() throws {
+        try assertFailures(0, [.failed, .passed], isFromRetryRun: true)
+        try assertFailures(0, [.failed, .failed, .passed], isFromRetryRun: true)
+    }
+
+    /// What `-test-iterations` records: the later pass was not a retry (#592).
+    func testAnyFailureOfAFixedRunCounts() throws {
+        try assertFailures(1, [.failed, .passed])
+        try assertFailures(1, [.passed, .failed, .passed])
     }
 
     /// However many attempts failed, it is one failing test.
@@ -55,10 +60,11 @@ final class JUnitRepeatedTestTests: XCTestCase {
         _ expected: Int,
         _ statuses: [ParsedStatus],
         messages: Int = 1,
+        isFromRetryRun: Bool = false,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let xml = report(statuses, messages: messages).xmlString
+        let xml = report(statuses, messages: messages, isFromRetryRun: isFromRetryRun).xmlString
         let document = try SwiftSoup.parse(xml, "", Parser.xmlParser())
         let counts = try ["testsuites", "testsuite"].map {
             try document.select($0).attr("failures")
@@ -73,7 +79,9 @@ final class JUnitRepeatedTestTests: XCTestCase {
         )
     }
 
-    private func report(_ statuses: [ParsedStatus], messages: Int) -> JUnitReport {
+    private func report(
+        _ statuses: [ParsedStatus], messages: Int, isFromRetryRun: Bool
+    ) -> JUnitReport {
         let failures = (0 ..< messages).map { index in
             ParsedActivity(
                 title: "boom \(index)", isFailure: true, start: nil, attachments: [],
@@ -86,7 +94,8 @@ final class JUnitRepeatedTestTests: XCTestCase {
                 SyntheticResult.iteration(
                     number: index + 1,
                     status: status,
-                    activities: status == .failed ? failures : []
+                    activities: status == .failed ? failures : [],
+                    isFromRetryRun: isFromRetryRun
                 )
             }
         )

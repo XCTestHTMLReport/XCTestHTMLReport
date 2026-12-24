@@ -73,14 +73,16 @@ enum SyntheticResult {
         number: Int?,
         status: ParsedStatus,
         activities: [ParsedActivity],
-        steps: [ParsedActivity]? = nil
+        steps: [ParsedActivity]? = nil,
+        isFromRetryRun: Bool = false
     ) -> ParsedIteration {
         ParsedIteration(
             iterationNumber: number,
             status: status,
             duration: 1.5,
             activities: activities,
-            steps: steps
+            steps: steps,
+            isFromRetryRun: isFromRetryRun
         )
     }
 
@@ -179,8 +181,14 @@ enum SyntheticResult {
                 .testCase(testCase(
                     name: "testRetries()",
                     iterations: [
-                        iteration(number: 1, status: .failed, activities: [failureActivity]),
-                        iteration(number: 2, status: .passed, activities: standardActivities),
+                        iteration(
+                            number: 1, status: .failed, activities: [failureActivity],
+                            isFromRetryRun: true
+                        ),
+                        iteration(
+                            number: 2, status: .passed, activities: standardActivities,
+                            isFromRetryRun: true
+                        ),
                     ]
                 )),
                 // Three executions, one row — the parameterized shape (#439,
