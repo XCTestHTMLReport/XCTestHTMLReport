@@ -67,8 +67,9 @@ extension CoreTests {
             // because a run still depends on the simulator behaving, and an
             // exact split would measure that rather than this project.
             //
-            // 21 = 16 XCTest methods + 5 Swift Testing `@Test` functions in
-            // SwiftTestingSuite (SampleAppUnitTests target). Beyond the
+            // 23 = 16 XCTest methods + 5 Swift Testing `@Test` functions in
+            // SwiftTestingSuite and 2 outside any suite, added by #586
+            // (SampleAppUnitTests target). Beyond the
             // original 13 XCTest methods: FirstSuite.testAttachScreenshot was
             // added by #393 to give the image rendering path a fixture, and
             // testExpectedFailure + testWithPngAttachment by #439 for the
@@ -77,7 +78,7 @@ extension CoreTests {
             // (Task 8) to exercise `Arguments` nodes — its three argument sets
             // merge into one row, exactly like repetitions — and the 5th is
             // knownIssue (#439), Swift Testing's expected-failure counterpart.
-            XCTAssertEqual(all, 21, "One row per test method; fixed by the sample sources")
+            XCTAssertEqual(all, 23, "One row per test method; fixed by the sample sources")
             XCTAssertEqual(
                 skipped,
                 1,
@@ -103,20 +104,21 @@ extension CoreTests {
                     "failure matched"
             )
             XCTAssertGreaterThanOrEqual(
-                failed, 6,
-                "Six sample tests fail deliberately (including SwiftTestingSuite.intentionalFailure); " +
+                failed, 7,
+                "Seven sample tests fail deliberately (including freeFunctionFails); " +
                     "a lower count means failures are being lost"
             )
         }
     }
 
     /// Xcode's second number, on the fixture Xcode itself was measured on:
-    /// `TestResults.xcresult` reads "All Tests (21)" and "All Runs (23)" in
-    /// Xcode 26's viewer, and the two differ for exactly one reason —
-    /// `parameterizedAddition(value:)` ran once per argument set.
+    /// `TestResults.xcresult` read "All Tests (21)" and "All Runs (23)" in
+    /// Xcode 26's viewer, and the two differed for exactly one reason —
+    /// `parameterizedAddition(value:)` ran once per argument set. #586 has
+    /// since added two tests, which ran once each.
     ///
     /// Pinned exactly rather than as an inequality, because both halves are
-    /// fixed by the sample sources: 21 test methods, one of them parameterized
+    /// fixed by the sample sources: 23 tests, one of them parameterized
     /// over three values. It is also the assertion that would catch the legacy
     /// backend quietly losing the count again — it is the reader that has to
     /// recover it from sibling metadata entries, and `DifferentialTests`
@@ -133,8 +135,8 @@ extension CoreTests {
 
         XCTAssertEqual(
             try document.select("#view-tests .view-toolbar-count").text(),
-            "23 executions",
-            "21 tests, 23 executions — the three argument sets of "
+            "25 executions",
+            "23 tests, 25 executions — the three argument sets of "
                 + "parameterizedAddition are two executions the tree draws no row for"
         )
         XCTAssertEqual(

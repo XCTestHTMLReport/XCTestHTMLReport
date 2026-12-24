@@ -42,6 +42,18 @@ struct SwiftTestingSuite {
     }
 }
 
+// Outside any suite on purpose. Both formats hang such a test straight off its
+// target, beside the suites, and both readers used to lose its result: a
+// failing one was reported as passed, or not at all (#586).
+
+@Test func freeFunctionPasses() {
+    #expect(1 + 1 == 2)
+}
+
+@Test func freeFunctionFails() {
+    #expect(Bool(false), "This free function intentionally fails")
+}
+
 extension Tag {
     @Tag static var sampleTag: Tag
 }
