@@ -251,8 +251,17 @@ struct ModernResultReader: ResultReader {
             activities: hoistingFailureRows(joined),
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status
-            ))
+            )),
+            isRetry: Self.isRetry(node)
         )
+    }
+
+    /// `-retry-tests-on-failure` names its attempts "First Run", "Retry 1",
+    /// "Retry 2"; every other repetition is "Repetition 1" and so on. The name
+    /// is the only place the format says it, so a rename turns this off, and
+    /// JUnit then counts a failure it can no longer show was retried.
+    private static func isRetry(_ node: TestNode) -> Bool {
+        node.nodeType == "Repetition" && node.name?.hasPrefix("Retry ") == true
     }
 
     private func failureMessages(of node: TestNode) -> [String] {

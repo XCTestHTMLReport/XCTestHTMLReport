@@ -26,6 +26,8 @@ struct Iteration: Test {
     let iterationNumber: Int?
     /// See `ParsedIteration.argumentsID`.
     let argumentsID: String?
+    /// See `ParsedIteration.isRetry`.
+    let isRetry: Bool
 
     var testScreenshotFlow: TestScreenshotFlow? {
         TestScreenshotFlow(activities: activities)
@@ -48,6 +50,7 @@ struct Iteration: Test {
         duration = iteration.duration
         iterationNumber = iteration.iterationNumber
         argumentsID = iteration.argumentsID
+        isRetry = iteration.isRetry
         timeline = iteration.activities
         // The reader already placed the failure rows among the steps, so
         // this is a straight one-to-one mapping. Failure rows render one

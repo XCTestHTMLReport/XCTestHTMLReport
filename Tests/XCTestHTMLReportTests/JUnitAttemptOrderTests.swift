@@ -32,14 +32,74 @@ final class JUnitAttemptOrderTests: XCTestCase {
         try assertModern([(0, "Passed"), (0, "Passed")], failures: [])
     }
 
-    /// A repeated run merged with an unrepeated one, and with another
-    /// repeated one. Both are orders Xcode really writes.
-    func testModernMergedRepeatedRunsCountAFailureInAnyAttempt() throws {
-        try assertModern([(0, "Passed"), (1, "Failed"), (2, "Passed")], failures: ["attempt 2"])
-        try assertModern([(1, "Failed"), (0, "Passed"), (2, "Passed")], failures: ["attempt 1"])
+    /// Every run ended in a pass, because a retry rescued the test wherever it
+    /// failed: as many runs reached the next attempt as failed this one.
+    func testModernMergedRunsRescuedByARetryDoNotCount() throws {
+        // Two rescued runs.
+        try assertModern([(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Passed")], failures: [])
+        // One rescued run and one that passed. Xcode calls this failed or
+        // passed depending on which bundle is merged first.
         try assertModern(
-            [(1, "Failed"), (1, "Passed"), (2, "Passed"), (2, "Passed")],
-            failures: ["attempt 1"]
+            [(1, "Failed"), (0, "Passed"), (2, "Passed")],
+            failures: [],
+            xcode: "Passed"
+        )
+        try assertModern(
+            [(0, "Passed"), (1, "Failed"), (2, "Passed")],
+            failures: [],
+            xcode: "Failed"
+        )
+    }
+
+    /// Two runs with `-retry-tests-on-failure`. Fewer runs reached the next
+    /// attempt than made this one, but Xcode names the later attempts "Retry",
+    /// and it only retries what failed.
+    func testModernMergedRunsUseTheRetryName() throws {
+        // One run was rescued and the other passed first time.
+        try assertModern(
+            [(1, "Failed"), (1, "Passed"), (2, "Passed")], failures: [], retryName: "Retry"
+        )
+        // Rescued by the first retry in one run and the second in the other.
+        try assertModern(
+            [(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Failed"), (3, "Passed")],
+            failures: [], retryName: "Retry"
+        )
+        // Both runs failed and only one was retried. Nothing says which, so
+        // both failures are written.
+        try assertModern(
+            [(1, "Failed"), (1, "Failed"), (2, "Passed")],
+            failures: ["attempt 1", "attempt 2"], retryName: "Retry"
+        )
+    }
+
+    /// Under any other name the numbers are all there is, and they do not say
+    /// which run stopped after its first attempt: the failure is not hidden.
+    func testModernMergedRunsWithoutTheRetryNameCountAFailureThatMayStand() throws {
+        for name in ["Repetition", "Another go"] {
+            try assertModern(
+                [(1, "Failed"), (1, "Passed"), (2, "Passed")], failures: ["attempt 1"],
+                retryName: name
+            )
+            try assertModern(
+                [(1, "Failed"), (1, "Failed"), (2, "Passed"), (2, "Passed")], failures: [],
+                retryName: name
+            )
+        }
+    }
+
+    /// One of the runs ended in a failure, whatever the others did.
+    func testModernMergedRunsCountAFailureNoRetryRescued() throws {
+        // A run that failed outright, which Xcode calls passed.
+        try assertModern([(1, "Passed"), (0, "Failed")], failures: ["attempt 2"], xcode: "Passed")
+        try assertModern(
+            [(1, "Failed"), (0, "Failed"), (2, "Passed")], failures: ["attempt 2"],
+            xcode: "Passed"
+        )
+        // Failed in the last attempt of a run.
+        try assertModern([(1, "Passed"), (1, "Passed"), (2, "Failed")], failures: ["attempt 3"])
+        try assertModern(
+            [(1, "Failed"), (1, "Failed"), (2, "Failed"), (2, "Failed")],
+            failures: ["attempt 3", "attempt 4"]
         )
     }
 
@@ -147,10 +207,14 @@ private extension JUnitAttemptOrderTests {
     }
 
     /// `repetitions` in the order the bundle lists them; a failure's message
-    /// names the position it was listed at.
+    /// names the position it was listed at. `result` is what Xcode says about
+    /// the test as a whole, `retryName` what it calls every attempt after a
+    /// run's first.
     func assertModern(
         _ repetitions: [(number: Int, result: String)],
         failures: [String],
+        xcode result: String? = nil,
+        retryName: String = "Repetition",
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -161,7 +225,7 @@ private extension JUnitAttemptOrderTests {
         }
         let attempts = repetitions.enumerated().map { index, repetition -> [String: Any] in
             var attempt = node(
-                "Repetition", "Repetition \(index + 1)",
+                "Repetition", repetition.number > 1 ? "\(retryName) 1" : "First Run",
                 repetition.result == "Failed"
                     ? [node("Failure Message", "attempt \(index + 1)", [])] : []
             )
@@ -171,6 +235,7 @@ private extension JUnitAttemptOrderTests {
         }
         var test = node("Test Case", "t()", attempts)
         test["nodeIdentifier"] = "S/t()"
+        test["result"] = result
         let bundle = node("Unit test bundle", "T", [node("Test Suite", "S", [test])])
         let reader = ModernResultReader(
             client: CraftedClient(

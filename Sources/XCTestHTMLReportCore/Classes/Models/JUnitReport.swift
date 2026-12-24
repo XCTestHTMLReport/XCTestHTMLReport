@@ -244,32 +244,53 @@ private extension TestCase {
     /// them. Each argument set of a parameterized test is retried on its own,
     /// so each is judged by its own last attempt.
     ///
-    /// Attempts that cannot be put in order have no last one, and then every
-    /// failure counts rather than one being hidden. That is what a merged
-    /// bundle gives the modern reader: Xcode lists the separate runs as
-    /// repetitions of one test, not in the order they ran, and itself calls
-    /// the test failed if any of them did.
+    /// Attempts that cannot be put in order have no last one. That is what a
+    /// merged bundle gives the modern reader: Xcode lists the separate runs as
+    /// repetitions of one test, not in the order they ran. Then every failure
+    /// counts except those `wasRetried` can vouch for.
     var decidingFailures: Set<Int> {
         let attemptsByArguments = Dictionary(grouping: iterations.indices) {
             iterations[$0].argumentsID
         }
-        let deciding = attemptsByArguments.values.flatMap { attempts in
-            areInOrder(attempts) ? Array(attempts.suffix(1)) : attempts
+        let deciding = attemptsByArguments.values.flatMap { attempts -> [Int] in
+            let numbers = attempts.map { iterations[$0].iterationNumber ?? 0 }
+            if areInOrder(numbers) {
+                return Array(attempts.suffix(1))
+            }
+            return attempts.filter { !wasRetried($0, among: attempts) }
         }
         // An attempt may hold failed assertions and still succeed, so its
         // status is what says it failed.
         return Set(deciding.filter { iterations[$0].didFail })
     }
 
-    /// Whether these attempts are numbered as one run numbers them: from 1,
-    /// ascending. Xcode gives an unrepeated run's test the number 0 in a
-    /// merged bundle, and two repeated runs the same numbers twice.
-    private func areInOrder(_ attempts: [Int]) -> Bool {
-        guard attempts.count > 1 else {
-            return true
+    /// Whether these are the numbers one run gives its attempts: from 1,
+    /// ascending. In a merged bundle Xcode gives an unrepeated run's test the
+    /// number 0, and two repeated runs use the same numbers twice.
+    private func areInOrder(_ numbers: [Int]) -> Bool {
+        numbers.count == 1
+            || (numbers[0] > 0 && zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 })
+    }
+
+    /// Whether every failure with this attempt's number was certainly followed
+    /// by another attempt in its own run. Otherwise a run may have ended in
+    /// one of them, and nothing says which.
+    ///
+    /// Certain when at least as many attempts have the next number, or, since
+    /// Xcode only retries what failed, when as many retries have it as
+    /// attempts failed with this one.
+    ///
+    /// Xcode's own result for the test is no substitute. For a merged test it
+    /// changes with the order of the merge, and can say passed when one of the
+    /// runs failed.
+    private func wasRetried(_ attempt: Int, among attempts: [Int]) -> Bool {
+        guard let number = iterations[attempt].iterationNumber, number > 0 else {
+            return false
         }
-        let numbers = attempts.map { iterations[$0].iterationNumber ?? 0 }
-        return numbers[0] > 0 && zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 }
+        let same = attempts.map { iterations[$0] }.filter { $0.iterationNumber == number }
+        let next = attempts.map { iterations[$0] }.filter { $0.iterationNumber == number + 1 }
+        return next.count >= same.count
+            || next.filter(\.isRetry).count >= same.filter(\.didFail).count
     }
 }
 
