@@ -88,13 +88,34 @@ public struct TestGroup: Test {
 
         Logger.substep("Initializing TestGroup \(identifier)")
 
-        let caseChildren: [ParsedTestCase] = group.children.compactMap {
+        subTests = Self.tests(
+            from: group.children,
+            identifierPath: identifierPath,
+            file: file,
+            renderingMode: renderingMode,
+            downsizeImagesEnabled: downsizeImagesEnabled,
+            downsizeScaleFactor: downsizeScaleFactor
+        )
+    }
+
+    /// The rows for one level of the tree, tests before suites. Shared by a
+    /// suite and by the target above it, which can hold tests of its own.
+    static func tests(
+        from nodes: [ParsedNode],
+        identifierPath: IdentifierPath,
+        file: PayloadProviding,
+        renderingMode: Summary.RenderingMode,
+        downsizeImagesEnabled: Bool,
+        downsizeScaleFactor: CGFloat
+    ) -> [Test] {
+        var tests: [Test] = []
+        let caseChildren: [ParsedTestCase] = nodes.compactMap {
             if case let .testCase(testCase) = $0 {
                 return testCase
             }
             return nil
         }
-        let groupChildren: [ParsedGroup] = group.children.compactMap {
+        let groupChildren: [ParsedGroup] = nodes.compactMap {
             if case let .group(subGroup) = $0 {
                 return subGroup
             }
@@ -131,12 +152,12 @@ public struct TestGroup: Test {
             // Identifiers are unique among a group's cases — the reader merges
             // repetitions on exactly that key — which makes them a sufficient
             // tiebreaker for equal titles, keeping this sort a total order.
-            subTests += builtCases.values
+            tests += builtCases.values
                 .sorted(by: { ($0.title, $0.identifier) < ($1.title, $1.identifier) })
         }
 
         if !groupChildren.isEmpty {
-            subTests += groupChildren.enumerated().map { index, subGroup in TestGroup(
+            tests += groupChildren.enumerated().map { index, subGroup in TestGroup(
                 group: subGroup,
                 identifierPath: identifierPath.appending("group\(index)"),
                 file: file,
@@ -145,6 +166,7 @@ public struct TestGroup: Test {
                 downsizeScaleFactor: downsizeScaleFactor
             ) }
         }
+        return tests
     }
 }
 

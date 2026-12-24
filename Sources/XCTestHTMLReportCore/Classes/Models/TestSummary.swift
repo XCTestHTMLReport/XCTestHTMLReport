@@ -11,7 +11,8 @@ import Foundation
 struct TestSummary: HTML {
     let uuid: String
     let testName: String
-    let tests: [TestGroup]
+    /// The target's suites, and its tests that belong to none.
+    let tests: [Test]
     var status: Status {
         let currentTests = tests
         var status: Status = .unknown
@@ -20,8 +21,14 @@ struct TestSummary: HTML {
             return .success
         }
 
+        // First, because the fold below forgets a failure that a skipped or
+        // expected failure follows.
+        if currentTests.contains(where: { $0.status == .failure }) {
+            return .failure
+        }
+
         // TODO: Include mixed status
-        status = currentTests.reduce(.unknown) { (accumulator: Status, test: TestGroup) -> Status in
+        status = currentTests.reduce(.unknown) { (accumulator: Status, test: Test) -> Status in
             if accumulator == .unknown {
                 return test.status
             }
@@ -42,11 +49,10 @@ struct TestSummary: HTML {
 
     var allTests: [Test] {
         tests.flatMap { test -> [Test] in
-            let subTests = test.descendantSubTests
-            if subTests.isEmpty {
+            guard let group = test as? TestGroup, !group.subTests.isEmpty else {
                 return [test]
             }
-            return subTests
+            return group.descendantSubTests
         }
     }
 
@@ -63,16 +69,14 @@ struct TestSummary: HTML {
         uuid = path.identifier
         testName = targetName
         // TODO: Reduce this with iterations & accum with hashmap
-        tests = testable.groups.enumerated().map { index, group in
-            TestGroup(
-                group: group,
-                identifierPath: path.appending("group\(index)"),
-                file: file,
-                renderingMode: renderingMode,
-                downsizeImagesEnabled: downsizeImagesEnabled,
-                downsizeScaleFactor: downsizeScaleFactor
-            )
-        }
+        tests = TestGroup.tests(
+            from: testable.nodes,
+            identifierPath: path,
+            file: file,
+            renderingMode: renderingMode,
+            downsizeImagesEnabled: downsizeImagesEnabled,
+            downsizeScaleFactor: downsizeScaleFactor
+        )
     }
 
     // PRAGMA MARK: - HTML
@@ -82,7 +86,7 @@ struct TestSummary: HTML {
     var htmlPlaceholderValues: [String: String] {
         [
             "UUID": uuid,
-            "TESTS": tests.accumulateHtml(),
+            "TESTS": tests.reduce("") { $0 + $1.html },
         ]
     }
 }

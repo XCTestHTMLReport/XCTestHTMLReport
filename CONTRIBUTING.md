@@ -63,7 +63,7 @@ full of tests, just not the ones hosted in the app.
 ./scripts/verify_fixtures.sh   # asserts each bundle holds its expected test count
 ```
 
-It knows the shape of each fixture (21, 1 and 4 tests for the three healthy
+It knows the shape of each fixture (23, 1 and 4 tests for the three healthy
 ones), so a bundle that generated partially is rejected by name and count
 rather than waved through. Adding or removing sample-app tests moves those
 numbers: update the table at the top of the script in the same commit.
