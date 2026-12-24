@@ -199,7 +199,7 @@ extension ModernResultReader {
 
     /// The row title of an `XCTExpectFailure` given no reason. Its message is
     /// the assertion's own text, so such a row pairs by count alone.
-    private static let expectedFailureWithoutReason = "Expected failure"
+    static let expectedFailureWithoutReason = "Expected failure"
 
     /// Whether a row reports an expected failure rather than a step.
     ///
