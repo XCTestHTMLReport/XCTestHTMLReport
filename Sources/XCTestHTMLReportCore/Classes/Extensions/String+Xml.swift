@@ -29,27 +29,30 @@ extension String {
 
     /// Works by scalar, because `\r\n` is a single `Character`, and so is `<`
     /// with a combining mark after it, which a search for `<` does not find.
+    ///
+    /// The result is a `String` for speed: `append(contentsOf:)` on a
+    /// `UnicodeScalarView` copies all of it for every escaped character.
     private func escapedForXML(referencing referenced: Set<Unicode.Scalar>) -> String {
-        var result = String.UnicodeScalarView()
+        var result = ""
         for scalar in unicodeScalars {
             switch scalar {
             case "&":
-                result.append(contentsOf: "&amp;".unicodeScalars)
+                result += "&amp;"
             case "<":
-                result.append(contentsOf: "&lt;".unicodeScalars)
+                result += "&lt;"
             case ">":
-                result.append(contentsOf: "&gt;".unicodeScalars)
+                result += "&gt;"
             case "\"":
-                result.append(contentsOf: "&quot;".unicodeScalars)
+                result += "&quot;"
             case "'":
-                result.append(contentsOf: "&apos;".unicodeScalars)
+                result += "&apos;"
             case _ where referenced.contains(scalar):
-                result.append(contentsOf: "&#\(scalar.value);".unicodeScalars)
+                result += "&#\(scalar.value);"
             default:
-                result.append(scalar.isAllowedInXML ? scalar : "\u{FFFD}")
+                result.unicodeScalars.append(scalar.isAllowedInXML ? scalar : "\u{FFFD}")
             }
         }
-        return String(result)
+        return result
     }
 }
 

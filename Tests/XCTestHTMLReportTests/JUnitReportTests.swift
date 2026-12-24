@@ -139,6 +139,22 @@ final class JUnitReportTests: XCTestCase {
         try assertParses(text, as: text)
     }
 
+    /// Escaping 1 MB takes well under 0.2 s. It took over 10 s when each escaped
+    /// character copied everything before it. CPU time of this thread, so that
+    /// a busy machine does not count against it.
+    func testEscapingALongMessageDoesNotCopyItForEveryCharacter() {
+        let line = "  {\"key\": \"value <a> & 'b'\", \"n\": 12},\r\n"
+        let message = String(repeating: line, count: 1048576 / line.utf8.count)
+        let result = JUnitReport.TestResult(title: message, state: .failed)
+
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let xml = result.xmlString
+        let seconds = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+
+        XCTAssertGreaterThan(xml.utf8.count, message.utf8.count)
+        XCTAssertLessThan(seconds, 2)
+    }
+
     /// Puts `text` everywhere a report writes text it was given, and checks
     /// that a strict parser accepts the report and reads `expected` there.
     private func assertParses(
