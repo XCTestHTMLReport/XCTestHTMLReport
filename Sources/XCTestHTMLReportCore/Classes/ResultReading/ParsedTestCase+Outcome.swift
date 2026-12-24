@@ -75,7 +75,12 @@ extension ParsedTestCase {
             return failures.filter { number(of: $0) >= lastPass ?? 0 }
         }
 
-        // Some run failed. The failures it ended in are those with no attempt
+        // Some run did not pass after a second attempt. In a merged bundle it
+        // may be one that only met a known issue, which Swift Testing retries,
+        // while another run's failure was made up for. The same attempts also
+        // come from a run that failed, so the failure counts.
+        //
+        // The failures a run ended in are those with no attempt
         // after them. Without any, it ended in a skip or an expected failure
         // after failing, and nothing says which failure that was.
         let last = failures.filter {
