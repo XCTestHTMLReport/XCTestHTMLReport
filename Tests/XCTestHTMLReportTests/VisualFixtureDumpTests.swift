@@ -38,6 +38,11 @@ final class VisualFixtureDumpTests: XCTestCase {
                 mode: .linking,
                 runs: single + [SyntheticResult.secondParsedRun]
             ),
+            Fixture(
+                name: "report-multiline",
+                mode: .linking,
+                runs: [SyntheticResult.multilineFailureRun]
+            ),
         ]
 
         for fixture in fixtures {

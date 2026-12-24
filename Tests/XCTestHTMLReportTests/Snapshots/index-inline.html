@@ -1092,6 +1092,15 @@
     font-weight: var(--font-weight-medium);
   }
 
+  /* A message keeps the line breaks and indentation it was written with
+     (#155). On the message alone: `.activity-assertion-failure` is also on
+     every step around a failure, and `pre-wrap` on the row itself would
+     draw this template's own whitespace. */
+  .failure-message > p > .row-name,
+  .digest-message {
+    white-space: pre-wrap;
+  }
+
   .sub-activities {
     display: none;
   }
@@ -2066,7 +2075,7 @@
       </p>
       <div id="activities-1c6cdccfeb05445c9896526289e8c191" class="activities">
           <img class="screenshot-flow" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" id="screenshot-screenshot.png" alt="Screenshot" loading="lazy"/>
-          <div class="activity activity-assertion-failure ">
+          <div class="activity activity-assertion-failure failure-message ">
   <p class="list-item">
     <span style="margin-left: 0px" class="padding"></span>
     <span class="icon drop-down-icon" onclick="toggle(this, 'eab1e43262f622153d7b29bf5870292c')"></span>
@@ -2157,7 +2166,7 @@
   </div>
 </div>
   </div>
-</div><div class="activity activity-assertion-failure ">
+</div><div class="activity activity-assertion-failure failure-message ">
   <p class="list-item">
     <span style="margin-left: 0px" class="padding"></span>
     <span class="icon drop-down-icon" onclick="toggle(this, '35ad28c1a36df8df00034ad8eb0a2ffb')"></span>
@@ -2210,7 +2219,7 @@
       
   </div>
   <div id="activities-cb9457c6a0736fe35cba3f0a8c2ce75c" class="sub-activities" style="display: block">
-      <div class="activity activity-assertion-failure no-drop-down">
+      <div class="activity activity-assertion-failure failure-message no-drop-down">
   <p class="list-item">
     <span style="margin-left: 58px" class="padding"></span>
     <span class="icon drop-down-icon" onclick="toggle(this, '98e153831587304174238a7ad93f3536')"></span>
@@ -2394,7 +2403,7 @@
       </p>
       <div id="activities-98ade9823d518704e870971ef0c6984c" class="activities">
           <img class="screenshot-flow" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" id="screenshot-screenshot.png" alt="Screenshot" loading="lazy"/>
-          <div class="activity activity-assertion-failure ">
+          <div class="activity activity-assertion-failure failure-message ">
   <p class="list-item">
     <span style="margin-left: 0px" class="padding"></span>
     <span class="icon drop-down-icon" onclick="toggle(this, 'd52daa3211c83b468e246ec5568bb84b')"></span>

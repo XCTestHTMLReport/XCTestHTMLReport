@@ -14,4 +14,18 @@ extension String {
             .replacingOccurrences(of: "\"", with: "&quot;")
             .replacingOccurrences(of: "'", with: "&apos;")
     }
+
+    /// For text in an attribute whose line breaks and tabs must survive: a
+    /// parser turns a raw one into a space, but keeps a character reference
+    /// (#155). By scalar, because `\r\n` is a single `Character`.
+    var stringByEscapingXMLAttribute: String {
+        stringByEscapingXMLChars.unicodeScalars.reduce(into: "") { result, scalar in
+            switch scalar {
+            case "\n", "\r", "\t":
+                result += "&#\(scalar.value);"
+            default:
+                result.unicodeScalars.append(scalar)
+            }
+        }
+    }
 }

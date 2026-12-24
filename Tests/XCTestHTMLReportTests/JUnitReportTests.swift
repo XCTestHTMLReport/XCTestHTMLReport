@@ -90,4 +90,37 @@ final class JUnitReportTests: XCTestCase {
         """#
         XCTAssertEqual(string, expectedString)
     }
+
+    /// An XML parser turns a raw line break or tab in an attribute into a space
+    /// (#155), so only a character reference brings the message back whole.
+    /// `\r\n` is one Swift `Character`, which a search for `\n` can miss.
+    func testAFailureMessageKeepsItsLineBreaksWhenParsed() throws {
+        let messages = [
+            "Expected: <100> & \"x\" 'y'\n      Which is: -300\n\tTo be: 400\n",
+            "one\r\ntwo\rthree\n\nfive",
+            "already &#10; encoded &amp; on one line",
+        ]
+        for message in messages {
+            let xml = report(failingWith: message).xmlString
+            XCTAssertEqual(try parsedFailureMessages(in: xml), [message])
+        }
+    }
+
+    func testOnlyLineBreaksAndTabsChangeInAFailureElement() {
+        let result = JUnitReport.TestResult(title: "a <b>\n\tc", state: .failed)
+        XCTAssertEqual(
+            result.xmlString, "    <failure message='a &lt;b&gt;&#10;&#9;c'>\n    </failure>"
+        )
+        let output = JUnitReport.TestResult(title: "a\n\tb", state: .systemErr)
+        XCTAssertEqual(
+            output.xmlString, "    <system-err>a\n\tb</system-err>",
+            "element text keeps its line breaks as they are"
+        )
+    }
+
+    private func report(failingWith message: String) -> JUnitReport {
+        var report = jUnitReport
+        report.suites[0].cases[0].results = [.init(title: message, state: .failed)]
+        return report
+    }
 }

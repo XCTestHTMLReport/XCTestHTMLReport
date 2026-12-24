@@ -170,3 +170,30 @@ extension XCTestCase {
         }
     }
 }
+
+/// The `message` of every `<failure>` in a JUnit report, as a conforming XML
+/// parser reads it. Not SwiftSoup, which leaves attribute whitespace alone.
+func parsedFailureMessages(in xml: String) throws -> [String] {
+    final class Collector: NSObject, XMLParserDelegate {
+        var messages: [String] = []
+
+        func parser(
+            _: XMLParser,
+            didStartElement element: String,
+            namespaceURI _: String?,
+            qualifiedName _: String?,
+            attributes: [String: String]
+        ) {
+            if element == "failure" {
+                messages.append(attributes["message"] ?? "")
+            }
+        }
+    }
+    let collector = Collector()
+    let parser = XMLParser(data: Data(xml.utf8))
+    parser.delegate = collector
+    guard parser.parse() else {
+        throw parser.parserError ?? CocoaError(.fileReadCorruptFile)
+    }
+    return collector.messages
+}
