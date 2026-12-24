@@ -63,6 +63,18 @@ extension ModernResultReader {
     private struct Execution {
         let status: ParsedStatus
         let messages: [String]
+        /// The texts of the messages with a location of their own. From Xcode
+        /// 27.1 on those are the real failures, and a known issue has none.
+        /// Empty with an older Xcode.
+        let locatedTexts: [String]
+    }
+
+    /// One run as the activities document has it.
+    private struct Run {
+        let name: String?
+        let activities: [ActivityNode]
+        let failures: [String]
+        let knownIssues: [String]
     }
 
     /// One part per run. Whatever cannot be told apart by run shares a last
@@ -103,43 +115,52 @@ extension ModernResultReader {
 
     /// Finds the execution each run is, among those of its argument.
     ///
-    /// By what happened in it, not by position: the two documents list the runs
-    /// in different orders in a merged bundle, and when a test is repeated whose
-    /// arguments have the same description. Runs that match nothing are taken
-    /// in order, and only if there is an execution for each.
+    /// By what happened in it before position: the two documents list the runs
+    /// of a merged bundle in different orders. Position decides between
+    /// executions that fit equally well. Runs that match nothing are taken in
+    /// order, and only if there is an execution for each.
     private func pair(
         _ runs: [TestActivities.TestRun],
         with pending: inout [String: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
+        let runs = runs.map { run in
+            let activities = run.activities ?? []
+            return Run(
+                name: Self.argumentName(of: run),
+                activities: activities,
+                failures: failureTitles(in: activities),
+                knownIssues: expectedFailureTitles(in: activities)
+            )
+        }
         var unmatched = Array(runs.indices)
         // The surest matches first, so that no run takes the messages of
         // another that fits them better.
         for rule in MatchRule.allCases {
             unmatched.removeAll { index in
-                let activities = runs[index].activities ?? []
+                let run = runs[index]
                 guard
-                    let name = Self.argumentName(of: runs[index]),
-                    let match = pending[name]?.firstIndex(
-                        where: { matches($0, activities, by: rule) }
-                    ),
+                    let name = run.name,
+                    let match = pending[name]?.firstIndex(where: { matches($0, run, by: rule) }),
                     let execution = pending[name]?.remove(at: match)
                 else {
                     return false
                 }
                 parts[index] = ArgumentPart(
-                    status: execution.status, messages: execution.messages, activities: activities
+                    status: execution.status,
+                    messages: execution.messages,
+                    activities: run.activities
                 )
                 return true
             }
         }
-        let leftOver = Dictionary(grouping: unmatched) { Self.argumentName(of: runs[$0]) }
+        let leftOver = Dictionary(grouping: unmatched) { runs[$0].name }
         for case let (name?, indices) in leftOver where pending[name]?.count == indices.count {
             for (index, execution) in zip(indices, pending.removeValue(forKey: name) ?? []) {
                 parts[index] = ArgumentPart(
                     status: execution.status,
                     messages: execution.messages,
-                    activities: runs[index].activities ?? []
+                    activities: runs[index].activities
                 )
             }
         }
@@ -157,16 +178,16 @@ extension ModernResultReader {
         case partial
     }
 
-    /// Whether a run with these activities can be this execution: the same
-    /// result, and a message for each failure row.
-    private func matches(
-        _ execution: Execution, _ activities: [ActivityNode], by rule: MatchRule
-    ) -> Bool {
-        let failures = failureTitles(in: activities)
-        let knownIssues = expectedFailureTitles(in: activities)
+    /// Whether a run can be this execution: the same result, and a message for
+    /// each failure row.
+    private func matches(_ execution: Execution, _ run: Run, by rule: MatchRule) -> Bool {
+        let failures = run.failures
+        let knownIssues = run.knownIssues
         guard
             (execution.status == .failed) == !failures.isEmpty,
-            (execution.status == .expectedFailure) == (failures.isEmpty && !knownIssues.isEmpty)
+            (execution.status == .expectedFailure) == (failures.isEmpty && !knownIssues.isEmpty),
+            // Else a known issue here could pass for a real failure of the run.
+            execution.locatedTexts.isEmpty || execution.locatedTexts.sorted() == failures.sorted()
         else {
             return false
         }
@@ -199,11 +220,37 @@ extension ModernResultReader {
 
     /// The runs of one argument: its repetitions, or the node itself if it has
     /// none.
+    ///
+    /// Arguments with the same description share a node. It lists them by
+    /// repetition, but the activities document has all runs of the first, then
+    /// all of the second, so the repetitions are put in that order.
     private func executions(of argument: TestNode) -> [Execution] {
         let repetitions = (argument.children ?? []).filter { $0.nodeType == "Repetition" }
-        return (repetitions.isEmpty ? [argument] : repetitions).map {
-            Execution(status: Self.status($0.result), messages: failureMessages(of: $0))
+        let ordered = Dictionary(grouping: repetitions, by: Self.duplicateNumber)
+            .sorted { $0.key < $1.key }
+            .flatMap(\.value)
+        return (ordered.isEmpty ? [argument] : ordered).map { node in
+            Execution(
+                status: Self.status(node.result),
+                messages: failureMessages(of: node),
+                locatedTexts: (node.children ?? [])
+                    .filter { $0.nodeType == "Failure Message" && $0.sourceLocation != nil }
+                    .compactMap(\.name)
+            )
         }
+    }
+
+    /// Which of the arguments with the same description a repetition is of, from
+    /// the `&disc=1` its URL ends in. The first has none, and neither does a
+    /// bundle that does not say, whose repetitions so stay in their order.
+    private static func duplicateNumber(of repetition: TestNode) -> Int {
+        guard
+            let url = repetition.nodeIdentifierURL,
+            let key = url.range(of: "&disc=", options: .backwards)
+        else {
+            return 0
+        }
+        return Int(url[key.upperBound...]) ?? 0
     }
 
     private func failureMessages(of node: TestNode) -> [String] {

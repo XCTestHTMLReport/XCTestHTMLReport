@@ -184,8 +184,16 @@ final class ParameterizedFailureTests: XCTestCase {
             .merging(["result": result ?? (children.isEmpty ? "Passed" : "Failed")]) { $1 }
     }
 
-    private func repetition(_ children: [JSON], result: String = "Failed") -> JSON {
-        node("Repetition", "Run", children).merging(["result": result]) { $1 }
+    /// - Parameter duplicate: Which of the arguments with the same description
+    ///   it is of. Xcode numbers them from the second on.
+    private func repetition(
+        _ children: [JSON], result: String = "Failed", duplicate: Int = 0
+    ) -> JSON {
+        node("Repetition", "Run", children).merging([
+            "result": result,
+            "nodeIdentifierURL": "test://com.apple.xcode/P/T/S/t(n:)?args=73"
+                + (duplicate == 0 ? "" : "&disc=\(duplicate)"),
+        ]) { $1 }
     }
 
     /// Xcode gives the message of a known issue no location of its own.
@@ -387,6 +395,70 @@ extension ParameterizedFailureTests {
             ]
         )
         XCTAssertEqual(describe(iteration.steps), ["! F.swift:20: boom", "! F.swift:10: boom"])
+    }
+
+    /// Two arguments with the same description that fail with the same text, in
+    /// a test that ran twice. Nothing but the order tells their runs apart, and
+    /// only the number in the URL gives the order.
+    func testRepeatedArgumentsWithTheSameNameKeepTheirOwnLines() throws {
+        let first = repetition([message("boom", line: 6)])
+        let second = repetition([message("boom", line: 7)], duplicate: 1)
+        let iteration = try read(
+            children: [argument("same", [first, second, first, second])],
+            runs: (1 ... 4).map { run(["same"], [failure("boom", $0)]) }
+        )
+        XCTAssertEqual(describe(iteration.activities), [
+            "! F.swift:6: boom", "! F.swift:6: boom", "! F.swift:7: boom", "! F.swift:7: boom",
+        ])
+    }
+
+    /// One of the two has a known issue with the text of a real failure of the
+    /// other. That failure must not be lost, whichever of them comes first.
+    func testARealFailureIsNotTakenForAKnownIssueOfTheOtherArgument() throws {
+        for realFirst in [true, false] {
+            let real = repetition(
+                [message("A", line: 6), message("B", line: 7)], duplicate: realFirst ? 0 : 1
+            )
+            let mixed = repetition(
+                [message("B", line: 10), message("F.swift:9: A")], duplicate: realFirst ? 1 : 0
+            )
+            let realRun = run(["same"], [failure("A", 1), failure("B", 2)])
+            let mixedRun = run(["same"], [known("Expected failure", 1), failure("B", 2)])
+            let iteration = try read(
+                children: [argument(
+                    "same", realFirst ? [real, mixed, real, mixed] : [mixed, real, mixed, real]
+                )],
+                runs: realFirst
+                    ? [realRun, realRun, mixedRun, mixedRun]
+                    : [mixedRun, mixedRun, realRun, realRun]
+            )
+            let ofReal = ["! F.swift:6: A", "! F.swift:7: B"]
+            let ofMixed = ["! F.swift:10: B"]
+            XCTAssertEqual(
+                describe(iteration.steps),
+                realFirst
+                    ? ofReal + ofReal + ofMixed + ofMixed : ofMixed + ofMixed + ofReal + ofReal,
+                "real failure first: \(realFirst)"
+            )
+        }
+    }
+
+    /// A warning has the row of a known issue but no message.
+    func testAWarningDoesNotLetARunTakeAnothersMessages() throws {
+        let warning = known("soft", 1)
+        let iteration = try read(
+            children: [argument("same", [
+                repetition([message("A", line: 14), message("B", line: 15)]),
+                repetition([message("A", line: 17)], duplicate: 1),
+            ])],
+            runs: [
+                run(["same"], [warning, failure("A", 2)]),
+                run(["same"], [warning, failure("A", 3), failure("B", 4)]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.activities), [
+            "soft", "! F.swift:17: A", "soft", "! F.swift:14: A", "! F.swift:15: B",
+        ])
     }
 
     /// `withKnownIssue(isIntermittent: true)` that happened once and not again.
