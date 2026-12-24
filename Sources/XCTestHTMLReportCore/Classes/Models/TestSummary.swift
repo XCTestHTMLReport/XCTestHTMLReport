@@ -40,6 +40,16 @@ struct TestSummary: HTML {
         return status
     }
 
+    var allTests: [Test] {
+        tests.flatMap { test -> [Test] in
+            let subTests = test.descendantSubTests
+            if subTests.isEmpty {
+                return [test]
+            }
+            return subTests
+        }
+    }
+
     init(
         testable: ParsedTestable,
         identifierPath: IdentifierPath,

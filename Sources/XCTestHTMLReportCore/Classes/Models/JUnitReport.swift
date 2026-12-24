@@ -156,8 +156,10 @@ extension JUnitReport {
     init(summary: Summary, includeRunDestinationInfo: Bool) {
         name = "All"
         suites = summary.runs
-            .map {
-                JUnitReport.TestSuite(run: $0, includeRunDestinationInfo: includeRunDestinationInfo)
+            .flatMap {
+                JUnitReport.TestSuite.suites(
+                    for: $0, includeRunDestinationInfo: includeRunDestinationInfo
+                )
             }
     }
 }
@@ -263,14 +265,44 @@ private extension JUnitReport.TestResult {
 }
 
 private extension JUnitReport.TestSuite {
-    init(run: Run, includeRunDestinationInfo: Bool) {
-        var name = run.testSummaries.first?.testName ?? ""
+    /// One suite per test target, in the run's own order (#539).
+    ///
+    /// Keyed on the target's name rather than one per `TestSummary`: a test
+    /// plan with several configurations yields a summary per configuration for
+    /// the same target, and two suites under one name would tell a reader
+    /// nothing. `Run` sorts its summaries by that name, so a target's are
+    /// adjacent and grouping them never reorders a test case.
+    static func suites(for run: Run, includeRunDestinationInfo: Bool) -> [Self] {
+        var targets: [(name: String, tests: [Test])] = []
+        for summary in run.testSummaries {
+            if targets.last?.name == summary.testName {
+                targets[targets.count - 1].tests += summary.allTests
+            } else {
+                targets.append((summary.testName, summary.allTests))
+            }
+        }
+        // A run with no targets has always reported one unnamed, empty suite.
+        if targets.isEmpty {
+            targets = [("", [])]
+        }
+        return targets.map { target in
+            Self(
+                target: target.name,
+                tests: target.tests,
+                run: run,
+                includeRunDestinationInfo: includeRunDestinationInfo
+            )
+        }
+    }
+
+    init(target: String, tests: [Test], run: Run, includeRunDestinationInfo: Bool) {
+        var name = target
         if includeRunDestinationInfo {
             name += " - " + run.runDestination.deviceInfo
         }
         self.name = name
-        tests = run.numberOfTests
-        cases = run.allTests
+        self.tests = tests.count
+        cases = tests
             .map {
                 JUnitReport
                     .TestCase(

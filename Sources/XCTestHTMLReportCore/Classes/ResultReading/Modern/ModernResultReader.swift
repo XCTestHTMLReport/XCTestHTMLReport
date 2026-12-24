@@ -243,9 +243,7 @@ struct ModernResultReader: ResultReader {
     ) -> ParsedIteration {
         let status = Self.status(node.result)
         let messages = failureMessages(of: node)
-        let joined = joiningFailureMessages(
-            messages, into: nodes.map { parseActivity(pruning: $0) }, status: status
-        )
+        let joined = joiningFailureMessages(messages, into: nodes, status: status)
         return ParsedIteration(
             iterationNumber: number,
             status: status,
@@ -339,43 +337,21 @@ struct ModernResultReader: ResultReader {
     ///
     /// 2. **Attachment shadows** — for every attachment the document also
     ///    emits one childless, non-failure child row whose `startTime` equals
-    ///    the attachment's `timestamp` (its title is the attachment's
-    ///    user-supplied name, which the spec deliberately does not mine — see
-    ///    "Reconstructing lost fields by heuristic"). The row is the
-    ///    attachment's shadow, so it is claimed by the timestamp join and
-    ///    dropped, mirroring the failure-message join below. The leaf and
-    ///    non-failure guards are load-bearing: a genuine failure row can share
-    ///    the attachment's millisecond (observed on
-    ///    `testWithSpecialChars()`), and must survive.
+    ///    the attachment's `timestamp`. See `isAttachmentShadow`.
     ///
-    /// `hidingExpectedFailures` leaves out the rows of expected failures and
-    /// nothing else: a step emptied by it is not bookkeeping, so whether a row
-    /// has content is still asked of the node as the document states it.
+    /// Both are decided on the node as the document states it, so a step
+    /// emptied by `isHidden` is never mistaken for bookkeeping.
+    ///
+    /// - Parameter isHidden: Rows to leave out as well, with all they hold.
     func parseActivity(
-        pruning node: ActivityNode, hidingExpectedFailures: Bool = false
+        pruning node: ActivityNode, hiding isHidden: (ActivityNode) -> Bool = { _ in false }
     ) -> ParsedActivity {
-        let attachmentTimes = Set((node.attachments ?? []).compactMap(\.timestamp))
         let children: [ParsedActivity] = (node.childActivities ?? []).compactMap { child in
-            if hidingExpectedFailures, isExpectedFailureRow(child) {
+            let isAnnotation = child.startTime == nil && !hasContent(child)
+            if isAnnotation || isAttachmentShadow(child, in: node) || isHidden(child) {
                 return nil
             }
-            let parsed = parseActivity(
-                pruning: child, hidingExpectedFailures: hidingExpectedFailures
-            )
-            let hasContent = parsed.isFailure || !parsed.attachments.isEmpty
-                || !parsed.subActivities.isEmpty
-                || (hidingExpectedFailures
-                    && !parseActivity(pruning: child).subActivities.isEmpty)
-            guard !hasContent else {
-                return parsed
-            }
-            if child.startTime == nil {
-                return nil // symbol annotation
-            }
-            if let start = child.startTime, attachmentTimes.contains(start) {
-                return nil // attachment shadow
-            }
-            return parsed
+            return parseActivity(pruning: child, hiding: isHidden)
         }
         // Tip-of-chain, not the raw flag: the new format sets
         // `isAssociatedWithFailure` on every ancestor of a failure, while the
@@ -394,6 +370,49 @@ struct ModernResultReader: ResultReader {
             attachments: (node.attachments ?? []).map(parseAttachment),
             subActivities: children
         )
+    }
+
+    /// Whether a row says anything beyond its title and start: a failure, an
+    /// attachment, or a row that is itself drawn.
+    private func hasContent(_ node: ActivityNode) -> Bool {
+        node.isAssociatedWithFailure == true
+            || !(node.attachments ?? []).isEmpty
+            || (node.childActivities ?? []).contains { $0.startTime != nil || hasContent($0) }
+    }
+
+    /// Whether `child` only repeats an attachment of its parent.
+    ///
+    /// Its title is the attachment's user-supplied name, which the spec
+    /// deliberately does not mine — see "Reconstructing lost fields by
+    /// heuristic" — so it is claimed by a timestamp join, mirroring the
+    /// failure-message join. The leaf and non-failure guards are load-bearing:
+    /// a genuine failure row can share the attachment's millisecond (observed
+    /// on `testWithSpecialChars()`), and must survive.
+    ///
+    /// So can a real empty step (#575). Xcode 27.1 states a type on every step
+    /// and none on a shadow, which settles it. Where the parent states no type
+    /// either, the rows are counted: each attachment has one, and if there are
+    /// more, one of them is a step. All of them stay then, because a row too
+    /// many costs less than a lost step.
+    func isAttachmentShadow(_ child: ActivityNode, in parent: ActivityNode) -> Bool {
+        guard let start = child.startTime else {
+            return false
+        }
+        let attachments = (parent.attachments ?? []).filter { $0.timestamp == start }
+        func mayBeShadow(_ row: ActivityNode) -> Bool {
+            row.startTime == start && row.activityType == nil && !hasContent(row)
+        }
+        guard !attachments.isEmpty, mayBeShadow(child) else {
+            return false
+        }
+        // The row of an expected failure is no step, so it is no loss here and
+        // does not count as a possible one.
+        if parent.activityType != nil || isExpectedFailureRow(child) {
+            return true
+        }
+        let rows = (parent.childActivities ?? [])
+            .filter { mayBeShadow($0) && !isExpectedFailureRow($0) }
+        return rows.count <= attachments.count
     }
 
     private func parseAttachment(_ attachment: ActivityAttachment) -> ParsedAttachment {

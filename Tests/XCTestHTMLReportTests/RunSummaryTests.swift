@@ -85,10 +85,9 @@ final class RunSummaryTests: XCTestCase {
     /// duration.
     ///
     /// This is the assertion that keeps the cross-backend differential green
-    /// without an allow-list entry. `durationInSeconds` is null on every suite
-    /// node in the modern format — the standing `durations` known loss — so a
-    /// total that reached for a group's duration would read 6s on one backend
-    /// and 0s on the other.
+    /// without an allow-list entry. A group's duration is a sum on both
+    /// backends, so a total that counted groups as well as their tests would
+    /// count every test more than once.
     ///
     /// Duration is the action's wall-clock span, 4.25s, chosen to differ from
     /// the 10.50s the tests add up to so the two figures can be told apart
@@ -141,33 +140,44 @@ final class RunSummaryTests: XCTestCase {
         XCTAssertNil(RunSummary.combining(nil, spans))
     }
 
-    /// Both times are written in a shape the differential's `durations`
-    /// known-loss rule normalises, or the cross-backend comparison goes red
-    /// on whichever runner is slow enough to cross a rounding boundary. Test
-    /// time inherits a declared divergence — a parameterized Swift Testing
-    /// case reports a different duration on each backend (#477) — and
-    /// Duration is each backend's own floating-point subtraction of the same
-    /// two instants.
+    /// Both times are written in the shape the differential compares with a
+    /// rounding allowance, or the cross-backend comparison goes red on
+    /// whichever runner is slow enough to cross a rounding boundary. Test
+    /// time inherits a divergence — a parameterized Swift Testing case reports
+    /// a different duration on each backend (#477) — and Duration is each
+    /// backend's own floating-point subtraction of the same two instants.
     ///
     /// Asserted against `KnownLossMasker` itself rather than by reading the
     /// regex and believing it. That distinction is the whole point: the shape
     /// is `(N.NNs)`, and a copy edit that dropped the parentheses — which look
-    /// like styling — would silently uncover the divergence. This fails the
-    /// moment that happens.
+    /// like styling — would silently lose the allowance. This fails the moment
+    /// that happens.
     func testTheHeadersTimesAreWrittenInAMaskedShape() throws {
         let rendered = summary().generatedHtmlReport()
-        try XCTAssertContains(rendered, ">(4.25s)</span>")
-        try XCTAssertContains(rendered, ">(10.50s)</span>")
-
-        let masked = KnownLossMasker.mask(rendered, rules: ["durations"])
-        for value in ["(4.25s)", "(10.50s)"] {
-            XCTAssertFalse(
-                masked.contains(value),
-                "the durations rule must normalise the header's \(value), as it "
-                    + "does every duration in the tree"
+        for (value, oneStepOff, twoStepsOff) in [
+            ("4.25s", "4.26s", "4.27s"), ("10.50s", "10.49s", "10.48s"),
+        ] {
+            try XCTAssertContains(rendered, ">(\(value))</span>")
+            func rewritten(as other: String) -> String {
+                rendered.replacingOccurrences(
+                    of: ">(\(value))</span>", with: ">(\(other))</span>"
+                )
+            }
+            XCTAssertEqual(
+                KnownLossMasker.reconcilingDurations(
+                    in: rewritten(as: oneStepOff), with: rendered
+                ),
+                rendered,
+                "a header time one rounding step off must be reconciled"
+            )
+            XCTAssertNotEqual(
+                KnownLossMasker.reconcilingDurations(
+                    in: rewritten(as: twoStepsOff), with: rendered
+                ),
+                rendered,
+                "a header time further off is a real difference and must stay one"
             )
         }
-        try XCTAssertContains(masked, "(DURATION)")
     }
 
     /// The ring covers the full circle and each arc starts where the last one

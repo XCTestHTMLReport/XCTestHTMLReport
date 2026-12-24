@@ -71,6 +71,20 @@ final class WrapperGroupTests: XCTestCase {
         }
     }
 
+    /// A nested suite's identifier is "Outer/Inner", which no bundle level's is.
+    func testLegacyNestedSuitesNamedLikeWrappersStay() throws {
+        let inner = ParsedGroup(
+            name: "Fake.xctest",
+            identifier: "All tests/Fake.xctest",
+            duration: 1,
+            children: [testCase("inner()")]
+        )
+        XCTAssertEqual(
+            try suites(document([legacy(group("All tests", [.group(inner)]))])),
+            ["All tests", "Fake.xctest"]
+        )
+    }
+
     /// A childless group is counted as a test, so hiding it would leave the
     /// report stating one more test than it shows.
     func testChildlessWrappersStay() throws {
@@ -89,6 +103,34 @@ final class WrapperGroupTests: XCTestCase {
 
     func testModernNamelessBundleLevelIsAWrapper() throws {
         XCTAssertTrue(try isModernWrapper(name: "", url: "test://com.apple.xcode/App/AppTests/"))
+    }
+
+    /// From the format to the page: the Xcode 13.4 bundle's own tree.
+    func testModernNamelessBundleLevelIsNotDrawn() throws {
+        let node = try JSONDecoder().decode(TestNode.self, from: Data(#"""
+        {"name": "", "nodeType": "Test Suite",
+         "nodeIdentifierURL": "test://com.apple.xcode/App/AppTests/",
+         "children": [{"name": "FirstSuite", "nodeType": "Test Suite", "children": [
+           {"name": "testOne()", "nodeType": "Test Case"}]}]}
+        """#.utf8))
+        let reader = ModernResultReader(
+            client: XCResultToolClient(bundleURL: URL(fileURLWithPath: "/dev/null")),
+            payloadStore: nil,
+            faultCollector: FaultCollector()
+        )
+        let page = try document([reader.parseGroup(node) {
+            SyntheticResult.testCase(
+                name: $0.name ?? "",
+                iterations: [SyntheticResult.iteration(
+                    number: nil,
+                    status: .passed,
+                    activities: []
+                )]
+            )
+        }])
+
+        XCTAssertEqual(try suites(page), ["FirstSuite"])
+        XCTAssertEqual(try tests(page), ["testOne()"])
     }
 
     func testModernSuitesNamedLikeWrappersAreNot() throws {

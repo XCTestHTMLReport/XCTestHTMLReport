@@ -7,7 +7,7 @@
 //  else:
 //
 //  - `wrapperGroups` (class 1): legacy-only, wrapper levels splice out.
-//  - `durations` (class 1): every `duration` becomes 0 on both sides.
+//  - durations (class 3): every `duration` becomes 0 on both sides.
 //  - `attachmentDisplayNames` (class 1): `attachment.name` blanks on legacy;
 //    on modern it must already be null and is counted, not blanked.
 //  - `failureTitlePrefix` (class 1): the `title` of rows whose `isFailure`

@@ -26,7 +26,7 @@ extension DifferentialTests {
     /// `SwiftTestingSuite/` filter on purpose — the non-parameterized Swift
     /// Testing cases do agree, and this pins them. Delete this constant, and
     /// the `filter` that reads it, when #477 lands.
-    private static let divergentDurationIdentifier =
+    static let divergentDurationIdentifier =
         "SwiftTestingSuite/parameterizedAddition"
 
     /// How far apart a *repeated* leaf's two durations may sit, per repetition.
@@ -71,7 +71,7 @@ extension DifferentialTests {
     /// it is the older, blanket gate, and if a generation ever exceeds it, the
     /// right response is to give *that* assertion the same per-repetition
     /// treatment, not to loosen either one further.
-    private static let repetitionDurationTolerancePerIteration: TimeInterval = 0.001
+    static let repetitionDurationTolerancePerIteration: TimeInterval = 0.001
 
     /// What the summary header derives, asserted on the model rather than
     /// through the render — the same reason
@@ -80,7 +80,7 @@ extension DifferentialTests {
     /// The header's Test time is deliberately not compared as a total: it sums
     /// leaves, and one leaf diverges (#477), so the total inherits that
     /// divergence. The header therefore writes it in the parenthesised
-    /// `(N.NNs)` shape the `durations` known-loss rule already normalises, and
+    /// `(N.NNs)` shape `KnownLossMasker.reconcilingDurations` reads, and
     /// `RunSummaryTests.testTheHeadersTimesAreWrittenInAMaskedShape` proves
     /// that against the masker. Duration *is* compared, span by span — see
     /// `assertActionSpansAgree`.

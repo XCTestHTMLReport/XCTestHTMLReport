@@ -167,7 +167,8 @@ struct LegacyResultReader: ResultReader {
     ///
     /// Recognised as a pair, by position, so a user's suite that shares one of
     /// the names is left alone: the outer level holds nothing but bundle
-    /// levels. Xcode 13.4 wrote the bundle level's name as "". A level with no
+    /// levels, which are identified by their bare name where a nested suite's
+    /// identifier is "Outer/Inner". Xcode 13.4 wrote that name as "". A level with no
     /// children is not marked. It is a row of its own, counted as a test, and
     /// hiding it would lose it.
     static func markingWrappers(_ group: ParsedGroup) -> ParsedGroup {
@@ -177,7 +178,8 @@ struct LegacyResultReader: ResultReader {
         var bundles: [ParsedNode] = []
         for child in group.children {
             guard case let .group(bundle) = child,
-                  bundle.name.hasSuffix(".xctest") || bundle.name.isEmpty
+                  bundle.name.hasSuffix(".xctest") || bundle.name.isEmpty,
+                  bundle.identifier == bundle.name
             else {
                 return group
             }

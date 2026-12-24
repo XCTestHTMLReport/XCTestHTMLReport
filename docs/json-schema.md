@@ -22,7 +22,7 @@ bundles passed. The document is a single object:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | string | The version of this contract, semver. `"1.0.0"` as of this document. |
+| `schemaVersion` | string | The version of this contract, semver. `"1.0.1"` as of this document. |
 | `runs` | array of Run | Every run from every bundle, in bundle-argument order, then in the bundle's own action/device order. |
 
 The document is pretty-printed with lexicographically sorted keys, so two
@@ -72,7 +72,7 @@ the presence of other keys.
 | `kind` | string | `"group"`. |
 | `name` | string | Display name, e.g. `"FirstSuite"`. |
 | `identifier` | string | The backend's identifier for the group. |
-| `duration` | number | Seconds. `0` where the format carries none (see the cross-backend table). |
+| `duration` | number | Seconds: the sum of the durations of the tests in it. |
 | `children` | array of Node | Sub-groups and test cases, in document order. |
 
 `kind: "testCase"` — a test method:
@@ -133,8 +133,8 @@ value — derive it by folding `iterations[].status`.
 
 - **Durations** are seconds, as a JSON number. `0` where the format carries
   no value (never `null`, because "no duration" and "took no time" render
-  identically everywhere this value is consumed — see the cross-backend
-  table for where that happens).
+  identically everywhere this value is consumed), as with a Swift Testing
+  test in some bundles.
 - **Timestamps** are ISO-8601 in UTC with exactly millisecond precision and
   a trailing `Z`: `2026-08-12T21:22:33.123Z`. Both underlying formats stamp
   at millisecond granularity, so no precision is invented or lost.
@@ -166,17 +166,17 @@ deterministic:
   across backends.
 - Object keys are lexicographically sorted.
 
-## Identical across backends — and the two permitted exceptions
+## Identical across backends — and the three permitted exceptions
 
 Both readers emit the same keys, nesting, enum vocabulary, and
 `schemaVersion`: a group carries the same keys on both backends, a test case
 carries the same keys on both backends, at whatever depth a node sits. (The
 wrapper levels below mean legacy alone places group nodes at nested
 positions — deeper documents, never different keys.) Value differences fall
-into exactly two classes;
-anything outside them is a reader bug, not a permitted variance.
+into exactly three classes; anything outside them is a reader bug, not a
+permitted variance.
 
-**Class 1 — four declared format losses** (the allow-list the HTML
+**Class 1 — three declared format losses** (the allow-list the HTML
 differential holds both backends to, plus `wrapperGroups`: the HTML report does
 not draw those levels, and this document keeps them):
 
@@ -185,7 +185,6 @@ not draw those levels, and this document keeps them):
 | `attachmentDisplayNames` | `attachment.name` is a string on legacy, `null` on modern. |
 | `failureTitlePrefix` | Failure-row `title` is `<issueType> at <file>:<line>:<message>` on legacy, the pre-joined `<file>:<line>: <message>` on modern. |
 | `wrapperGroups` | Legacy nests two extra group levels (`"All tests"` / `"Selected tests"`, then `"<target>.xctest"`) that modern omits. Same keys, more depth. |
-| `durations` | `duration` is a real number on legacy but `0` on modern for every group and every Swift Testing test case — the modern format reports `null` there. XCTest iteration durations agree to within a millisecond but are **not** byte-identical: the two formats report them from different documents. Treat every `duration` as a per-backend measurement, not a comparison key. |
 
 **Class 2 — a model-level capability difference:** `testCase.arguments` is
 populated on the modern reader for parameterized Swift Testing cases and
@@ -193,6 +192,16 @@ always `[]` on legacy, which has no counterpart in its format. This is not
 an allow-list rule — nothing in the HTML renders it — and consumers
 comparing backends must compare it separately rather than expecting
 equality.
+
+**Class 3 — independent measurement:** a `duration` agrees to within about a
+millisecond per run of the test but is **not** byte-identical, because the two
+formats report it from different documents. A parameterized Swift Testing test
+can differ by more: legacy adds up its argument runs and modern does not (#477).
+A group's `duration` inherits whatever its tests differ by. These limits do
+not hold for a bundle with results from several devices, where modern reports
+each test's average across the devices
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
+`duration` as a per-backend measurement, not a comparison key.
 
 ## What is deliberately not in the schema
 
@@ -291,7 +300,7 @@ test with one attachment), modern reader:
                   "name" : "testOne()"
                 }
               ],
-              "duration" : 0,
+              "duration" : 0.06264996528625488,
               "identifier" : "FirstSuite",
               "kind" : "group",
               "name" : "FirstSuite"
@@ -302,7 +311,7 @@ test with one attachment), modern reader:
       ]
     }
   ],
-  "schemaVersion" : "1.0.0"
+  "schemaVersion" : "1.0.1"
 }
 ```
 

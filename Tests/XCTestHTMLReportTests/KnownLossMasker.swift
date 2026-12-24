@@ -13,18 +13,13 @@
 import Foundation
 
 enum KnownLossMasker {
-    /// Three, not five. `activityTypeClasses` was removed by decision 2: with no
-    /// `activityType` in the port, both backends render the same thing and there
-    /// is nothing to mask. `wrapperGroups` went the same way with #267: the
-    /// report draws no wrapper level on either backend. The levels are still in
-    /// `--json`, where `JsonClassMask` accounts for them.
-    ///
-    /// `durations` stays. An earlier revision deleted it too, on the premise
-    /// that removing `ParsedActivity.finish` removed all duration divergence.
-    /// That was wrong — the surviving divergence is in group durations, which
-    /// `finish` never fed.
+    /// Three rules are gone because their divergence is. `activityTypeClasses`
+    /// went when the port dropped `activityType`; `durations` went when the
+    /// modern reader started adding up a suite's tests (#537). Durations are
+    /// compared now, by `reconcilingDurations`. `wrapperGroups` went when the
+    /// report stopped drawing those levels (#267); they are still in `--json`,
+    /// where `JsonClassMask` accounts for them.
     static let implementedRules: Set<String> = [
-        "durations",
         "attachmentDisplayNames",
         "failureTitlePrefix",
     ]
@@ -50,6 +45,56 @@ enum KnownLossMasker {
             .joined(separator: "\n")
     }
 
+    /// Both renders, masked by `rules` and with their durations reconciled:
+    /// the two strings the differential requires to be equal.
+    static func maskedPair(
+        legacy: String, modern: String, rules: [String]
+    ) -> (legacy: String, modern: String) {
+        let maskedLegacy = mask(legacy, rules: rules)
+        return (
+            maskedLegacy,
+            reconcilingDurations(in: mask(modern, rules: rules), with: maskedLegacy)
+        )
+    }
+
+    /// `render` with each `(N.NNs)` written as `reference` writes it, where
+    /// the two are at most one display step (0.01s) apart.
+    ///
+    /// The two formats measure a repetition independently, and add up a
+    /// parameterized test differently (#477), so a duration can differ by about
+    /// a millisecond and land on either side of a rounding boundary. Anything
+    /// further apart is a real difference and is left to fail the comparison,
+    /// as are all of them when the renders hold different numbers of durations.
+    static func reconcilingDurations(in render: String, with reference: String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"\((\d+\.\d+)s\)"#) else {
+            return render
+        }
+        func matches(_ text: String) -> [NSTextCheckingResult] {
+            regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        }
+        let ours = matches(render)
+        let theirs = matches(reference)
+        guard ours.count == theirs.count else {
+            return render
+        }
+        let source = render as NSString
+        let target = reference as NSString
+        let result = NSMutableString(string: render)
+        // Backwards, so a replacement never moves a range still to be used.
+        for (our, their) in zip(ours, theirs).reversed() {
+            guard
+                let ourValue = Double(source.substring(with: our.range(at: 1))),
+                let theirValue = Double(target.substring(with: their.range(at: 1))),
+                // Half a step of slack for binary floating point.
+                abs(ourValue - theirValue) < 0.015
+            else {
+                continue
+            }
+            result.replaceCharacters(in: our.range, with: target.substring(with: their.range))
+        }
+        return result as String
+    }
+
     /// Which rules actually mask a real divergence between these two renders.
     ///
     /// A rule "fires" when leaving it out (with every other rule still
@@ -64,7 +109,8 @@ enum KnownLossMasker {
         var fired: Set<String> = []
         for rule in rules {
             let others = rules.filter { $0 != rule }
-            if mask(legacy, rules: others) != mask(modern, rules: others) {
+            let pair = maskedPair(legacy: legacy, modern: modern, rules: others)
+            if pair.legacy != pair.modern {
                 fired.insert(rule)
             }
         }
@@ -73,19 +119,6 @@ enum KnownLossMasker {
 
     private static func apply(_ rule: String, to html: String) -> String {
         switch rule {
-        case "durations":
-            // Bare `(1.23s)` / `(0.00s)` suffixes from `[[TITLE]] ([[DURATION]])`.
-            //
-            // Deliberately over-broad, and that costs coverage. The divergence
-            // is in group headings and Swift Testing cases, but the rendered
-            // form is identical for every row and the duration sits on a
-            // different line from the `test-summary-group` class, so it cannot
-            // be scoped by line. Normalising all of them therefore also hides
-            // any regression in *XCTest* case durations, which do agree.
-            //
-            // `testXCTestCaseDurationsAgreeAcrossBackends` restores exactly
-            // that coverage. Do not delete one without the other.
-            return replace(html, #"\(\d+\.\d+s\)"#, with: "(DURATION)")
         case "attachmentDisplayNames":
             // The `[[NAME]]` line inside `<p class="attachment list-item">`.
             // It is the third template line — the type-icon `<span>` sits
@@ -96,10 +129,10 @@ enum KnownLossMasker {
             // The type icon's `left` float class is gone: A2 (#439) made the
             // row a flex line. Deleted from the anchor rather than made
             // optional. The masker only ever sees two renders of the *same*
-            // build — `DifferentialTests` compares two readers of one binary,
-            // `RunSummaryTests` uses the durations rule — so an anchor that
-            // also matched a pre-A2 report would widen the rule to buy a
-            // cross-revision property that nothing in the repo consumes.
+            // build — `DifferentialTests` compares two readers of one binary —
+            // so an anchor that also matched a pre-A2 report would widen the
+            // rule to buy a cross-revision property that nothing in the repo
+            // consumes.
             //
             // The replacement is anchored on the `row-name` wrapper A2 added
             // and takes only the text inside it, not the whole line. The
