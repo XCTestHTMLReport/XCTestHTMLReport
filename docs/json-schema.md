@@ -138,7 +138,7 @@ run used `-retry-tests-on-failure` and a failing one if it used
 | `testCase.status` | Meaning |
 | --- | --- |
 | `"failed"` | An attempt failed, and no retry made up for it. A retry does so only by passing, in a run with `-retry-tests-on-failure`. |
-| `"mixed"` | The attempts differ, but no failure stands: a retry passed after a failure, or some attempts passed and others were skipped or failed as expected. JUnit does not count such a test as a failure. |
+| `"mixed"` | The attempts differ, but no failure stands: a retry passed after a failure, or none failed and they are a mix of passed, skipped and failed as expected. JUnit does not count such a test as a failure. |
 | any other value | Every attempt has this status. |
 
 A test that ran once has the status of its one iteration.
@@ -148,6 +148,13 @@ under one test case, and its `status` is `"failed"` if the test failed in any
 of those runs. A pass in one run does not make up for a failure in another.
 The legacy reader keeps the runs apart, so each has a test case of its own
 with its own `status`.
+
+In one rare case the modern reader says `"failed"` although a retry made up for
+the only failure. It takes a Swift Testing test in two merged runs with
+`-retry-tests-on-failure`: one run failed and then passed, and the other met a
+known issue on its first attempt and did not pass on any retry. A pair in which
+one run really failed can list the same attempts, so the failure is counted
+rather than hidden.
 
 **Known difference.** If a retry made up for the failed argument of a
 parameterized test, `status` is `"failed"` on the modern reader and `"mixed"`
