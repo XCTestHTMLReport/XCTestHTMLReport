@@ -77,7 +77,7 @@ extension JUnitReport: XMLRepresentable {
     var xmlString: String {
         var xml = "<?xml version='1.0' encoding='UTF-8'?>\n"
         xml +=
-            "<testsuites name='\(name.stringByEscapingXMLChars)' tests='\(tests)' failures='\(failures)' skipped='\(skipped)'>\n"
+            "<testsuites name='\(name.stringByEscapingXMLAttribute)' tests='\(tests)' failures='\(failures)' skipped='\(skipped)'>\n"
 
         for suite in suites {
             xml += suite.xmlString
@@ -93,7 +93,7 @@ extension JUnitReport.TestSuite: XMLRepresentable {
     /// e.g. <testsuite name='AccessTests' tests='1' failures='0'>
     var xmlString: String {
         var xml =
-            "  <testsuite name='\(name.stringByEscapingXMLChars)' tests='\(tests)' failures='\(failures)' skipped='\(skipped)'>\n"
+            "  <testsuite name='\(name.stringByEscapingXMLAttribute)' tests='\(tests)' failures='\(failures)' skipped='\(skipped)'>\n"
 
         for testcase in cases {
             xml += testcase.xmlString
@@ -111,7 +111,7 @@ extension JUnitReport.TestCase: XMLRepresentable {
     var xmlString: String {
         let timeString = String(format: "%.02f", time)
         var xml =
-            "  <testcase classname='\(classname.stringByEscapingXMLChars)' name='\(name.stringByEscapingXMLChars)' time='\(timeString)'"
+            "  <testcase classname='\(classname.stringByEscapingXMLAttribute)' name='\(name.stringByEscapingXMLAttribute)' time='\(timeString)'"
 
         // Skipped tests can have no TestResults (logs) so we need to check the status to add the
         // skipped tag to the xml file
@@ -140,14 +140,14 @@ extension JUnitReport.TestResult: XMLRepresentable {
         case .failed:
             return "    <failure message='\(title.stringByEscapingXMLAttribute)'>\n    </failure>"
         case .systemOut:
-            return "    <system-out>\(title.stringByEscapingXMLChars)</system-out>"
+            return "    <system-out>\(title.stringByEscapingXMLText)</system-out>"
         case .systemErr:
-            return "    <system-err>\(title.stringByEscapingXMLChars)</system-err>"
+            return "    <system-err>\(title.stringByEscapingXMLText)</system-err>"
         case .skipped:
             return "    <skipped />"
         case .unknown:
             // falback to system-out. This is better than printing nothing
-            return "    <system-out>\(title.stringByEscapingXMLChars)</system-out>"
+            return "    <system-out>\(title.stringByEscapingXMLText)</system-out>"
         }
     }
 }
