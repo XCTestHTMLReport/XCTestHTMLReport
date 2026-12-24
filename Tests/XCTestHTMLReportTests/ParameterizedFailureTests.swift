@@ -301,6 +301,24 @@ extension ParameterizedFailureTests {
         )
     }
 
+    /// A run must not take the messages of one that failed in more ways.
+    func testARunTakesTheRepetitionWithExactlyItsFailures() throws {
+        let iteration = try read(
+            children: [argument("same", [
+                repetition([message("one", line: 1), message("two", line: 2)]),
+                repetition([message("one", line: 1)]),
+            ])],
+            runs: [
+                run(["same"], [failure("one", 1)]),
+                run(["same"], [failure("one", 2), failure("two", 3)]),
+            ]
+        )
+        XCTAssertEqual(
+            describe(iteration.activities),
+            ["! F.swift:1: one", "! F.swift:1: one", "! F.swift:2: two"]
+        )
+    }
+
     /// `withKnownIssue(isIntermittent: true)` that happened once and not again.
     func testAPassingTestWithAKnownIssueHasNoFailureRow() throws {
         let iteration = try read(

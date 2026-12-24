@@ -112,30 +112,29 @@ extension ModernResultReader {
         with pending: inout [String: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
-        var leftOver: [String: [Int]] = [:]
-        for (index, run) in runs.enumerated() {
-            guard let name = Self.argumentName(of: run) else {
-                continue
+        var unmatched = Array(runs.indices)
+        // First the executions with exactly the run's failures, so that no run
+        // takes the messages of one that failed in more ways.
+        for isExact in [true, false] {
+            unmatched.removeAll { index in
+                let activities = runs[index].activities ?? []
+                guard
+                    let name = Self.argumentName(of: runs[index]),
+                    let match = pending[name]?.firstIndex(
+                        where: { matches($0, activities, exactly: isExact) }
+                    ),
+                    let execution = pending[name]?.remove(at: match)
+                else {
+                    return false
+                }
+                parts[index] = ArgumentPart(
+                    status: execution.status, messages: execution.messages, activities: activities
+                )
+                return true
             }
-            let activities = run.activities ?? []
-            let titles = failureTitles(in: activities)
-            let hasKnownIssue = titles.isEmpty && hasExpectedFailure(in: activities)
-            let match = pending[name]?.firstIndex { execution in
-                (execution.status == .failed) == !titles.isEmpty
-                    && (execution.status == .expectedFailure) == hasKnownIssue
-                    && titles.allSatisfy { title in
-                        execution.messages.contains { $0.hasSuffix(title) }
-                    }
-            }
-            guard let match, let execution = pending[name]?.remove(at: match) else {
-                leftOver[name, default: []].append(index)
-                continue
-            }
-            parts[index] = ArgumentPart(
-                status: execution.status, messages: execution.messages, activities: activities
-            )
         }
-        for (name, indices) in leftOver where pending[name]?.count == indices.count {
+        let leftOver = Dictionary(grouping: unmatched) { Self.argumentName(of: runs[$0]) }
+        for case let (name?, indices) in leftOver where pending[name]?.count == indices.count {
             for (index, execution) in zip(indices, pending.removeValue(forKey: name) ?? []) {
                 parts[index] = ArgumentPart(
                     status: execution.status,
@@ -143,6 +142,31 @@ extension ModernResultReader {
                     activities: runs[index].activities ?? []
                 )
             }
+        }
+    }
+
+    /// Whether a run with these activities can be this execution: the same
+    /// result, and a message of its own for each failure row. `exactly` rules out messages
+    /// beyond those of its rows, which a crash for one leaves.
+    private func matches(
+        _ execution: Execution, _ activities: [ActivityNode], exactly: Bool
+    ) -> Bool {
+        let failures = failureTitles(in: activities)
+        let knownIssues = expectedFailureCount(in: activities)
+        guard
+            (execution.status == .failed) == !failures.isEmpty,
+            (execution.status == .expectedFailure) == (failures.isEmpty && knownIssues > 0),
+            !exactly || execution.messages.count == failures.count + knownIssues
+        else {
+            return false
+        }
+        var messages = execution.messages
+        return failures.allSatisfy { title in
+            guard let index = messages.firstIndex(where: { $0.hasSuffix(title) }) else {
+                return false
+            }
+            messages.remove(at: index)
+            return true
         }
     }
 
@@ -169,9 +193,10 @@ extension ModernResultReader {
         }
     }
 
-    private func hasExpectedFailure(in activities: [ActivityNode]) -> Bool {
-        activities.contains {
-            isExpectedFailureRow($0) || hasExpectedFailure(in: $0.childActivities ?? [])
+    private func expectedFailureCount(in activities: [ActivityNode]) -> Int {
+        activities.reduce(0) { count, activity in
+            count + (isExpectedFailureRow(activity)
+                ? 1 : expectedFailureCount(in: activity.childActivities ?? []))
         }
     }
 
