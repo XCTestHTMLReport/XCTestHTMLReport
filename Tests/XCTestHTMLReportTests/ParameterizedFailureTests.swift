@@ -355,6 +355,40 @@ extension ParameterizedFailureTests {
         XCTAssertEqual(describe(iteration.steps), ["! F.swift:20: boom", "! F.swift:10: boom"])
     }
 
+    /// The row of a known issue given no reason fits any known issue, so it
+    /// must not take the messages of one that is named.
+    func testANamedKnownIssueIsMatchedFirst() throws {
+        let iteration = try read(
+            children: [argument("same", [
+                repetition([message("boom", line: 10), message("known A")]),
+                repetition([message("boom", line: 20), message("Issue recorded")]),
+            ])],
+            runs: [
+                run(["same"], [known("Expected failure", 1), failure("boom", 2)]),
+                run(["same"], [known("known A", 3), failure("boom", 4)]),
+            ]
+        )
+        XCTAssertEqual(
+            describe(iteration.activities).filter { $0.hasSuffix("boom") },
+            ["! F.swift:20: boom", "! F.swift:10: boom"]
+        )
+    }
+
+    /// A known issue's reason can open with what looks like a location.
+    func testAReasonThatLooksLikeALocationIsKeptWhole() throws {
+        let iteration = try read(
+            children: [argument("same", [
+                repetition([message("boom", line: 10), message("Ticket:123: reason")]),
+                repetition([message("boom", line: 20), message("reason")]),
+            ])],
+            runs: [
+                run(["same"], [known("reason", 1), failure("boom", 2)]),
+                run(["same"], [known("Ticket:123: reason", 3), failure("boom", 4)]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.steps), ["! F.swift:20: boom", "! F.swift:10: boom"])
+    }
+
     /// `withKnownIssue(isIntermittent: true)` that happened once and not again.
     func testAPassingTestWithAKnownIssueHasNoFailureRow() throws {
         let iteration = try read(

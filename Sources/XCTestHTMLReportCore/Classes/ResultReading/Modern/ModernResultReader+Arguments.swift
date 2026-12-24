@@ -113,15 +113,15 @@ extension ModernResultReader {
         into parts: inout [ArgumentPart?]
     ) {
         var unmatched = Array(runs.indices)
-        // First the executions with exactly the run's failures, so that no run
-        // takes the messages of one that failed in more ways.
-        for isExact in [true, false] {
+        // The surest matches first, so that no run takes the messages of
+        // another that fits them better.
+        for rule in MatchRule.allCases {
             unmatched.removeAll { index in
                 let activities = runs[index].activities ?? []
                 guard
                     let name = Self.argumentName(of: runs[index]),
                     let match = pending[name]?.firstIndex(
-                        where: { matches($0, activities, exactly: isExact) }
+                        where: { matches($0, activities, by: rule) }
                     ),
                     let execution = pending[name]?.remove(at: match)
                 else {
@@ -145,11 +145,22 @@ extension ModernResultReader {
         }
     }
 
+    /// How closely a run has to fit an execution, the closest first.
+    private enum MatchRule: CaseIterable {
+        /// The same texts and no others.
+        case exactTexts
+        /// The same, except that a known issue given no reason is only counted:
+        /// its row does not say which it is.
+        case exactCount
+        /// A message for each failure, whatever else there is. A crash is a
+        /// message without a row.
+        case partial
+    }
+
     /// Whether a run with these activities can be this execution: the same
-    /// result, and a message for each failure row. `exactly` also asks for the
-    /// same texts and no others. A crash is a message without a row.
+    /// result, and a message for each failure row.
     private func matches(
-        _ execution: Execution, _ activities: [ActivityNode], exactly: Bool
+        _ execution: Execution, _ activities: [ActivityNode], by rule: MatchRule
     ) -> Bool {
         let failures = failureTitles(in: activities)
         let knownIssues = expectedFailureTitles(in: activities)
@@ -159,13 +170,16 @@ extension ModernResultReader {
         else {
             return false
         }
-        guard exactly else {
+        guard rule != .partial else {
             return failures.allSatisfy { title in
                 execution.messages.contains { $0.hasSuffix(title) }
             }
         }
-        // The row of a known issue given no reason does not say which it is.
-        let titles = failures + knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
+        let named = knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
+        guard rule == .exactCount || named.count == knownIssues.count else {
+            return false
+        }
+        let titles = failures + named
         var texts = execution.messages.map(Self.removingLocation)
         for title in titles {
             guard let index = texts.firstIndex(of: title) else {
@@ -179,7 +193,7 @@ extension ModernResultReader {
     /// A failure message without the `File.swift:12: ` it opens with.
     private static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
-            of: #"^[^:\n]+:\d+: "#, with: "", options: .regularExpression
+            of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
         )
     }
 
