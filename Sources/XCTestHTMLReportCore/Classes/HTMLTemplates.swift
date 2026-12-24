@@ -1237,15 +1237,8 @@ struct HTMLTemplates
     /* Indentation.
 
        Nesting depth is carried by the DOM and applied to the child container,
-       never written into the markup as a number. That is not a stylistic
-       preference: the legacy backend interposes two wrapper levels ("Selected
-       tests", "<target>.xctest") that the modern backend does not, so a depth
-       written into an attribute would differ between the two renders in every
-       row of the tree — and `KnownLossMasker`'s `wrapperGroups` rule unwraps
-       the *element*, which would leave the numbers behind and turn
-       `DifferentialTests` red with no allow-list entry able to cover it.
-       Nested padding indents by construction and costs the differential
-       exactly nothing. */
+       never written into the markup as a number, so a suite indents the same
+       wherever it sits and nothing has to agree on what depth it is at. */
     .test-summary-group > .test-summary,
     .test-summary-group > .test-summary-group {
       padding-left: var(--tree-indent);
@@ -1311,6 +1304,17 @@ struct HTMLTemplates
     .test-summary-group > p {
       background-color: var(--color-bg-group-header);
       font-weight: var(--font-weight-medium);
+    }
+
+    /* The test target a block of suites belongs to. A label, not a row: it has
+       no status, no duration and no disclosure. */
+    .target-heading {
+      padding: 6px var(--space-sm) 4px;
+      border-bottom: 1px solid var(--color-border-light);
+      color: var(--color-text-muted);
+      font-size: var(--font-size-xs);
+      font-weight: var(--font-weight-medium);
+      overflow-wrap: anywhere;
     }
 
     /* `visibility`, not `display`: a suite row has no working disclosure to
@@ -1892,8 +1896,7 @@ struct HTMLTemplates
       /* The flex row already spends only what it draws, so there is no fixed
          gutter left to reclaim here. What is left is the indentation step:
          16px per level is right at 1440px and profligate on a 375px screen
-         four levels deep, where the legacy backend's two wrapper levels alone
-         would eat 32px before the first suite. */
+         four levels deep. */
       .test-summary-group > .test-summary,
       .test-summary-group > .test-summary-group {
         padding-left: 10px;
@@ -2595,8 +2598,17 @@ struct HTMLTemplates
       if (!query) {
         return true;
       }
+      // The target's heading counts as one of those ancestors: it is the name
+      // over every suite in its block.
       var node = row;
       while (node && !node.classList.contains('tests')) {
+        if (node.classList.contains('summary')) {
+          var target = node.firstElementChild;
+          if (target && target.classList.contains('target-heading')
+            && target.textContent.toLowerCase().indexOf(query) >= 0) {
+            return true;
+          }
+        }
         if (node.classList.contains('test-summary')
           || node.classList.contains('test-summary-group')) {
           // The first `.row-name` inside a row is its own: a suite's heading
@@ -2702,21 +2714,18 @@ struct HTMLTemplates
     // A suite is shown when anything under it is, and the walk is bottom-up so
     // a parent reads children that have already been decided.
     //
-    // The pass this replaces bailed out on any group holding a sub-group
-    // (`testSummaryGroupChildren.length > 0`), so the legacy backend's two
-    // wrapper levels — \"Selected tests\" and \"<target>.xctest\", which hold
-    // only other groups — were never hidden by anything. A filter that
-    // selected two rows left them under three empty headings. Deciding
-    // deepest-first is what makes one rule cover both cases: `querySelectorAll`
-    // yields document order, and an ancestor always precedes its descendants
-    // in it, so iterating backwards visits every child before its parent.
+    // Deciding deepest-first is what makes one rule cover suites holding tests
+    // and suites holding only other suites: `querySelectorAll` yields document
+    // order, and an ancestor always precedes its descendants in it, so
+    // iterating backwards visits every child before its parent. A target's
+    // block is the outermost of these, and takes its heading with it.
     //
     // A group with no rows and no sub-groups is skipped, not because it cannot
     // be decided but because it already has been: `applyTestFilters` treats a
     // childless suite as a row, since that is what `Run.allTests` counts it as.
     function hideSummaryGroupsIfNeeded(view) {
       var groups = Array.prototype.slice.call(
-        view.querySelectorAll('.test-summary-group')
+        view.querySelectorAll('.test-summary-group, .summary')
       );
       for (var i = groups.length - 1; i >= 0; i--) {
         var group = groups[i];
@@ -2859,12 +2868,13 @@ struct HTMLTemplates
       // every suite above it that the row was the last visible thing in.
       // Clearing the whole chain un-hides this one row without resetting the
       // filter the reader chose — the nearest suite alone is not enough, since
-      // A3b's group pass hides a wrapper whose every child went, which the
-      // pass it replaces never did.
+      // the group pass also hides a parent suite, and the target's block, once
+      // everything inside has gone.
       row.style.display = 'block';
       var ancestor = row.parentElement;
       while (ancestor && !ancestor.classList.contains('tests')) {
-        if (ancestor.classList.contains('test-summary-group')) {
+        if (ancestor.classList.contains('test-summary-group')
+          || ancestor.classList.contains('summary')) {
           ancestor.style.display = 'block';
         }
         ancestor = ancestor.parentElement;
@@ -3174,6 +3184,12 @@ struct HTMLTemplates
       [[TESTS]]
   </div>
   """
+
+  /// The test target's name over its suites (#267). See
+  /// `TestSummary.targetHeading`.
+  static let targetHeading = """
+  <p class=\"target-heading\">[[TARGET_NAME]]</p>
+  """
     
   /// A test-case row (#439, A2).
   ///
@@ -3189,8 +3205,8 @@ struct HTMLTemplates
   ///   can be a right-hand column, but the rendered *text* is unchanged:
   ///   whitespace between the two spans keeps `text()` reading
   ///   `name (1.23s)`, which `KnownLossMasker`'s `reconcilingDurations` and
-  ///   `wrapperGroups` rule and `CoreTests`' `hasPrefix` lookups all depend
-  ///   on. The parentheses are the shape it reads; do not drop them.
+  ///   `CoreTests`' `hasPrefix` lookups depend on. The parentheses are the
+  ///   shape it reads; do not drop them.
   /// - `p.list-item > span.drop-down-icon` is pinned by
   ///   `ReproducibilityTests` as the place a test case's identifier is
   ///   findable in the rendered page.
@@ -3237,11 +3253,8 @@ struct HTMLTemplates
   """
 
   /// A suite heading. Its `<p>` carries no `list-item` class — group rows are
-  /// not selectable and never have been — and `KnownLossMasker`'s
-  /// `wrapperGroups` rule reads this heading's text to recognise the two
-  /// wrapper levels only the legacy backend emits, so the `Title (1.23s)`
-  /// reading has to survive the split into spans. It does: the newline
-  /// between them is a text node.
+  /// not selectable and never have been. The levels Xcode adds around suites
+  /// are not drawn at all; see `TestGroup.rows`.
   static let testGroup = """
     <div class=\"[[ITEM_CLASS]] [[ICON_CLASS]]\">
         <p>

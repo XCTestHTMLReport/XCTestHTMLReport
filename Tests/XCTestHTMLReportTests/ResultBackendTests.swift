@@ -111,7 +111,7 @@ final class ResultBackendTests: XCTestCase {
             )
             defer { try? FileManager.default.removeItem(at: outputDir) }
             let (status, maybeStdOut, maybeStdErr) = try xchtmlreportCmd(args: [
-                url.path, "-o", outputDir.path, "--result-reader", reader,
+                url.path, "-o", outputDir.path, "--result-reader", reader, "--json",
             ])
             let stdErr = maybeStdErr ?? ""
             XCTAssertEqual(
@@ -123,23 +123,25 @@ final class ResultBackendTests: XCTestCase {
                 combined.contains("Report is degraded"),
                 "\(reader) run was degraded:\n\(combined)"
             )
-            let html = try String(
-                contentsOf: outputDir.appendingPathComponent("index.html"),
+            let json = try String(
+                contentsOf: outputDir.appendingPathComponent("report.json"),
                 encoding: .utf8
             )
-            return html.components(separatedBy: "test-summary-group").count - 1
+            return try XCTUnwrap(NSRegularExpression(pattern: #""kind"\s*:\s*"group""#))
+                .numberOfMatches(in: json, range: NSRange(json.startIndex..., in: json))
         }
 
         let modernGroups = try groupCount(reader: "modern")
-        XCTAssertGreaterThan(modernGroups, 0, "modern rendered no test groups")
+        XCTAssertGreaterThan(modernGroups, 0, "modern reported no test groups")
 
         if XCResultToolClient.legacyCapability == .available {
-            // Legacy interposes the wrapper levels the modern tree omits, so
+            // Legacy reports the wrapper levels the modern tree omits. Only
+            // `--json` shows them (#267), so that is where they are counted:
             // equal counts mean the flag never reached `Summary` and both runs
             // used one backend.
             XCTAssertNotEqual(
                 try groupCount(reader: "legacy"), modernGroups,
-                "legacy and modern rendered identical group counts — the flag is not reaching Summary"
+                "legacy and modern reported identical group counts — the flag is not reaching Summary"
             )
         }
     }

@@ -43,6 +43,9 @@ final class VisualFixtureDumpTests: XCTestCase {
                 mode: .linking,
                 runs: [SyntheticResult.multilineFailureRun]
             ),
+            // Two targets in one run, the second holding one suite of its own
+            // name (#267).
+            Fixture(name: "report-targets", mode: .linking, runs: [SyntheticResult.twoTargetRun]),
         ]
 
         for fixture in fixtures {

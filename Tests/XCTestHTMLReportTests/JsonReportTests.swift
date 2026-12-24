@@ -280,7 +280,7 @@ final class JsonReportTests: XCTestCase {
             }
             XCTFail(
                 """
-                \(fixture): --json values differ outside the two permitted \
+                \(fixture): --json values differ outside the three permitted \
                 classes.
                 \(firstMismatch)
                 """

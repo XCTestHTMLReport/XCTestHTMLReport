@@ -81,6 +81,29 @@ public struct ParsedGroup {
     public let identifier: String
     public let duration: TimeInterval
     public let children: [ParsedNode]
+    /// True for a level Xcode adds around a target's suites, which names no
+    /// suite: "Selected tests" / "All tests", and the test bundle inside it.
+    /// The HTML report draws its children in its place (#267); `--json` and
+    /// JUnit do not read this, so their output keeps every level.
+    ///
+    /// Each reader decides, because the name alone cannot: a Swift Testing
+    /// suite may be displayed as "All tests" or "Fake.xctest", and the modern
+    /// tree spells that exactly as legacy spells a wrapper.
+    public let isWrapper: Bool
+
+    init(
+        name: String,
+        identifier: String,
+        duration: TimeInterval,
+        children: [ParsedNode],
+        isWrapper: Bool = false
+    ) {
+        self.name = name
+        self.identifier = identifier
+        self.duration = duration
+        self.children = children
+        self.isWrapper = isWrapper
+    }
 }
 
 /// The truncation signal `Summary.validate()` reads (#478). It lives here, on

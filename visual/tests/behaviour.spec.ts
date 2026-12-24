@@ -146,11 +146,62 @@ test('the name filter matches suite names too', async ({ page }) => {
   ).toBe(rowsUnderSuite);
 });
 
+// The target's name stands over its suites instead of being a row of its own
+// (#267), and everything a suite's name does under a filter it has to do too.
+test('the target heading filters, hides and returns with its suites', async ({ page }) => {
+  await page.goto(reportURL);
+
+  const scope = '#view-tests .run-view.active';
+  const heading = page.locator(`${scope} .target-heading`);
+  const field = page.locator(`${scope} .tests-filter`);
+  const visible = () => page.locator(`${scope} .test-summary:visible`).count();
+  await expect(heading).toHaveCount(1);
+  const all = await visible();
+  expect(all).toBeGreaterThan(0);
+
+  await field.fill((await heading.textContent())!.trim());
+  expect(await visible(), "the target's name must keep every test in it").toBe(all);
+
+  await field.fill('zzz-no-such-test');
+  await expect(heading, 'a heading over nothing must go').toBeHidden();
+
+  // A digest row reveals a hidden test, and with it the target it belongs to.
+  await page.locator('.digest-jump').first().click();
+  await expect(heading).toBeVisible();
+  expect(await visible(), 'the one test the digest named').toBe(1);
+
+  await field.fill('');
+  expect(await visible()).toBe(all);
+});
+
+// With two targets, each label goes and returns with its own rows only.
+test('each target heading follows its own rows', async ({ page }) => {
+  await page.goto(reportURL.replace('report.html', 'report-targets.html'));
+
+  const scope = '#view-tests .run-view.active';
+  const headings = page.locator(`${scope} .target-heading:visible`);
+  const field = page.locator(`${scope} .tests-filter`);
+  const both = ['SyntheticTests', 'SyntheticUITests'];
+  await expect(headings).toHaveText(both);
+
+  await field.fill('testLaunches');
+  await expect(headings).toHaveText(['SyntheticUITests']);
+  await field.fill('testPasses');
+  await expect(headings).toHaveText(['SyntheticTests']);
+  await field.fill('SyntheticUITests');
+  await expect(headings).toHaveText(['SyntheticUITests']);
+  await field.fill('');
+  await expect(headings).toHaveText(both);
+
+  await page.locator('.pill', { hasText: /^Failed \(\d+\)$/ }).click();
+  await expect(headings).toHaveText(['SyntheticTests']);
+  await page.locator('.pill', { hasText: /^All \(\d+\)$/ }).click();
+  await expect(headings).toHaveText(both);
+});
+
 // A suite whose every row a filter hid must go with them, however deep it is.
-// The pass A3b replaces bailed out on any group holding a sub-group, so the
-// legacy backend's two wrapper levels — "Selected tests" and
-// "<target>.xctest", which hold only other groups — survived every filter: two
-// selected rows sat under three empty headings.
+// The pass A3b replaces bailed out on any group holding a sub-group, so a suite
+// holding only other suites survived every filter as an empty heading.
 test('a suite goes when its last visible row does', async ({ page }) => {
   await page.goto(reportURL);
 

@@ -176,8 +176,9 @@ positions — deeper documents, never different keys.) Value differences fall
 into exactly three classes; anything outside them is a reader bug, not a
 permitted variance.
 
-**Class 1 — the three declared render-level losses** (the same allow-list the
-HTML differential holds both backends to):
+**Class 1 — three declared format losses** (the allow-list the HTML
+differential holds both backends to, plus `wrapperGroups`: the HTML report does
+not draw those levels, and this document keeps them):
 
 | Rule | Where it shows in this schema |
 | --- | --- |
@@ -198,7 +199,7 @@ formats report it from different documents. A parameterized Swift Testing test
 can differ by more: legacy adds up its argument runs and modern does not (#477).
 A group's `duration` inherits whatever its tests differ by. These limits do
 not hold for a bundle with results from several devices, where modern reports
-each test's average across the devices
+the average of all the test's runs on all devices
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
 `duration` as a per-backend measurement, not a comparison key.
 
