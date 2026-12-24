@@ -118,6 +118,62 @@ final class JUnitReportTests: XCTestCase {
         )
     }
 
+    /// XML 1.0 does not allow most control characters, not even as a character
+    /// reference, so one in a message made the whole file unreadable (#584).
+    /// Every other character comes back from a parser as it was written.
+    func testCharactersXMLDoesNotAllowAreReplacedEverywhere() throws {
+        try assertParses(
+            "\u{1B}[31mred\u{1B}[0m \u{0}\u{8}\u{B}\u{C}\u{1F}\u{FFFE}\u{FFFF}",
+            as: "\u{FFFD}[31mred\u{FFFD}[0m "
+                + String(repeating: "\u{FFFD}", count: 7)
+        )
+        let allowed = "tab\t lf\n cr\r crlf\r\n \u{7F}\u{85}\u{9F}\u{2028}\u{D7FF}\u{E000}"
+            + "\u{FFFD} é 日本語 👩‍👩‍👧 🇯🇵 \u{10000}\u{10FFFF} & &#27; < > \" ' ]]>"
+        try assertParses(allowed, as: allowed)
+    }
+
+    /// `<` and a combining mark are one Swift `Character`, which a search for
+    /// `<` does not find.
+    func testMarkupCharactersAreEscapedBeforeACombiningMark() throws {
+        let text = "<\u{338} &\u{301} '\u{301} \"\u{301} >\u{338}"
+        try assertParses(text, as: text)
+    }
+
+    /// Puts `text` everywhere a report writes text it was given, and checks
+    /// that a strict parser accepts the report and reads `expected` there.
+    private func assertParses(
+        _ text: String, as expected: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let states: [JUnitReport.TestResult.State] = [.systemOut, .systemErr, .unknown, .failed]
+        let report = JUnitReport(name: text, suites: [.init(name: text, tests: 1, cases: [.init(
+            classname: text,
+            name: text,
+            time: 1,
+            state: .failed,
+            results: states.map { .init(title: text, state: $0) }
+        )])])
+        let document = try XMLDocument(data: Data(report.xmlString.utf8))
+        for path in [
+            "/testsuites/@name",
+            "/testsuites/testsuite/@name",
+            "//testcase/@classname",
+            "//testcase/@name",
+            "//testcase/system-out[1]",
+            "//testcase/system-out[2]",
+            "//testcase/system-err",
+            "//testcase/failure/@message",
+        ] {
+            let nodes = try document.nodes(forXPath: path)
+            XCTAssertEqual(nodes.count, 1, path, file: file, line: line)
+            // By scalar: `String` equality ignores how a character is composed.
+            XCTAssertEqual(
+                nodes.first?.stringValue.map { Array($0.unicodeScalars) },
+                Array(expected.unicodeScalars),
+                path, file: file, line: line
+            )
+        }
+    }
+
     private func report(failingWith message: String) -> JUnitReport {
         var report = jUnitReport
         report.suites[0].cases[0].results = [.init(title: message, state: .failed)]
