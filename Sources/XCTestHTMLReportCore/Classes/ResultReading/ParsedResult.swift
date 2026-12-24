@@ -272,6 +272,12 @@ public struct ParsedIteration {
     /// step it was recorded in, as Xcode shows it (#323). A failure the bundle
     /// ties to no step is at the top level, exactly where `activities` has it.
     public let steps: [ParsedActivity]
+    /// Which argument set of a parameterized test this attempt ran, in
+    /// Xcode's own hash. Only the legacy reader has it, because only that
+    /// format lists every argument's attempts under one test. Internal, and
+    /// not in `--json`: it is there to tell one argument's attempts from
+    /// another's (#571).
+    let argumentsID: String?
 
     /// `steps` defaults to `activities`, which is right only for an iteration
     /// with no failure inside a step.
@@ -280,13 +286,15 @@ public struct ParsedIteration {
         status: ParsedStatus,
         duration: TimeInterval,
         activities: [ParsedActivity],
-        steps: [ParsedActivity]? = nil
+        steps: [ParsedActivity]? = nil,
+        argumentsID: String? = nil
     ) {
         self.iterationNumber = iterationNumber
         self.status = status
         self.duration = duration
         self.activities = activities
         self.steps = steps ?? activities
+        self.argumentsID = argumentsID
     }
 }
 

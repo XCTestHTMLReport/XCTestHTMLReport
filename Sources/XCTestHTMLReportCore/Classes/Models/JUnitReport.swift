@@ -184,11 +184,11 @@ private extension JUnitReport.TestCase {
         case .skipped:
             state = .skipped
         case .mixed:
-            // The attempts disagree, so the last one decides (#571). It is
-            // also the only one whose failures are written as `<failure>`
-            // below, so the counts and the elements agree.
-            let lastAttempt = (test as? TestCase)?.iterations.last
-            state = lastAttempt?.didFail == true ? .failed : .mixed
+            // The attempts disagree (#571). The ones that decide are also the
+            // only ones whose failures are written as `<failure>` below, so
+            // the counts and the elements agree.
+            let failed = (test as? TestCase)?.decidingFailures.isEmpty == false
+            state = failed ? .failed : .mixed
         case .expectedFailure, .unknown:
             // #439 gave expected failures their own `Status` so the HTML can
             // draw them a glyph of their own. That is a rendering change and
@@ -216,27 +216,60 @@ private extension JUnitReport.TestCase {
         // TODO: Is there any better way to represent multiple iterations in a junit report?
         results = []
         if let testCase = test as? TestCase {
+            let decidingFailures = testCase.decidingFailures
             for (index, iteration) in testCase.iterations.enumerated() {
-                let isFailureFatal = {
-                    let isLastIteration = index == testCase.iterations.indices.last
-                    // In some edge cases, there may be failed assertions during the test, but the
-                    // test succeeds.
-                    // To consider an assertion fatal, the test state must be failure
-                    return isLastIteration && iteration.didFail
-                }()
-                results += iteration
+                let isFailureFatal = decidingFailures.contains(index)
+                let attempt = iteration
                     .timeline
                     .map { flatSubActivities(of: $0, indent: 0, isFailureFatal: isFailureFatal) }
                     .flatMap { $0 }
+                results += attempt
 
                 // In the edge case the test state failed but there were zero failed assertions in
                 // the test steps,
                 // add a final step that indicates the failed test state
-                if isFailureFatal, !results.contains(where: { $0.state == .failed }) {
+                if isFailureFatal, !attempt.contains(where: { $0.state == .failed }) {
                     results += [.init(title: "Test status: \(iteration.status)", state: .failed)]
                 }
             }
         }
+    }
+}
+
+private extension TestCase {
+    /// The failed attempts that make this test a failure, by position in
+    /// `iterations`. Empty when it passed in the end.
+    ///
+    /// The last attempt decides, so a failure rescued by a retry is not one of
+    /// them. Each argument set of a parameterized test is retried on its own,
+    /// so each is judged by its own last attempt.
+    ///
+    /// Attempts that cannot be put in order have no last one, and then every
+    /// failure counts rather than one being hidden. That is what a merged
+    /// bundle gives the modern reader: Xcode lists the separate runs as
+    /// repetitions of one test, not in the order they ran, and itself calls
+    /// the test failed if any of them did.
+    var decidingFailures: Set<Int> {
+        let attemptsByArguments = Dictionary(grouping: iterations.indices) {
+            iterations[$0].argumentsID
+        }
+        let deciding = attemptsByArguments.values.flatMap { attempts in
+            areInOrder(attempts) ? Array(attempts.suffix(1)) : attempts
+        }
+        // An attempt may hold failed assertions and still succeed, so its
+        // status is what says it failed.
+        return Set(deciding.filter { iterations[$0].didFail })
+    }
+
+    /// Whether these attempts are numbered as one run numbers them: from 1,
+    /// ascending. Xcode gives an unrepeated run's test the number 0 in a
+    /// merged bundle, and two repeated runs the same numbers twice.
+    private func areInOrder(_ attempts: [Int]) -> Bool {
+        guard attempts.count > 1 else {
+            return true
+        }
+        let numbers = attempts.map { iterations[$0].iterationNumber ?? 0 }
+        return numbers[0] > 0 && zip(numbers, numbers.dropFirst()).allSatisfy { $0 < $1 }
     }
 }
 
