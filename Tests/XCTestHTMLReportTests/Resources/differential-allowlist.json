@@ -10,11 +10,6 @@
       "rule": "failureTitlePrefix",
       "field": "failure file and line",
       "effect": "Failure activity titles are the pre-joined message rather than '<issueType> at <file>:<line>:<message>'."
-    },
-    {
-      "rule": "wrapperGroups",
-      "field": "test tree wrapper groups",
-      "effect": "The modern tree omits the legacy 'Selected tests' / 'All tests' and '<target>.xctest' wrapper levels."
     }
   ]
 }

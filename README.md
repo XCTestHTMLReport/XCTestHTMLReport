@@ -276,7 +276,8 @@ avoid:
   the issue type.
 - **Wrapper groups.** Legacy nests two extra levels
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
-  format does not have; the modern reader renders the natural flat tree.
+  format does not have. The HTML report draws neither, on either reader; they
+  appear in `--json` output only.
 
 Measured durations can differ too: usually by no more than about a millisecond
 per run of a test, by more for a parameterized Swift Testing test
