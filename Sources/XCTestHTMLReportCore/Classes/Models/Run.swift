@@ -145,8 +145,8 @@ struct Run {
         // they land in is whatever order the operations happened to finish in.
         var summaries = [Int: TestSummary]()
 
-        // A target with no groups draws nothing, so it is no company.
-        let hasOneTarget = run.testables.filter { !$0.groups.isEmpty }.count == 1
+        // A target with no suite or test draws nothing, so it is no company.
+        let hasOneTarget = run.testables.filter { !$0.nodes.isEmpty }.count == 1
 
         run.testables
             .enumerated()

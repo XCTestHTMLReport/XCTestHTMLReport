@@ -39,7 +39,13 @@ extension ModernResultReader {
             .map { bundle in
                 ParsedTestable(
                     targetName: bundle.name ?? "",
-                    groups: (bundle.children ?? []).map { parseGroup($0, testCase: testCase) }
+                    nodes: (bundle.children ?? []).map { child in
+                        // A Swift Testing test declared outside any suite
+                        // hangs straight off the bundle (#586).
+                        child.nodeType == "Test Case"
+                            ? .testCase(testCase(child))
+                            : .group(parseGroup(child, testCase: testCase))
+                    }
                 )
             }
     }
