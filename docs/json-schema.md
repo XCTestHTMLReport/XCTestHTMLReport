@@ -198,7 +198,7 @@ formats report it from different documents. A parameterized Swift Testing test
 can differ by more: legacy adds up its argument runs and modern does not (#477).
 A group's `duration` inherits whatever its tests differ by. These limits do
 not hold for a bundle with results from several devices, where modern reports
-each test's average across the devices
+the average of all the test's runs on all devices
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
 `duration` as a per-backend measurement, not a comparison key.
 

@@ -277,6 +277,12 @@ avoid:
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
   format does not have; the modern reader renders the natural flat tree.
 
+Measured durations can differ too: usually by about a millisecond per run of a
+test, by more for a parameterized Swift Testing test
+([#477](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/477)), and by
+far more for a bundle with results from several devices
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
+
 `--json` output additionally carries `testCase.arguments` (Swift Testing
 `@Test(arguments:)` values), which only the modern reader can populate — the
 legacy format has no counterpart, so it is always `[]` there. See the
