@@ -138,7 +138,7 @@ extension JUnitReport.TestResult: XMLRepresentable {
     var xmlString: String {
         switch state {
         case .failed:
-            return "    <failure message='\(title.stringByEscapingXMLChars)'>\n    </failure>"
+            return "    <failure message='\(title.stringByEscapingXMLAttribute)'>\n    </failure>"
         case .systemOut:
             return "    <system-out>\(title.stringByEscapingXMLChars)</system-out>"
         case .systemErr:

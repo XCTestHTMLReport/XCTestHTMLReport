@@ -47,8 +47,13 @@ struct Activity: HTML {
         subActivities.contains(where: \.hasFailingSubActivities)
     }
 
+    /// Every row holding a failure is drawn as one, but only the failure's own
+    /// title is a message, which keeps its line breaks (#155).
     var cssClasses: String {
-        isFailure || hasFailingSubActivities ? "activity-assertion-failure" : ""
+        if isFailure {
+            return "activity-assertion-failure failure-message"
+        }
+        return hasFailingSubActivities ? "activity-assertion-failure" : ""
     }
 
     init(

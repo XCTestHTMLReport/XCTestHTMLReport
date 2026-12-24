@@ -384,6 +384,42 @@ test('a failure inside nested steps is on screen, and a jump brings it back', as
   await expect(chevron).toHaveClass(/dropped/);
 });
 
+// A message is drawn with the line breaks and indentation it was written with
+// (#155), in the digest and on the failure's own row. The step around the
+// failure is red too, but its name is not a message and stays on one line.
+test('a multi-line failure message keeps its lines', async ({ page }) => {
+  await page.goto(pathToFileURL(resolve(__dirname, '../fixtures/report-multiline.html')).href);
+
+  const lines = (el: HTMLElement | SVGElement) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => r.top)).size;
+  };
+  const drawn = [];
+  for (const name of ['testMultiline()', 'testSingle()']) {
+    const digest = page.locator('.failure-digest li', { hasText: name });
+    const jump = digest.locator('.digest-jump');
+    await jump.click();
+    const steps = page.locator(`#activities-${await jump.getAttribute('data-target')}`);
+    const message = steps.locator('.failure-message > p > .row-name');
+    await expect(message).toBeVisible();
+    drawn.push({
+      digest: await digest.locator('.digest-message').evaluate(lines),
+      row: await message.evaluate(lines),
+      step: await steps.locator('> .activity > p > .row-name').evaluate(lines),
+    });
+    await expect(message).toHaveText(/^Expected: <100> & more/);
+  }
+  expect(drawn).toEqual([
+    { digest: 2, row: 2, step: 1 },
+    { digest: 1, row: 1, step: 1 },
+  ]);
+  expect(
+    await page.locator('.failure-message > p > .row-name').first().innerText(),
+    'the indentation survives',
+  ).toBe('Expected: <100> & more\n      Which is: -300');
+});
+
 // A digest row for a test the active filter has hidden still has to reach it.
 test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await page.goto(reportURL);

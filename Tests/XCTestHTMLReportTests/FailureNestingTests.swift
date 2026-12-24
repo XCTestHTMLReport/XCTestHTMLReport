@@ -271,6 +271,35 @@ final class FailureNestingTests: XCTestCase {
         )
     }
 
+    /// Line breaks and special characters reach both reports from either reader
+    /// (#155). Only the failure's own row is marked to show them: the step
+    /// around it is red as well, but its name is not a message.
+    func testAMultilineMessageReachesBothReportsWhole() throws {
+        let message = "Expected: <100> & \"x\" 'y'\n      Which is: -300\n\tTo be: 400"
+        let rows: [Row] = [.step("Outer", 1, [.failure(message, 1)])]
+        for iteration in try [
+            legacyIteration(rows, result: .failed),
+            modernIteration(rows, result: .failed),
+        ] {
+            let title = try XCTUnwrap(iteration.activities.first(where: \.isFailure)).title
+            XCTAssertTrue(title.hasSuffix(message), title)
+
+            let summary = summary(of: iteration)
+            XCTAssertEqual(
+                try parsedFailureMessages(
+                    in: summary.junit(includeRunDestinationInfo: false).xmlString
+                ),
+                [title]
+            )
+
+            let html = summary.generatedHtmlReport()
+            let escaped = title.stringByEscapingXMLChars
+            XCTAssertTrue(html.contains("<span class=\"digest-message\">\(escaped)</span>"))
+            XCTAssertTrue(html.contains("<span class=\"row-name\">\(escaped)</span>"))
+            XCTAssertEqual(occurrences(of: " failure-message ", in: html), 1)
+        }
+    }
+
     /// `--json` and JUnit are read by other tools and keep the flat timeline.
     func testJsonAndJUnitKeepTheFlatTimeline() {
         let summary = summary(of: nestedIteration)
