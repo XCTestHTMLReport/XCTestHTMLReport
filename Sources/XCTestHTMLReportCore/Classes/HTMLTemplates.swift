@@ -1099,6 +1099,15 @@ struct HTMLTemplates
       font-weight: var(--font-weight-medium);
     }
 
+    /* A message keeps the line breaks and indentation it was written with
+       (#155). On the message alone: `.activity-assertion-failure` is also on
+       every step around a failure, and `pre-wrap` on the row itself would
+       draw this template's own whitespace. */
+    .failure-message > p > .row-name,
+    .digest-message {
+      white-space: pre-wrap;
+    }
+
     .sub-activities {
       display: none;
     }

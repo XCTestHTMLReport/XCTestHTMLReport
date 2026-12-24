@@ -213,6 +213,37 @@ enum SyntheticResult {
         )
     }
 
+    /// One failure whose message has several lines, indentation and special
+    /// characters (#155), and one with a single line to compare it with. The
+    /// step's own name has a line break too: it is not a message, so it must
+    /// still be drawn on one line. A run of its own, so the goldens and the
+    /// other browser tests keep the fixture they count.
+    static var multilineFailureRun: ParsedRun {
+        func failing(_ name: String, _ message: String) -> ParsedNode {
+            let failure = ParsedActivity(
+                title: message, isFailure: true, start: nil, attachments: [], subActivities: []
+            )
+            return .testCase(testCase(name: name, iterations: [iteration(
+                number: nil,
+                status: .failed,
+                activities: [activity(title: "Step\n  name", subActivities: [failure])]
+            )]))
+        }
+        return ParsedRun(
+            destination: parsedRun.destination,
+            logReference: logReference,
+            testables: [ParsedTestable(targetName: "SyntheticTests", groups: [ParsedGroup(
+                name: "MultilineSuite",
+                identifier: "MultilineSuite",
+                duration: 3,
+                children: [
+                    failing("testMultiline()", "Expected: <100> & more\n      Which is: -300"),
+                    failing("testSingle()", "Expected: <100> & more"),
+                ]
+            )])]
+        )
+    }
+
     /// The run's one action span (#541): 4.25s, against the 10.50s its tests
     /// add up to. Only the difference matters — it is what lets a test tell
     /// the header's Duration and Test time apart. Real runs usually go the
