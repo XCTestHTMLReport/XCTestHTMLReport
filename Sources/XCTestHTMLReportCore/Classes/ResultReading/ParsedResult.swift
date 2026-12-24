@@ -68,7 +68,28 @@ public struct ParsedDestination {
 /// `UI test bundle` / `Unit test bundle` node on modern.
 public struct ParsedTestable {
     public let targetName: String
-    public let groups: [ParsedGroup]
+    /// What sits directly under the target: suites, and Swift Testing tests
+    /// declared outside any suite (#586).
+    public let nodes: [ParsedNode]
+
+    /// The top-level suites alone. A test outside a suite is only in `nodes`.
+    public var groups: [ParsedGroup] {
+        nodes.compactMap { node in
+            guard case let .group(group) = node else {
+                return nil
+            }
+            return group
+        }
+    }
+
+    init(targetName: String, nodes: [ParsedNode]) {
+        self.targetName = targetName
+        self.nodes = nodes
+    }
+
+    init(targetName: String, groups: [ParsedGroup]) {
+        self.init(targetName: targetName, nodes: groups.map { .group($0) })
+    }
 }
 
 public indirect enum ParsedNode {

@@ -163,7 +163,7 @@ private struct JsonTestable: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(testable.targetName, forKey: .targetName)
         try container.encode(
-            testable.groups.map { JsonNode.group($0) }, forKey: .groups
+            testable.nodes.map(JsonNode.init), forKey: .groups
         )
     }
 }

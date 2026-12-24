@@ -13,42 +13,28 @@ struct TestSummary: HTML {
     let testName: String
     /// Whether this is the only target its run shows. See `targetHeading`.
     let isOnlyTarget: Bool
-    let tests: [TestGroup]
+    /// The target's suites, and its tests that belong to none.
+    let tests: [Test]
+    /// A failure anywhere fails the target. Otherwise it has a status only when
+    /// everything in it agrees, so the order of its tests never matters.
     var status: Status {
-        let currentTests = tests
-        var status: Status = .unknown
-
-        if currentTests.count == 0 {
+        let statuses = Set(tests.map(\.status))
+        if statuses.isEmpty {
             return .success
         }
-
-        // TODO: Include mixed status
-        status = currentTests.reduce(.unknown) { (accumulator: Status, test: TestGroup) -> Status in
-            if accumulator == .unknown {
-                return test.status
-            }
-
-            if test.status == .failure {
-                return .failure
-            }
-
-            if test.status == .success {
-                return accumulator == .failure ? .failure : .success
-            }
-
-            return .unknown
+        if statuses.contains(.failure) {
+            return .failure
         }
-
-        return status
+        // TODO: Include mixed status
+        return statuses.count == 1 ? statuses.first ?? .unknown : .unknown
     }
 
     var allTests: [Test] {
         tests.flatMap { test -> [Test] in
-            let subTests = test.descendantSubTests
-            if subTests.isEmpty {
+            guard let group = test as? TestGroup, !group.subTests.isEmpty else {
                 return [test]
             }
-            return subTests
+            return group.descendantSubTests
         }
     }
 
@@ -67,16 +53,14 @@ struct TestSummary: HTML {
         testName = targetName
         self.isOnlyTarget = isOnlyTarget
         // TODO: Reduce this with iterations & accum with hashmap
-        tests = testable.groups.enumerated().map { index, group in
-            TestGroup(
-                group: group,
-                identifierPath: path.appending("group\(index)"),
-                file: file,
-                renderingMode: renderingMode,
-                downsizeImagesEnabled: downsizeImagesEnabled,
-                downsizeScaleFactor: downsizeScaleFactor
-            )
-        }
+        tests = TestGroup.tests(
+            from: testable.nodes,
+            identifierPath: path,
+            file: file,
+            renderingMode: renderingMode,
+            downsizeImagesEnabled: downsizeImagesEnabled,
+            downsizeScaleFactor: downsizeScaleFactor
+        )
     }
 
     // PRAGMA MARK: - HTML
@@ -84,7 +68,7 @@ struct TestSummary: HTML {
     var htmlTemplate = HTMLTemplates.testSummary
 
     var htmlPlaceholderValues: [String: String] {
-        let rows = tests.flatMap(\.rows)
+        let rows = tests.flatMap { ($0 as? TestGroup)?.rows ?? [$0] }
         return [
             "UUID": uuid,
             "TESTS": rows.reduce(targetHeading(above: rows)) { $0 + $1.html },

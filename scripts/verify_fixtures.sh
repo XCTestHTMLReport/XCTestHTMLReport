@@ -42,10 +42,11 @@ set -euo pipefail
 # `-eq` because adding a test to the sample app must not fail the gate on every
 # branch until the table catches up; losing one still must.
 #
-#   TestResults   21 = 9 SampleAppUITests (First/Second/Third, RetryTests
+#   TestResults   23 = 9 SampleAppUITests (First/Second/Third, RetryTests
 #                      skipped) + 7 SampleAppUnitTests XCTest methods
-#                      + 5 SwiftTestingSuite `@Test` functions.
-#                      CoreTests.testResultStatusCount asserts the same 21.
+#                      + 5 SwiftTestingSuite `@Test` functions
+#                      + 2 `@Test` functions outside any suite.
+#                      CoreTests.testResultStatusCount asserts the same 23.
 #   SanityResults  1 = -only-testing:SampleAppUITests/FirstSuite/testOne
 #   RetryResults   4 = -only-testing:SampleAppUITests/RetryTests, whose four
 #                      methods merge their repetitions into four rows
@@ -54,18 +55,18 @@ set -euo pipefail
 #                      run on purpose, so the floor only asserts that
 #                      generation wrote something rather than a stub, and
 #                      SystemFailureCanaryTests asserts the shape — a trap that
-#                      stopped firing yields a healthy 12-row bundle, which no
+#                      stopped firing yields a healthy 14-row bundle, which no
 #                      floor can reject.
 #
 # Matched on the file's base name, so this table also claims any bundle a human
 # passes as an argument that happens to share one of these names: a personal
-# TestResults.xcresult is held to 21. The alternative — matching the fixture
+# TestResults.xcresult is held to 23. The alternative — matching the fixture
 # directory too — would stop `verify_fixtures.sh path/to/copy/TestResults.xcresult`
 # from checking the thing the caller almost certainly meant. Anything named
 # something else keeps a plain `> 0`, since this script cannot know its shape.
 expected_minimum() {
     case "$1" in
-    TestResults.xcresult) echo 21 ;;
+    TestResults.xcresult) echo 23 ;;
     SanityResults.xcresult) echo 1 ;;
     RetryResults.xcresult) echo 4 ;;
     CrashResults.xcresult) echo 1 ;;

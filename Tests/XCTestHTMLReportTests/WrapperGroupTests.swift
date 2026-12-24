@@ -222,6 +222,61 @@ final class WrapperGroupTests: XCTestCase {
         )
     }
 
+    /// A test outside a suite is a row too (#586), so its target is company for
+    /// one whose only suite shares the target's name.
+    func testLegacyTargetWithOnlyATestOutsideASuiteCountsAsAnother() throws {
+        try assertTargetWithOnlyATestOutsideASuiteCounts { free, suite in
+            [
+                ParsedTestable(targetName: free, nodes: LegacyResultReader.droppingEmptyWrappers(
+                    beside: [testCase("free()")], in: [legacy(group("All tests", []))]
+                )),
+                ParsedTestable(targetName: suite, nodes: LegacyResultReader.droppingEmptyWrappers(
+                    beside: [], in: [legacy(group("All tests", [
+                        .group(group("\(suite).xctest", [
+                            .group(group(suite, [testCase("testOne()")])),
+                        ])),
+                    ]))]
+                )),
+            ]
+        }
+    }
+
+    func testModernTargetWithOnlyATestOutsideASuiteCountsAsAnother() throws {
+        try assertTargetWithOnlyATestOutsideASuiteCounts { free, suite in
+            let result = ModernResultReader(
+                client: TestsDocumentClient(document: """
+                {"devices": [{"deviceId": "D", "deviceName": "Mac", "osVersion": "1.0"}],
+                 "testNodes": [{"nodeType": "Test Plan", "name": "P", "children": [
+                  {"nodeType": "Unit test bundle", "name": "\(free)", "children": [
+                   {"nodeType": "Test Case", "name": "free()", "nodeIdentifier": "free()",
+                    "result": "Passed"}]},
+                  {"nodeType": "Unit test bundle", "name": "\(suite)", "children": [
+                   {"nodeType": "Test Suite", "name": "\(suite)", "children": [
+                    {"nodeType": "Test Case", "name": "testOne()",
+                     "nodeIdentifier": "\(suite)/testOne()", "result": "Passed"}]}]}]}]}
+                """),
+                payloadStore: nil,
+                faultCollector: FaultCollector()
+            ).read()
+            return try XCTUnwrap(result?.runs.first).testables
+        }
+    }
+
+    /// Targets are drawn in name order, so the names put each one first in turn.
+    private func assertTargetWithOnlyATestOutsideASuiteCounts(
+        _ targets: (_ free: String, _ suite: String) throws -> [ParsedTestable],
+        line: UInt = #line
+    ) throws {
+        XCTAssertEqual(
+            try outline(run(targets("AppTests", "CoreTests"))),
+            [["# AppTests", "free()", "# CoreTests", "CoreTests"]], line: line
+        )
+        XCTAssertEqual(
+            try outline(run(targets("CoreTests", "AppTests"))),
+            [["# AppTests", "AppTests", "# CoreTests", "free()"]], line: line
+        )
+    }
+
     /// Several devices or merged bundles are several runs, and only one is on
     /// screen at a time, so each goes by its own targets.
     func testEachRunDecidesForItself() throws {
@@ -267,6 +322,25 @@ final class WrapperGroupTests: XCTestCase {
 
 // MARK: - Helpers
 
+/// Answers the tests document and has nothing to say about any one test.
+private struct TestsDocumentClient: XCResultToolInvoking {
+    struct NoDetails: Error {}
+
+    let document: String
+    let bundleDescription = "Crafted.xcresult"
+
+    func run(_: [String]) throws -> Data {
+        throw NoDetails()
+    }
+
+    func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+        guard arguments == ["get", "test-results", "tests"] else {
+            throw NoDetails()
+        }
+        return try JSONDecoder().decode(type, from: Data(document.utf8))
+    }
+}
+
 private extension WrapperGroupTests {
     func testCase(_ name: String) -> ParsedNode {
         .testCase(SyntheticResult.testCase(
@@ -307,11 +381,15 @@ private extension WrapperGroupTests {
         )
     }
 
-    /// Each run's target labels, marked `#`, and suites, in page order.
+    /// Each run's target labels, marked `#`, suites and tests outside a suite,
+    /// in page order.
     func outline(_ runs: ParsedRun...) throws -> [[String]] {
         try SwiftSoup.parse(summary(runs).generatedHtmlReport())
             .select(".tests").array().map { view in
-                try view.select(".target-heading, .test-summary-group > p > .row-name").array()
+                try view.select("""
+                .target-heading, .test-summary-group > p > .row-name, \
+                .tests > .summary > .test-summary > p > .row-name
+                """).array()
                     .map { try ($0.hasClass("target-heading") ? "# " : "") + $0.text() }
             }
     }

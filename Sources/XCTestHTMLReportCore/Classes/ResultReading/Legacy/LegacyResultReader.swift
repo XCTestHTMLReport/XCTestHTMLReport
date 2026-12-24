@@ -97,24 +97,60 @@ struct LegacyResultReader: ResultReader {
             testables: plan.summaries.flatMap(\.testableSummaries).map { summary in
                 ParsedTestable(
                     targetName: summary.targetName ?? "",
-                    groups: summary.tests.map {
-                        Self.markingWrappers(parseGroup($0, iteration: iteration))
-                    }
+                    nodes: Self.droppingEmptyWrappers(
+                        beside: parseCases(summary.globalTests, iteration: iteration),
+                        in: summary.tests.map {
+                            Self.markingWrappers(parseGroup($0, iteration: iteration))
+                        }
+                    )
                 )
             }
         )
+    }
+
+    /// A target's top-level nodes: the tests outside any suite, then the
+    /// suites, which is the order `parseGroup` lists a suite's children in.
+    ///
+    /// Xcode writes "All tests" / "Selected tests" for the XCTest half of a
+    /// target even when it has none. The report counts a childless group as a
+    /// test, so beside tests that did run it would be one too many (#586). With
+    /// no such tests the placeholder stays, as before.
+    static func droppingEmptyWrappers(
+        beside cases: [ParsedNode], in groups: [ParsedGroup]
+    ) -> [ParsedNode] {
+        let kept = cases.isEmpty ? groups : groups.filter { group in
+            !["All tests", "Selected tests"].contains(group.name)
+                || !group.allTestCases.isEmpty
+                || !group.systemFailureGroups.isEmpty
+        }
+        return cases + kept.map { .group($0) }
     }
 
     func parseGroup(
         _ group: ActionTestSummaryGroup,
         iteration: (ActionTestMetadata) -> ParsedIteration
     ) -> ParsedGroup {
+        let cases = parseCases(group.subtests, iteration: iteration)
+        return ParsedGroup(
+            name: group.name ?? "---group-name-not-found---",
+            identifier: group.identifier ?? "---group-identifier-not-found---",
+            duration: group.duration,
+            children: cases + group.subtestGroups.map {
+                .group(parseGroup($0, iteration: iteration))
+            }
+        )
+    }
+
+    private func parseCases(
+        _ subtests: [ActionTestMetadata],
+        iteration: (ActionTestMetadata) -> ParsedIteration
+    ) -> [ParsedNode] {
         // Legacy lists each repetition as its own sibling metadata entry under
         // one identifier. Merge them here so the renderer sees one test case
         // with N iterations, which is what TestGroup.init used to do inline.
         var order: [String] = []
         var buckets: [String: [ActionTestMetadata]] = [:]
-        for metadata in group.subtests {
+        for metadata in subtests {
             let identifier = metadata.identifier ?? ""
             if buckets[identifier] == nil {
                 order.append(identifier)
@@ -122,7 +158,7 @@ struct LegacyResultReader: ResultReader {
             buckets[identifier, default: []].append(metadata)
         }
 
-        let cases: [ParsedNode] = order.map { identifier in
+        return order.map { identifier in
             let entries = buckets[identifier] ?? []
             // Repetition numbers are not necessarily distinct (older bundles
             // have none at all), so break ties on source position to keep this
@@ -151,15 +187,6 @@ struct LegacyResultReader: ResultReader {
                 )
             ))
         }
-
-        return ParsedGroup(
-            name: group.name ?? "---group-name-not-found---",
-            identifier: group.identifier ?? "---group-identifier-not-found---",
-            duration: group.duration,
-            children: cases + group.subtestGroups.map {
-                .group(parseGroup($0, iteration: iteration))
-            }
-        )
     }
 
     /// Marks the two levels Xcode wraps a target's XCTest suites in, given one
