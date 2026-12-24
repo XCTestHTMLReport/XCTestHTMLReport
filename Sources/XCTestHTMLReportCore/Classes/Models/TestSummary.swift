@@ -13,38 +13,18 @@ struct TestSummary: HTML {
     let testName: String
     /// The target's suites, and its tests that belong to none.
     let tests: [Test]
+    /// A failure anywhere fails the target. Otherwise it has a status only when
+    /// everything in it agrees, so the order of its tests never matters.
     var status: Status {
-        let currentTests = tests
-        var status: Status = .unknown
-
-        if currentTests.count == 0 {
+        let statuses = Set(tests.map(\.status))
+        if statuses.isEmpty {
             return .success
         }
-
-        // First, because the fold below forgets a failure that a skipped or
-        // expected failure follows.
-        if currentTests.contains(where: { $0.status == .failure }) {
+        if statuses.contains(.failure) {
             return .failure
         }
-
         // TODO: Include mixed status
-        status = currentTests.reduce(.unknown) { (accumulator: Status, test: Test) -> Status in
-            if accumulator == .unknown {
-                return test.status
-            }
-
-            if test.status == .failure {
-                return .failure
-            }
-
-            if test.status == .success {
-                return accumulator == .failure ? .failure : .success
-            }
-
-            return .unknown
-        }
-
-        return status
+        return statuses.count == 1 ? statuses.first ?? .unknown : .unknown
     }
 
     var allTests: [Test] {

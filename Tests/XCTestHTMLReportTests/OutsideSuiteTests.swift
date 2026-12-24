@@ -73,6 +73,7 @@ final class OutsideSuiteTests: XCTestCase {
                 .first { $0.name == "freeFunctionFails()" }
         )
         XCTAssertEqual(failed.state, .failed)
+        XCTAssertEqual(failed.classname, "freeFunctionFails()", "it has no class to name")
         XCTAssertTrue(failed.xmlString.contains("<failure"), failed.xmlString)
     }
 
@@ -94,22 +95,32 @@ final class OutsideSuiteTests: XCTestCase {
         XCTAssertEqual(nodes.map { $0["identifier"] as? String }, ["free()", "Suite"])
     }
 
-    /// With tests directly under a target, a skipped one can follow a failed
-    /// one there. The run is still a failed run.
-    func testAFailureOutsideASuiteFailsTheRunWhateverFollowsIt() {
-        for status: ParsedStatus in [.passed, .skipped, .expectedFailure] {
-            let summary = Summary(
-                parsedRuns: [run([
-                    .testCase(testCase("a()", .failed)), .testCase(testCase("b()", status)),
-                ])],
-                payloads: SyntheticResult.payloads,
-                renderingMode: .linking,
-                downsizeImagesEnabled: false,
-                downsizeScaleFactor: 0.5,
-                bundleNames: ["Synthetic"]
-            )
-            XCTAssertEqual(summary.runs.map(\.status), [.failure], "followed by \(status)")
-            XCTAssertEqual(summary.runs.map(\.numberOfTests), [2])
+    /// Tests directly under a target can have any mix of results there. What
+    /// the run reports must not depend on the order they come in.
+    func testRunStatusDoesNotDependOnTheOrderOfTestsOutsideASuite() {
+        let cases: [([ParsedStatus], Status)] = [
+            ([.failed, .passed], .failure),
+            ([.failed, .skipped], .failure),
+            ([.failed, .expectedFailure], .failure),
+            ([.passed, .skipped], .success),
+            ([.passed, .expectedFailure, .skipped], .success),
+            ([.skipped, .skipped], .skipped),
+        ]
+        for (statuses, expected) in cases {
+            for ordered in [statuses, statuses.reversed()] {
+                let summary = Summary(
+                    parsedRuns: [run(ordered.enumerated().map { index, status in
+                        .testCase(testCase("test\(index)()", status))
+                    })],
+                    payloads: SyntheticResult.payloads,
+                    renderingMode: .linking,
+                    downsizeImagesEnabled: false,
+                    downsizeScaleFactor: 0.5,
+                    bundleNames: ["Synthetic"]
+                )
+                XCTAssertEqual(summary.runs.map(\.status), [expected], "\(ordered)")
+                XCTAssertEqual(summary.runs.map(\.numberOfTests), [statuses.count])
+            }
         }
     }
 
