@@ -143,9 +143,9 @@ final class RunSummaryTests: XCTestCase {
     /// Both times are written in the shape the differential compares with a
     /// rounding allowance, or the cross-backend comparison goes red on
     /// whichever runner is slow enough to cross a rounding boundary. Test
-    /// time inherits a divergence — a parameterized Swift Testing case reports
-    /// a different duration on each backend (#477) — and Duration is each
-    /// backend's own floating-point subtraction of the same two instants.
+    /// time inherits a difference — the two formats measure a repeated test
+    /// independently — and Duration is each backend's own floating-point
+    /// subtraction of the same two instants.
     ///
     /// Asserted against `KnownLossMasker` itself rather than by reading the
     /// regex and believing it. That distinction is the whole point: the shape

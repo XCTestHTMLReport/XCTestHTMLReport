@@ -53,6 +53,25 @@ struct ModernResultReader: ResultReader {
             .compactMap(\.name)
     }
 
+    /// How long a parameterized test's argument runs took together, or `nil`
+    /// where the document times none of them.
+    ///
+    /// The test's own `durationInSeconds` is their average (#477), so a test
+    /// with three argument sets would show a third of the time legacy adds up.
+    /// An argument set that ran more than once — retried, or in a merged
+    /// bundle — has no duration itself, only its `Repetition` children have.
+    static func argumentsDuration(of node: TestNode) -> TimeInterval? {
+        let durations = (node.children ?? [])
+            .filter { $0.nodeType == "Arguments" }
+            .flatMap { argument -> [TestNode] in
+                let repetitions = (argument.children ?? [])
+                    .filter { $0.nodeType == "Repetition" }
+                return repetitions.isEmpty ? [argument] : repetitions
+            }
+            .compactMap(\.durationInSeconds)
+        return durations.isEmpty ? nil : durations.reduce(0, +)
+    }
+
     func read() -> ParsedResult? {
         do {
             let tests = try client.json(
@@ -247,7 +266,7 @@ struct ModernResultReader: ResultReader {
         return ParsedIteration(
             iterationNumber: number,
             status: status,
-            duration: node.durationInSeconds ?? 0,
+            duration: Self.argumentsDuration(of: node) ?? node.durationInSeconds ?? 0,
             activities: hoistingFailureRows(joined),
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status

@@ -60,10 +60,9 @@ enum KnownLossMasker {
     /// `render` with each `(N.NNs)` written as `reference` writes it, where
     /// the two are at most one display step (0.01s) apart.
     ///
-    /// The two formats measure a repetition independently, and add up a
-    /// parameterized test differently (#477), so a duration can differ by about
-    /// a millisecond and land on either side of a rounding boundary. Anything
-    /// further apart is a real difference and is left to fail the comparison,
+    /// The two formats measure a repetition independently, so a duration can
+    /// differ by about a millisecond and land on either side of a rounding
+    /// boundary. Anything further apart is a real difference and is left to fail the comparison,
     /// as are all of them when the renders hold different numbers of durations.
     static func reconcilingDurations(in render: String, with reference: String) -> String {
         guard let regex = try? NSRegularExpression(pattern: #"\((\d+\.\d+)s\)"#) else {

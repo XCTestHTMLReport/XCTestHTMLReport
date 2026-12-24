@@ -195,9 +195,9 @@ equality.
 
 **Class 3 — independent measurement:** a `duration` agrees to within about a
 millisecond per run of the test but is **not** byte-identical, because the two
-formats report it from different documents. A parameterized Swift Testing test
-can differ by more: legacy adds up its argument runs and modern does not (#477).
-A group's `duration` inherits whatever its tests differ by. These limits do
+formats report it from different documents. On both, a parameterized Swift
+Testing test lasts as long as all its argument runs together. A group's
+`duration` inherits whatever its tests differ by. These limits do
 not hold for a bundle with results from several devices, where modern reports
 the average of all the test's runs on all devices
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every

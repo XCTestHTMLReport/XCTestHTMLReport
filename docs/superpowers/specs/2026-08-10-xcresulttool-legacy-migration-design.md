@@ -747,9 +747,13 @@ The last generation localises it: the whole gap sits in repetition 0
 bit-identical. Sibling leaves in the same bundle — `testJustPass()`,
 `testJustFail()`, `testInUnknownState()` — agree exactly in every generation.
 
-**This is a property of the formats, not a bug, and it is not #477.** #477 is
-structural and closable: legacy sums a parameterized case's argument
-executions and modern does not, so one of the two can be changed to match.
+**This is a property of the formats, not a bug, and it is not #477.** #477 was
+structural: legacy summed a parameterized case's argument executions and the
+modern reader took the node's own duration, which is their average.
+
+*Amended 2026-12-23 (#477):* the modern reader now sums the `Arguments` nodes'
+durations, or those of the `Repetition` nodes inside them, so the two agree.
+
 Here there is nothing to change — the arithmetic already agrees, and a
 renderer cannot make two independent measurements of the same repetition
 round to the same microsecond. Exact equality is not something either format
