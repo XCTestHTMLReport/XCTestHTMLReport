@@ -44,8 +44,9 @@ enum ReportLinks {
 
     /// Escapes the characters that would end or corrupt a relative URL's
     /// path: `%` (the escape character itself), `#` (starts a fragment) and
-    /// `?` (starts a query). Nothing else is touched — spaces, quotes and
-    /// non-ASCII work unescaped in `src` and `href`, and leaving them alone is
+    /// `?` (starts a query), and a `:` before the first `/`, which would make
+    /// what precedes it a URL scheme. Nothing else is touched — spaces, quotes
+    /// and non-ASCII work unescaped in `src` and `href`, and leaving them alone is
     /// what keeps a report of an ordinary bundle byte-identical. `/` is a
     /// separator, never part of a segment here, so it is left alone too.
     ///
@@ -57,12 +58,16 @@ enum ReportLinks {
         // Unicode scalars, not `Character`s: a `#` followed by a combining
         // mark is one grapheme cluster, which would never equal "#".
         var encoded = String.UnicodeScalarView()
+        var isFirstSegment = true
         for scalar in path.unicodeScalars {
             switch scalar {
             case "%": encoded.append(contentsOf: "%25".unicodeScalars)
             case "#": encoded.append(contentsOf: "%23".unicodeScalars)
             case "?": encoded.append(contentsOf: "%3F".unicodeScalars)
-            default: encoded.append(scalar)
+            case ":" where isFirstSegment: encoded.append(contentsOf: "%3A".unicodeScalars)
+            default:
+                isFirstSegment = isFirstSegment && scalar != "/"
+                encoded.append(scalar)
             }
         }
         return String(encoded)

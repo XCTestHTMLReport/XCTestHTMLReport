@@ -71,10 +71,9 @@ final class PlaceholderOrderTests: XCTestCase {
     /// controls.
     ///
     /// Closing the class outright means substituting in a single pass that
-    /// never rescans what it inserted. That is a property of the whole `HTML`
-    /// seam — every template in the report is filled the same way, and has
-    /// been since long before A3a — so it is a change to the seam rather than
-    /// to this renderer. Until then this is the boundary, and it is asserted:
+    /// never rescans what it inserted, as `HTML.html` does. The picker still
+    /// fills its templates by a chain of replacements, so this is the
+    /// boundary, and it is asserted:
     /// garbled text is inside it, a control is not.
     func testTheOneReachablePlaceholderCanStillOnlyInsertText() {
         let html = currentDeviceNamedRunHTML()
@@ -138,6 +137,18 @@ final class PlaceholderOrderTests: XCTestCase {
             occurrences(of: "testOrdinary()", in: html), 1,
             "and the tree must not be pulled into the log by a line that "
                 + "spells its placeholder"
+        )
+    }
+
+    /// A template is filled in one pass, whatever the values say. Each value
+    /// names the other's placeholder, so filling them one after the other
+    /// goes wrong in either order.
+    func testAValueThatReadsLikeAPlaceholderIsShownAsWritten() {
+        XCTAssertEqual(
+            "<p>[[A]] [[B]] [[A]] [[C]] [[</p>".fillingPlaceholders(
+                with: ["A": "one [[B]]", "B": "two [[A]]"]
+            ),
+            "<p>one [[B]] two [[A]] one [[B]] [[C]] [[</p>"
         )
     }
 
