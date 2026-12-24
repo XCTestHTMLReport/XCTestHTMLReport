@@ -76,10 +76,9 @@ extension DifferentialTests {
     /// Every suite's duration, compared across the two readers on the model:
     /// tighter than the rendered comparison, which allows one display step.
     ///
-    /// The one suite holding #477's test is left out: its total inherits that
-    /// test's divergence. The rest are bounded per execution for the reason
-    /// `repetitionDurationTolerancePerIteration` gives — a suite's total is a
-    /// sum of the same independently measured repetitions.
+    /// Bounded per execution for the reason
+    /// `repetitionDurationTolerancePerIteration` gives: a suite's total is a sum of the same
+    /// independently measured repetitions.
     func testSuiteDurationsAgreeAcrossBackends() throws {
         try requireBothBackends()
         for fixture in Self.fixtures {
@@ -117,11 +116,6 @@ extension DifferentialTests {
             .flatMap(\.testSummaries)
             .flatMap(\.tests)
             .flatMap(walk)
-            .filter { group in
-                !group.descendantSubTests.contains {
-                    $0.identifier.hasPrefix(Self.divergentDurationIdentifier)
-                }
-            }
         let keyed = Dictionary(
             comparable.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first }
         )

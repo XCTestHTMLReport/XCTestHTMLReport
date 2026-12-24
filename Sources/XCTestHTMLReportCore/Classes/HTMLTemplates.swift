@@ -2967,10 +2967,10 @@ struct HTMLTemplates
   /// The run's two times (#541), each written `Label (5.04s)` — a label, then
   /// the value parenthesised in its own element. The parentheses are not
   /// decoration: `(N.NNs)` is the shape in which the differential allows a
-  /// duration one rounding step. Test time needs that because a
-  /// parameterized Swift Testing case reports a different duration on each
-  /// backend; Duration because each backend converts the same stored start
-  /// to a `Date` its own way. Writing either in any other shape would
+  /// duration one rounding step. Test time needs that because the
+  /// two formats measure a repeated test independently; Duration because
+  /// each backend converts the same stored start to a `Date` its own way.
+  /// Writing either in any other shape would
   /// have it compared exactly and turn the differential red on a slow
   /// enough runner. `RunSummaryTests` asserts against the masker that this
   /// actually holds, rather than assuming it.

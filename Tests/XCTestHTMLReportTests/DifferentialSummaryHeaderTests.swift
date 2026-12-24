@@ -11,31 +11,13 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 extension DifferentialTests {
-    /// The one leaf duration the summary header's total is allowed to inherit
-    /// a divergence from (#477).
-    ///
-    /// Legacy merges a parameterized Swift Testing case's argument executions
-    /// into iterations and so sums their durations; the modern reader reports
-    /// the node's own value. Measured on CI's `TestResults`: 0.001268s against
-    /// 0.000423s, three argument sets. This one is *structural* — the two
-    /// readers assemble the number differently, so one of them can be changed
-    /// to match, which is what #477 is for. Contrast the repetition case
-    /// below, which is not structural and has no fix.
-    ///
-    /// Narrower than `testXCTestCaseDurationsAgreeAcrossBackends`'s blanket
-    /// `SwiftTestingSuite/` filter on purpose — the non-parameterized Swift
-    /// Testing cases do agree, and this pins them. Delete this constant, and
-    /// the `filter` that reads it, when #477 lands.
-    static let divergentDurationIdentifier =
-        "SwiftTestingSuite/parameterizedAddition"
-
     /// How far apart a *repeated* leaf's two durations may sit, per repetition.
     ///
-    /// This is not the same phenomenon as #477 and is not a bug to be fixed.
-    /// Both backends already sum repetitions by construction (design answer 8),
-    /// so there is no structural divergence left to close: what remains is that
-    /// the two formats *measure and report the same repetition independently*,
-    /// each rounding to its own microsecond-scale value. Exact equality is not
+    /// This is not a bug to be fixed. Both backends already sum repetitions by
+    /// construction (design answer 8), so there is no structural divergence
+    /// left to close: what remains is that the two formats *measure and report
+    /// the same repetition independently*, each rounding to its own
+    /// microsecond-scale value. Exact equality is not
     /// something either format promises for a repetition duration, and no
     /// renderer-side change can make it true.
     ///
@@ -78,19 +60,18 @@ extension DifferentialTests {
     /// `testXCTestCaseDurationsAgreeAcrossBackends` exists.
     ///
     /// The header's Test time is deliberately not compared as a total: it sums
-    /// leaves, and one leaf diverges (#477), so the total inherits that
-    /// divergence. The header therefore writes it in the parenthesised
-    /// `(N.NNs)` shape `KnownLossMasker.reconcilingDurations` reads, and
+    /// leaves, and a repeated leaf is measured by each format independently,
+    /// so the total inherits that difference. The header therefore writes it in
+    /// the parenthesised `(N.NNs)` shape
+    /// `KnownLossMasker.reconcilingDurations` reads, and
     /// `RunSummaryTests.testTheHeadersTimesAreWrittenInAMaskedShape` proves
     /// that against the masker. Duration *is* compared, span by span — see
     /// `assertActionSpansAgree`.
     ///
     /// What is asserted for Test time instead is stronger and does not rot: every leaf
-    /// duration except that one identifier must agree *exactly* — unless the
-    /// run repeated the leaf, in which case it must agree within the bound
-    /// above, for the reason stated there — and every status bucket must
-    /// match. When #477 converges the two backends the exclusion becomes
-    /// unnecessary, and the constant above says so.
+    /// duration must agree *exactly* — unless the run repeated the leaf, in
+    /// which case it must agree within the bound above, for the reason stated
+    /// there — and every status bucket must match.
     func testSummaryHeaderNumbersAgreeAcrossBackends() throws {
         try requireBothBackends()
         var repeatedLeavesCompared = 0
@@ -189,11 +170,11 @@ extension DifferentialTests {
     private func assertLeafDurationsAgree(
         fixture: String, legacy: Summary, modern: Summary
     ) -> Int {
-        let legacyLeaves = keyedByIdentifier(comparableLeaves(of: legacy), fixture)
-        let modernLeaves = keyedByIdentifier(comparableLeaves(of: modern), fixture)
+        let legacyLeaves = keyedByIdentifier(legacy.runs.flatMap(\.allTests), fixture)
+        let modernLeaves = keyedByIdentifier(modern.runs.flatMap(\.allTests), fixture)
         XCTAssertFalse(
             legacyLeaves.isEmpty,
-            "\(fixture): no leaves left to compare — the exclusion is too broad"
+            "\(fixture): no leaves to compare"
         )
         XCTAssertEqual(
             Set(legacyLeaves.keys), Set(modernLeaves.keys),
@@ -218,6 +199,16 @@ extension DifferentialTests {
                 "\(fixture): \(identifier) has a different number of "
                     + "repetitions on each backend"
             )
+            // Each argument run is stated identically by both formats, but not
+            // always in the same order, and a sum of floating-point numbers
+            // depends on the order in its last bits.
+            if count == 1, legacyLeaf.executionCount > 1 {
+                XCTAssertEqual(
+                    legacyLeaf.duration, modernLeaf.duration, accuracy: 1e-9,
+                    "\(fixture): \(identifier)'s argument runs add up differently (#477)"
+                )
+                continue
+            }
             guard count > 1 else {
                 exactLegacy[identifier] = legacyLeaf.duration
                 exactModern[identifier] = modernLeaf.duration
@@ -233,22 +224,13 @@ extension DifferentialTests {
             )
         }
         // Exact, not within a tolerance, for everything the run ran once. A
-        // tolerance here is what let the #477 divergence through in the first
-        // place: it was 0.85ms, well inside any accuracy anyone would have
-        // picked.
+        // tolerance here would have let the #477 divergence through: it was
+        // 0.85ms, well inside any accuracy anyone would have picked.
         XCTAssertEqual(
             exactLegacy, exactModern,
-            "\(fixture): a single-run leaf duration outside the one declared "
-                + "divergence differs between backends"
+            "\(fixture): a single-run leaf duration differs between backends"
         )
         return repeatedLeaves
-    }
-
-    /// Every leaf whose duration the two backends are expected to agree on —
-    /// so, all of them but #477's.
-    private func comparableLeaves(of summary: Summary) -> [Test] {
-        summary.runs.flatMap(\.allTests)
-            .filter { !$0.identifier.hasPrefix(Self.divergentDurationIdentifier) }
     }
 
     /// The same leaves keyed for comparison, failing rather than dropping if

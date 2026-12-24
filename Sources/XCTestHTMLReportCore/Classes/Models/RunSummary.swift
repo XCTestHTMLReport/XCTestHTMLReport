@@ -34,27 +34,14 @@
 //    would count those tests again.
 //
 //    Summing leaves does not make the total backend-identical, and this file
-//    does not pretend otherwise. Two leaf-level divergences reach it, and they
-//    are different in kind:
-//
-//    1. *Structural, and fixable.* A parameterized Swift Testing case, where
-//       legacy sums the argument executions and modern reports the node's own
-//       value (measured on CI's TestResults: `parameterizedAddition(value:)`
-//       at 0.001268s legacy against 0.000423s modern, carrying a 0.85ms
-//       difference into a 5.04s total). This one predates the header: answer 8
-//       of the migration design already solved the identical problem for
-//       *repetitions* by summing in the renderer, and nobody applied it to
-//       *arguments* when answer 6 added them. The follow-up issue named in
-//       `DifferentialTests.testSummaryHeaderNumbersAgreeAcrossBackends` closes
-//       it, and takes that test's by-name exclusion out with it.
-//
-//    2. *Measurement, and permanent.* A leaf the run repeated can differ by
-//       microseconds, because the two formats measure and report the same
-//       repetition independently — 144µs on `RetryTests/testRetryOnFailure()`
-//       in one fixture generation, 0 in another, all of it in a single
-//       repetition. The summing is already common to both readers, so there is
-//       nothing here to converge. The migration spec records it as a measured
-//       format property under Verification.
+//    does not pretend otherwise. A leaf the run repeated can differ by
+//    microseconds, because the two formats measure and report the same
+//    repetition independently — 144µs on `RetryTests/testRetryOnFailure()`
+//    in one fixture generation, 0 in another, all of it in a single
+//    repetition. The summing is already common to both readers, so there is
+//    nothing to converge. The migration spec records it as a measured format
+//    property under Verification. (A parameterized Swift Testing case used to
+//    differ too, by far more: #477.)
 //
 //    Test time is what this header called Duration until #541. It is not
 //    the time the run took: it leaves out everything around the tests, and
@@ -63,13 +50,12 @@
 //    is now labelled for what it measures and stated beside Duration, not in
 //    place of it.
 //
-//    Either divergence alone is why the total is rendered `Test time (5.04s)` —
+//    That difference is why the total is rendered `Test time (5.04s)` —
 //    parenthesised, the shape in which the differential allows for rounding —
 //    rather than in one that would be compared exactly and fail it
-//    intermittently, on whichever runner happened to be slow enough to cross
-//    a rounding boundary. Note it follows that closing the issue in (1) does
-//    **not** free the total to be written in any shape: (2) keeps this one
-//    necessary for as long as a repeated test can land in a report.
+//    intermittently, whenever it happened to cross a rounding boundary. It
+//    keeps that shape necessary for as long as a repeated test can land in a
+//    report.
 //
 //  The header states how long the run took, not when it started. The start
 //  is in `ParsedResult.actionSpans` now, but a date in the header would be the one
