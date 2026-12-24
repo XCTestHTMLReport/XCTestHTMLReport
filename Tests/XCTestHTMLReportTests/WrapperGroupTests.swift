@@ -173,6 +173,70 @@ final class WrapperGroupTests: XCTestCase {
         )
     }
 
+    /// Beside another target the label is what says where one ends, so it stays
+    /// even when it repeats the suite below it. Targets are drawn in name
+    /// order, so the two cases put that target second and first.
+    func testTargetNameStaysBesideAnotherTarget() throws {
+        let suites = [
+            group("LoginTests", [testCase("testLogin()")]),
+            group("CartTests", [testCase("testCart()")]),
+        ]
+        func only(_ name: String) -> ParsedTestable {
+            ParsedTestable(targetName: name, groups: [group(name, [testCase("testOne()")])])
+        }
+
+        XCTAssertEqual(
+            try outline(run([
+                ParsedTestable(targetName: "AppTests", groups: suites), only("AppUITests"),
+            ])),
+            [["# AppTests", "LoginTests", "CartTests", "# AppUITests", "AppUITests"]]
+        )
+        XCTAssertEqual(
+            try outline(run([
+                only("AppTests"), ParsedTestable(targetName: "AppUITests", groups: suites),
+            ])),
+            [["# AppTests", "AppTests", "# AppUITests", "LoginTests", "CartTests"]]
+        )
+        XCTAssertEqual(
+            try outline(run([only("AppTests"), only("AppUITests")])),
+            [["# AppTests", "AppTests", "# AppUITests", "AppUITests"]]
+        )
+        XCTAssertEqual(
+            try outline(run([only("AppTests"), only("AppTests")])),
+            [["# AppTests", "AppTests", "# AppTests", "AppTests"]],
+            "one target run under two test plan configurations is two blocks"
+        )
+    }
+
+    /// A target that draws no row leaves nothing to tell the other one from.
+    func testTargetWithNoRowsDoesNotCountAsAnother() throws {
+        XCTAssertEqual(
+            try outline(run([
+                ParsedTestable(targetName: "AppTests", groups: []),
+                ParsedTestable(
+                    targetName: "AppUITests",
+                    groups: [group("AppUITests", [testCase("testOne()")])]
+                ),
+            ])),
+            [["AppUITests"]]
+        )
+    }
+
+    /// Several devices or merged bundles are several runs, and only one is on
+    /// screen at a time, so each goes by its own targets.
+    func testEachRunDecidesForItself() throws {
+        let unit = ParsedTestable(
+            targetName: "AppTests", groups: [group("AppTests", [testCase("testOne()")])]
+        )
+        let ui = ParsedTestable(
+            targetName: "AppUITests", groups: [group("AppUITests", [testCase("testTwo()")])]
+        )
+        XCTAssertEqual(
+            try outline(run([unit, ui]), run([unit]), run([ui])),
+            [["# AppTests", "AppTests", "# AppUITests", "AppUITests"], ["AppTests"], ["AppUITests"]]
+        )
+    }
+
     func testTargetNameIsEscaped() {
         let html = summary([group("S", [testCase("t()")])], target: "<b>&").generatedHtmlReport()
         XCTAssertTrue(html.contains("<p class=\"target-heading\">&lt;b&gt;&amp;</p>"))
@@ -231,13 +295,30 @@ private extension WrapperGroupTests {
     }
 
     func summary(_ groups: [ParsedGroup], target: String = "AppTests") -> Summary {
+        summary([run([ParsedTestable(targetName: target, groups: groups)])])
+    }
+
+    func run(_ testables: [ParsedTestable]) -> ParsedRun {
         let base = SyntheticResult.parsedRun
-        return Summary(
-            parsedRuns: [ParsedRun(
-                destination: base.destination,
-                logReference: base.logReference,
-                testables: [ParsedTestable(targetName: target, groups: groups)]
-            )],
+        return ParsedRun(
+            destination: base.destination,
+            logReference: base.logReference,
+            testables: testables
+        )
+    }
+
+    /// Each run's target labels, marked `#`, and suites, in page order.
+    func outline(_ runs: ParsedRun...) throws -> [[String]] {
+        try SwiftSoup.parse(summary(runs).generatedHtmlReport())
+            .select(".tests").array().map { view in
+                try view.select(".target-heading, .test-summary-group > p > .row-name").array()
+                    .map { try ($0.hasClass("target-heading") ? "# " : "") + $0.text() }
+            }
+    }
+
+    func summary(_ runs: [ParsedRun]) -> Summary {
+        Summary(
+            parsedRuns: runs,
             payloads: SyntheticResult.payloads,
             renderingMode: .linking,
             downsizeImagesEnabled: false,

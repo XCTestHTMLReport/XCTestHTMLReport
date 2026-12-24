@@ -174,6 +174,31 @@ test('the target heading filters, hides and returns with its suites', async ({ p
   expect(await visible()).toBe(all);
 });
 
+// With two targets, each label goes and returns with its own rows only.
+test('each target heading follows its own rows', async ({ page }) => {
+  await page.goto(reportURL.replace('report.html', 'report-targets.html'));
+
+  const scope = '#view-tests .run-view.active';
+  const headings = page.locator(`${scope} .target-heading:visible`);
+  const field = page.locator(`${scope} .tests-filter`);
+  const both = ['SyntheticTests', 'SyntheticUITests'];
+  await expect(headings).toHaveText(both);
+
+  await field.fill('testLaunches');
+  await expect(headings).toHaveText(['SyntheticUITests']);
+  await field.fill('testPasses');
+  await expect(headings).toHaveText(['SyntheticTests']);
+  await field.fill('SyntheticUITests');
+  await expect(headings).toHaveText(['SyntheticUITests']);
+  await field.fill('');
+  await expect(headings).toHaveText(both);
+
+  await page.locator('.pill', { hasText: /^Failed \(\d+\)$/ }).click();
+  await expect(headings).toHaveText(['SyntheticTests']);
+  await page.locator('.pill', { hasText: /^All \(\d+\)$/ }).click();
+  await expect(headings).toHaveText(both);
+});
+
 // A suite whose every row a filter hid must go with them, however deep it is.
 // The pass A3b replaces bailed out on any group holding a sub-group, so a suite
 // holding only other suites survived every filter as an empty heading.

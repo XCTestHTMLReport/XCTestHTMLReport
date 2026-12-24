@@ -11,6 +11,8 @@ import Foundation
 struct TestSummary: HTML {
     let uuid: String
     let testName: String
+    /// Whether this is the only target its run shows. See `targetHeading`.
+    let isOnlyTarget: Bool
     let tests: [TestGroup]
     var status: Status {
         let currentTests = tests
@@ -52,6 +54,7 @@ struct TestSummary: HTML {
 
     init(
         testable: ParsedTestable,
+        isOnlyTarget: Bool,
         identifierPath: IdentifierPath,
         file: PayloadProviding,
         renderingMode: Summary.RenderingMode,
@@ -62,6 +65,7 @@ struct TestSummary: HTML {
         let path = identifierPath.appending(targetName)
         uuid = path.identifier
         testName = targetName
+        self.isOnlyTarget = isOnlyTarget
         // TODO: Reduce this with iterations & accum with hashmap
         tests = testable.groups.enumerated().map { index, group in
             TestGroup(
@@ -88,10 +92,15 @@ struct TestSummary: HTML {
     }
 
     /// The target's name above its suites, because the `<target>.xctest` level
-    /// that used to state it is no longer drawn (#267). Left out when the only
-    /// row below already reads the same, as it does in a template project.
+    /// that used to state it is no longer drawn (#267). Left out when the run's
+    /// only target holds one row that already reads the same, as it does in a
+    /// template project. Next to another target the label stays: without it
+    /// the row would read as one more suite of the target above.
     private func targetHeading(above rows: [Test]) -> String {
-        guard !testName.isEmpty, !rows.isEmpty, rows.map(\.title) != [testName] else {
+        guard !testName.isEmpty, !rows.isEmpty else {
+            return ""
+        }
+        if isOnlyTarget, rows.map(\.title) == [testName] {
             return ""
         }
         return HTMLTemplates.targetHeading
