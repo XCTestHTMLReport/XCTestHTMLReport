@@ -92,7 +92,24 @@ extension ModernResultReader {
             // be a fabricated number, and it would make the two backends agree
             // by inventing data rather than by sharing it.
             duration: node.durationInSeconds ?? 0,
-            children: children
+            children: children,
+            isWrapper: Self.isWrapper(node)
         )
+    }
+
+    /// The one wrapper level this format still carries: the test bundle of an
+    /// Xcode 13.4 bundle, whose name is "" (#267).
+    ///
+    /// The URL is what says no suite is behind it. A suite's ends in its type
+    /// name whatever its display name is; this one ends in the empty name. A
+    /// node holding anything but suites and tests, a failure message for one,
+    /// is not a wrapper.
+    static func isWrapper(_ node: TestNode) -> Bool {
+        let children = node.children ?? []
+        return node.nodeType == "Test Suite"
+            && node.name?.isEmpty == true
+            && node.nodeIdentifierURL?.hasSuffix("/") == true
+            && !children.isEmpty
+            && children.allSatisfy { ["Test Suite", "Test Case"].contains($0.nodeType) }
     }
 }

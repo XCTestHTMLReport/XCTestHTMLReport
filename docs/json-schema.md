@@ -176,8 +176,9 @@ positions — deeper documents, never different keys.) Value differences fall
 into exactly two classes;
 anything outside them is a reader bug, not a permitted variance.
 
-**Class 1 — the four declared render-level losses** (the same allow-list the
-HTML differential holds both backends to):
+**Class 1 — four declared format losses** (the allow-list the HTML
+differential holds both backends to, plus `wrapperGroups`: the HTML report does
+not draw those levels, and this document keeps them):
 
 | Rule | Where it shows in this schema |
 | --- | --- |

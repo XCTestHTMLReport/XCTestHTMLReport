@@ -34,6 +34,8 @@ public struct TestGroup: Test {
     let identifier: String
     let nodeKind: NodeKind = .group
     let duration: TimeInterval
+    /// See `ParsedGroup.isWrapper`.
+    let isWrapper: Bool
     var status: Status {
         if subTests.allSatisfy({ $0.status == .success }) {
             return .success
@@ -84,6 +86,7 @@ public struct TestGroup: Test {
         title = group.name
         identifier = group.identifier
         duration = group.duration
+        isWrapper = group.isWrapper
         uuid = identifierPath.appending(identifier).identifier
 
         Logger.substep("Initializing TestGroup \(identifier)")
@@ -149,6 +152,16 @@ public struct TestGroup: Test {
 }
 
 extension TestGroup {
+    /// The rows the HTML report draws for this group: itself, or what it holds
+    /// when it is a level Xcode added. Rendering only. The model keeps every
+    /// level, so counts, element ids, `--json` and JUnit are unaffected.
+    var rows: [Test] {
+        guard isWrapper, !subTests.isEmpty else {
+            return [self]
+        }
+        return subTests.flatMap { ($0 as? TestGroup)?.rows ?? [$0] }
+    }
+
     var htmlPlaceholderValues: [String: String] {
         [
             "UUID": uuid,

@@ -271,7 +271,8 @@ avoid:
   the issue type.
 - **Wrapper groups.** Legacy nests two extra levels
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
-  format does not have; the modern reader renders the natural flat tree.
+  format does not have. The HTML report draws neither, on either reader; they
+  appear in `--json` output only.
 - **Group durations.** The new format reports no duration for test suites
   and bundles, so the modern reader shows `(0.00s)` where legacy shows a
   real value.

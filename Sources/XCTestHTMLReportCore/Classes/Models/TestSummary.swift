@@ -70,10 +70,22 @@ struct TestSummary: HTML {
     var htmlTemplate = HTMLTemplates.testSummary
 
     var htmlPlaceholderValues: [String: String] {
-        [
+        let rows = tests.flatMap(\.rows)
+        return [
             "UUID": uuid,
-            "TESTS": tests.accumulateHtml(),
+            "TESTS": rows.reduce(targetHeading(above: rows)) { $0 + $1.html },
         ]
+    }
+
+    /// The target's name above its suites, because the `<target>.xctest` level
+    /// that used to state it is no longer drawn (#267). Left out when the only
+    /// row below already reads the same, as it does in a template project.
+    private func targetHeading(above rows: [Test]) -> String {
+        guard !testName.isEmpty, !rows.isEmpty, rows.map(\.title) != [testName] else {
+            return ""
+        }
+        return HTMLTemplates.targetHeading
+            .replacingOccurrences(of: "[[TARGET_NAME]]", with: testName.stringByEscapingXMLChars)
     }
 }
 

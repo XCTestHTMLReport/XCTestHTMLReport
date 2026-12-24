@@ -11,12 +11,13 @@
 //
 
 import Foundation
-import SwiftSoup
 
 enum KnownLossMasker {
-    /// Four, not five. `activityTypeClasses` was removed by decision 2: with no
+    /// Three, not five. `activityTypeClasses` was removed by decision 2: with no
     /// `activityType` in the port, both backends render the same thing and there
-    /// is nothing to mask.
+    /// is nothing to mask. `wrapperGroups` went the same way with #267: the
+    /// report draws no wrapper level on either backend. The levels are still in
+    /// `--json`, where `JsonClassMask` accounts for them.
     ///
     /// `durations` stays. An earlier revision deleted it too, on the premise
     /// that removing `ParsedActivity.finish` removed all duration divergence.
@@ -26,7 +27,6 @@ enum KnownLossMasker {
         "durations",
         "attachmentDisplayNames",
         "failureTitlePrefix",
-        "wrapperGroups",
     ]
 
     static func mask(_ html: String, rules: [String]) -> String {
@@ -36,9 +36,8 @@ enum KnownLossMasker {
         }
         // Canonicalize line shape before comparing. Template concatenation
         // joins adjacent sibling blocks onto one line (`</div>  <div …>`), and
-        // *which* boundaries join depends on nesting depth — so the same DOM
-        // can line-break differently across backends once the wrapper levels
-        // are unwrapped. Splitting adjacent tags onto their own lines removes
+        // *which* boundaries join depends on what precedes them. Splitting adjacent tags onto their
+        // own lines removes
         // the artifact symmetrically without touching content; the earlier
         // rules have already masked every unescaped text line this could
         // otherwise bite (attachment names). Then collapse the whitespace-only
@@ -136,58 +135,6 @@ enum KnownLossMasker {
                 html, #"[A-Za-z ]+ at [^\s:]+:\d+:\s*"#, with: ""
             )
             return replace(legacyStripped, #"[\w.+-]+\.swift:\d+:\s*"#, with: "")
-        case "wrapperGroups":
-            // Legacy-only wrapper levels: `Selected tests` / `All tests` and
-            // `<target>.xctest`. Dropping only the heading *line* leaves the
-            // wrapper's div skeleton and its closing tag behind (measured:
-            // 12 residual lines per fixture), so the rule is structural — it
-            // removes the wrapper element's own heading and hoists its
-            // children, which also removes the matching close. Serialization
-            // preserves the original whitespace (`prettyPrint(false)`), so
-            // the other rules' line anchors survive; both renders pass
-            // through the same parse-serialize path, so any parser
-            // normalisation applies symmetrically.
-            //
-            // That symmetry needs source reuse off. SwiftSoup's default
-            // serializer copies the source bytes of whatever was not edited,
-            // and what counts as edited changed in 2.13.9: the modern render,
-            // which has no wrapper to remove, started coming back with its
-            // document shell (`<html>`, `<head>`, `</body>`) as written, while
-            // the legacy one's was rebuilt. Six lines differed from edit
-            // history alone. Re-serializing every node compares the parsed
-            // trees exactly, whichever render was edited, at the cost of not
-            // comparing source spellings of the same tree (`'a'` and `"a"`,
-            // `&#38;` and `&amp;`). Both renders come from one template and one
-            // escaper, so those cannot differ by reader.
-            do {
-                let document = try SwiftSoup.parse(html)
-                document.outputSettings().prettyPrint(pretty: false)
-                for group in try document.select("div.test-summary-group").array() {
-                    guard let heading = group.children().first(where: { $0.tagName() == "p" })
-                    else {
-                        continue
-                    }
-                    let title = try heading.text()
-                    let isWrapper = title.hasPrefix("All tests (")
-                        || title.hasPrefix("Selected tests (")
-                        || title.contains(".xctest (")
-                    guard isWrapper else {
-                        continue
-                    }
-                    for child in group.children()
-                        where child.tagName() == "span" || child.tagName() == "p"
-                    {
-                        try child.remove()
-                    }
-                    try group.unwrap()
-                }
-                let bytes = try document.outerHtmlUTF8WithoutSourceReuse()
-                return String(bytes: bytes, encoding: .utf8) ?? html
-            } catch {
-                // An unparseable report would mask nothing and fail the
-                // differential loudly, which is the right failure mode.
-                return html
-            }
         default:
             return html
         }

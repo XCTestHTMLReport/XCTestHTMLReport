@@ -47,9 +47,3 @@ extension Sequence where Element: HTML {
         }
     }
 }
-
-extension Sequence where Element: Test {
-    func accumulateHtml() -> String {
-        reduce("") { $0 + $1.html }
-    }
-}

@@ -97,7 +97,9 @@ struct LegacyResultReader: ResultReader {
             testables: plan.summaries.flatMap(\.testableSummaries).map { summary in
                 ParsedTestable(
                     targetName: summary.targetName ?? "",
-                    groups: summary.tests.map { parseGroup($0, iteration: iteration) }
+                    groups: summary.tests.map {
+                        Self.markingWrappers(parseGroup($0, iteration: iteration))
+                    }
                 )
             }
         )
@@ -157,6 +159,42 @@ struct LegacyResultReader: ResultReader {
             children: cases + group.subtestGroups.map {
                 .group(parseGroup($0, iteration: iteration))
             }
+        )
+    }
+
+    /// Marks the two levels Xcode wraps a target's XCTest suites in, given one
+    /// of the target's top-level groups.
+    ///
+    /// Recognised as a pair, by position, so a user's suite that shares one of
+    /// the names is left alone: the outer level holds nothing but bundle
+    /// levels. Xcode 13.4 wrote the bundle level's name as "". A level with no
+    /// children is not marked. It is a row of its own, counted as a test, and
+    /// hiding it would lose it.
+    static func markingWrappers(_ group: ParsedGroup) -> ParsedGroup {
+        guard ["Selected tests", "All tests"].contains(group.name), !group.children.isEmpty else {
+            return group
+        }
+        var bundles: [ParsedNode] = []
+        for child in group.children {
+            guard case let .group(bundle) = child,
+                  bundle.name.hasSuffix(".xctest") || bundle.name.isEmpty
+            else {
+                return group
+            }
+            bundles.append(.group(ParsedGroup(
+                name: bundle.name,
+                identifier: bundle.identifier,
+                duration: bundle.duration,
+                children: bundle.children,
+                isWrapper: !bundle.children.isEmpty
+            )))
+        }
+        return ParsedGroup(
+            name: group.name,
+            identifier: group.identifier,
+            duration: group.duration,
+            children: bundles,
+            isWrapper: true
         )
     }
 
