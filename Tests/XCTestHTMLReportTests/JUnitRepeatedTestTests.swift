@@ -2,8 +2,9 @@
 //  JUnitRepeatedTestTests.swift
 //
 //  The last attempt decides what JUnit says about a repeated test, and the
-//  `failures` counts agree with the `<failure>` elements (#571). Built from
-//  the port: no generated fixture holds a test that passes and then fails.
+//  `failures` counts are the number of tests holding a `<failure>` (#571).
+//  Built from the port: no generated fixture holds a test that passes and
+//  then fails.
 //
 
 import SwiftSoup
@@ -39,7 +40,12 @@ final class JUnitRepeatedTestTests: XCTestCase {
     /// A failed attempt with no failure row still gets a `<failure>`, so it
     /// has to be counted too.
     func testALastAttemptThatFailedWithoutAMessageCounts() throws {
-        try assertFailures(1, [.passed, .failed], withMessages: false)
+        try assertFailures(1, [.passed, .failed], messages: 0)
+    }
+
+    /// The count is of tests, not of assertions.
+    func testSeveralFailuresInTheLastAttemptCountOnce() throws {
+        try assertFailures(1, [.passed, .failed], messages: 2)
     }
 
     // MARK: Private
@@ -48,11 +54,11 @@ final class JUnitRepeatedTestTests: XCTestCase {
     private func assertFailures(
         _ expected: Int,
         _ statuses: [ParsedStatus],
-        withMessages: Bool = true,
+        messages: Int = 1,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let xml = report(statuses, withMessages: withMessages).xmlString
+        let xml = report(statuses, messages: messages).xmlString
         let document = try SwiftSoup.parse(xml, "", Parser.xmlParser())
         let counts = try ["testsuites", "testsuite"].map {
             try document.select($0).attr("failures")
@@ -62,22 +68,25 @@ final class JUnitRepeatedTestTests: XCTestCase {
             file: file, line: line
         )
         XCTAssertEqual(
-            try document.select("testcase > failure").count, expected, "elements, \(statuses)",
+            try document.select("testcase:has(> failure)").count, expected, "elements, \(statuses)",
             file: file, line: line
         )
     }
 
-    private func report(_ statuses: [ParsedStatus], withMessages: Bool) -> JUnitReport {
-        let failure = ParsedActivity(
-            title: "boom", isFailure: true, start: nil, attachments: [], subActivities: []
-        )
+    private func report(_ statuses: [ParsedStatus], messages: Int) -> JUnitReport {
+        let failures = (0 ..< messages).map { index in
+            ParsedActivity(
+                title: "boom \(index)", isFailure: true, start: nil, attachments: [],
+                subActivities: []
+            )
+        }
         let testCase = SyntheticResult.testCase(
             name: "testRepeats()",
             iterations: statuses.enumerated().map { index, status in
                 SyntheticResult.iteration(
                     number: index + 1,
                     status: status,
-                    activities: status == .failed && withMessages ? [failure] : []
+                    activities: status == .failed ? failures : []
                 )
             }
         )
