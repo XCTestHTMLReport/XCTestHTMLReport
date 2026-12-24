@@ -184,7 +184,11 @@ private extension JUnitReport.TestCase {
         case .skipped:
             state = .skipped
         case .mixed:
-            state = .mixed
+            // The attempts disagree, so the last one decides (#571). It is
+            // also the only one whose failures are written as `<failure>`
+            // below, so the counts and the elements agree.
+            let lastAttempt = (test as? TestCase)?.iterations.last
+            state = lastAttempt?.didFail == true ? .failed : .mixed
         case .expectedFailure, .unknown:
             // #439 gave expected failures their own `Status` so the HTML can
             // draw them a glyph of their own. That is a rendering change and
