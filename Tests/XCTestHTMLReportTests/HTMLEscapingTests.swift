@@ -322,6 +322,16 @@ final class HTMLEscapingTests: XCTestCase {
         XCTAssertEqual(ReportLinks.encodedPath("../a:b/0.png"), "../a:b/0.png")
     }
 
+    /// A browser reads `\` as `/`, and drops a leading space and any tab or
+    /// line break, so a link holding one would miss its file. A space
+    /// elsewhere works as it is.
+    func testLinksEscapeBackslashesLeadingSpacesTabsAndLineBreaks() {
+        XCTAssertEqual(
+            ReportLinks.encodedPath("  a\\b c\td\r\ne.xcresult/f\\\u{301} g.png"),
+            "%20 a%5Cb c%09d%0D%0Ae.xcresult/f%5C\u{301} g.png"
+        )
+    }
+
     /// The guard against over-correcting: values that are already rendered
     /// HTML must pass through the seam untouched, or the whole report
     /// collapses into escaped source text.

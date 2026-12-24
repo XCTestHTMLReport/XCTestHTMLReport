@@ -152,6 +152,68 @@ final class PlaceholderOrderTests: XCTestCase {
         )
     }
 
+    /// The same through a rendered report. An image's name passes through every
+    /// level's template: the image's, the activity's, the test's and those
+    /// around it. Several names, because templates once were filled in an order
+    /// that differed from run to run, so one name could come out right by luck.
+    func testAnImageNamedAfterAPlaceholderKeepsItsName() {
+        for key in [
+            "UUID", "TITLE", "PADDING", "DURATION", "FILENAME", "ICON_CLASS", "ITEM_CLASS",
+            "ACTIVITY_TYPE_CLASS", "PAPER_CLIP_CLASS", "RESULT_CLASS",
+        ] {
+            let name = "Image [[\(key)]]"
+            let html = report(imageName: name)
+            XCTAssertEqual(
+                occurrences(of: "<span class=\"row-name\">\(name)</span>", in: html), 1,
+                "\(name) must be its row's name"
+            )
+            XCTAssertEqual(
+                occurrences(of: "alt=\"\(name)\"", in: html), 3,
+                "\(name) must be the text of the image and of its two thumbnails"
+            )
+        }
+    }
+
+    /// A run holding one test, whose one activity holds one named image.
+    private func report(imageName: String) -> String {
+        let image = ParsedAttachment(
+            name: imageName,
+            filename: "image.png",
+            filenameExtension: "png",
+            payloadReference: SyntheticResult.pngReference
+        )
+        let run = ParsedRun(
+            destination: SyntheticResult.parsedRun.destination,
+            logReference: SyntheticResult.logReference,
+            testables: [ParsedTestable(
+                targetName: "SyntheticTests",
+                groups: [ParsedGroup(
+                    name: "SyntheticSuite",
+                    identifier: "SyntheticSuite",
+                    duration: 1,
+                    children: [.testCase(SyntheticResult.testCase(
+                        name: "testOrdinary()",
+                        iterations: [SyntheticResult.iteration(
+                            number: nil,
+                            status: .passed,
+                            activities: [SyntheticResult.activity(
+                                title: "Step", attachments: [image]
+                            )]
+                        )]
+                    ))]
+                )]
+            )]
+        )
+        return Summary(
+            parsedRuns: [run],
+            payloads: SyntheticResult.payloads,
+            renderingMode: .linking,
+            downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5,
+            bundleNames: ["Synthetic"]
+        ).generatedHtmlReport()
+    }
+
     /// A run holding one named test and one crafted log.
     private func report(testName: String, log: String) -> String {
         let logReference = "crafted-log"
