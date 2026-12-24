@@ -504,6 +504,12 @@ load-bearing, not decorative: on `testWithSpecialChars()` a genuine failure
 row shares the attachment's millisecond and must survive — pinned by
 `testSameMillisecondFailureSurvivesTheShadowJoin`.
 
+*Amended 2026-12-23 (#575):* a real empty step can share that millisecond too.
+Xcode 27.1 states an `activityType` on every step and none on a shadow, so a
+typed row is never dropped. Where the attachment's own step has no type either,
+the rows are counted: more of them than attachments means one is a step, and
+all stay.
+
 **Parameterized executions merge on legacy.** A Swift Testing
 `@Test(arguments:)` reaches the legacy format as duplicate sibling metadata
 entries sharing one identifier — the retry encoding, minus the
@@ -523,6 +529,13 @@ activity row. For a test whose result is `Expected Failure`, each `Failure
 Message` claims and *removes* the first activity whose title equals the
 message **exactly — never fuzzily**, subtree included, and unmatched messages
 are suppressed rather than appended.
+
+*Amended 2026-12-23 (#574):* the title alone is no proof, because a step may be
+named like the reason. A row that states an `activityType`, or holds a row the
+report draws, is a step and stays. The rest go when they hold the untimed frame
+row of a failure, or, without one, when the rows of that title pair off one to
+one with the messages and it has no attachment. Rows that cannot be told apart
+all stay.
 
 **Skip notices were a legacy reader gap, now read.** The modern reader has
 always surfaced the skip reason (an unmatched `Failure Message`, appended);

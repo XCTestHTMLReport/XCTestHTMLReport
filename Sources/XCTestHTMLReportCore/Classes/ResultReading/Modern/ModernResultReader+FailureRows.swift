@@ -76,19 +76,23 @@ extension ModernResultReader {
     /// expected failure as a non-event — status flattens to `.unknown` and
     /// nothing renders — while the modern documents carry both the `Failure
     /// Message` (the `XCTExpectFailure` text) and a matching activity row.
-    /// For a test whose result is `Expected Failure`, each message therefore
-    /// claims and **removes** the first activity whose title equals the
-    /// message exactly — exact match only, never fuzzy — subtree included,
-    /// and messages that match nothing are suppressed rather than appended.
+    /// For a test whose result is `Expected Failure`, the rows its messages
+    /// name are therefore **removed** (`expectedFailureRows(named:in:)`), and
+    /// no message is appended.
+    ///
+    /// - Parameter nodes: The test's top-level activities.
     func joiningFailureMessages(
         _ messages: [String],
-        into activities: [ParsedActivity],
+        into nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
         guard status != .expectedFailure else {
-            return removingExpectedFailureRows(messages, from: activities)
+            let isHidden = expectedFailureRows(named: messages, in: nodes)
+            return nodes
+                .filter { !isHidden($0) }
+                .map { parseActivity(pruning: $0, hiding: isHidden) }
         }
-        return mergingFailureMessages(messages, into: activities)
+        return mergingFailureMessages(messages, into: nodes.map { parseActivity(pruning: $0) })
     }
 
     /// Hoists failure rows out of the nested tree and interleaves them at the
@@ -189,7 +193,7 @@ extension ModernResultReader {
         }
         let steps = nodes
             .filter { !isExpectedFailureRow($0) }
-            .map { parseActivity(pruning: $0, hidingExpectedFailures: true) }
+            .map { parseActivity(pruning: $0, hiding: isExpectedFailureRow) }
         return mergingFailureMessages(messages, into: steps).dropLast(unplaced)
     }
 
@@ -199,43 +203,83 @@ extension ModernResultReader {
 
     /// Whether a row reports an expected failure rather than a step.
     ///
-    /// The row of any failure holds an untimed child naming its frame, which a
-    /// step does not, and an expected one is not failure-flagged. Where the
-    /// tool states an activity type, only steps have one.
+    /// Its frame says so (`hasFrame`), and unlike the row of a real failure it
+    /// is not failure-flagged.
     ///
     /// A row holding anything the report draws is never taken for one. That
     /// includes an attachment: Xcode 27.1 does not export those of an expected
     /// failure, so drawing the row is what records the fault that makes the
     /// tool exit 3. Hiding it would turn a degraded report into exit 0.
     func isExpectedFailureRow(_ node: ActivityNode) -> Bool {
-        node.activityType == nil
-            && node.isAssociatedWithFailure != true
+        node.isAssociatedWithFailure != true
             && (node.attachments ?? []).isEmpty
-            && (node.childActivities ?? []).contains { $0.startTime == nil }
-            && parseActivity(pruning: node).subActivities.isEmpty
+            && hasFrame(node)
+            && mayBeFailureRow(node)
     }
 
-    private func removingExpectedFailureRows(
-        _ messages: [String],
-        from activities: [ParsedActivity]
-    ) -> [ParsedActivity] {
-        var unclaimed = messages
-        func removeClaimed(_ activities: [ParsedActivity]) -> [ParsedActivity] {
-            activities.compactMap { activity in
-                if let index = unclaimed.firstIndex(of: activity.title) {
-                    unclaimed.remove(at: index)
-                    return nil
+    /// Whether nothing rules out that this is the row of a failure. Where the
+    /// tool states an activity type, only steps have one, and a failure's row
+    /// holds no other row the report draws.
+    private func mayBeFailureRow(_ node: ActivityNode) -> Bool {
+        node.activityType == nil && parseActivity(pruning: node).subActivities.isEmpty
+    }
+
+    /// Whether a row holds an untimed child, which names the frame of a
+    /// failure. A step has none. Neither has the row of a failure recorded
+    /// without a source location, so its absence proves nothing.
+    private func hasFrame(_ node: ActivityNode) -> Bool {
+        (node.childActivities ?? []).contains { $0.startTime == nil }
+    }
+
+    /// Tells which rows are the expected failures `messages` name, in a test
+    /// whose only failures were expected.
+    ///
+    /// The title must equal the message exactly, never fuzzily, but that alone
+    /// is no proof: a step may have the same name (#574). So a row goes only if
+    /// it may be a failure's and, among the rows of its title, either
+    ///
+    /// - it has a frame, and there are no more such rows than messages, or
+    /// - it has none, and all the rows pair off one to one with the messages.
+    ///   That is only a count, so it never takes a row with an attachment.
+    ///
+    /// Otherwise the rows stay, because a row too many costs less than a lost
+    /// step or attachment.
+    private func expectedFailureRows(
+        named messages: [String],
+        in nodes: [ActivityNode]
+    ) -> (ActivityNode) -> Bool {
+        let expected = Dictionary(grouping: messages) { $0 }.mapValues(\.count)
+        func isCandidate(_ node: ActivityNode) -> Bool {
+            expected[node.title ?? ""] != nil
+                && (hasFrame(node) || (node.attachments ?? []).isEmpty)
+                && mayBeFailureRow(node)
+        }
+        func candidates(in nodes: [ActivityNode], of parent: ActivityNode?) -> [ActivityNode] {
+            nodes.flatMap { node -> [ActivityNode] in
+                if isCandidate(node) {
+                    // An attachment's shadow may have the same name too.
+                    let isShadow = parent.map { isAttachmentShadow(node, in: $0) } ?? false
+                    return isShadow && !hasFrame(node) ? [] : [node]
                 }
-                return ParsedActivity(
-                    title: activity.title,
-                    isFailure: activity.isFailure,
-                    start: activity.start,
-                    attachments: activity.attachments,
-                    subActivities: removeClaimed(activity.subActivities)
-                )
+                return candidates(in: node.childActivities ?? [], of: node)
             }
         }
-        return removeClaimed(activities)
+        var framed: Set<String> = []
+        var frameless: Set<String> = []
+        let rowsByTitle = Dictionary(grouping: candidates(in: nodes, of: nil)) { $0.title ?? "" }
+        for (title, rows) in rowsByTitle {
+            let count = expected[title] ?? 0
+            guard rows.filter(hasFrame).count <= count else {
+                continue
+            }
+            framed.insert(title)
+            if rows.count == count {
+                frameless.insert(title)
+            }
+        }
+        return { node in
+            (hasFrame(node) ? framed : frameless).contains(node.title ?? "") && isCandidate(node)
+        }
     }
 
     private func mergingFailureMessages(

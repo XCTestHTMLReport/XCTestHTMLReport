@@ -47,7 +47,7 @@ final class ModernReaderRuleTests: XCTestCase {
 
     /// Serves crafted `tests` and `activities` documents so the translation
     /// rules can be pinned on shapes no fixture happens to produce.
-    private struct CraftedClient: XCResultToolInvoking {
+    struct CraftedClient: XCResultToolInvoking {
         let testsJSON: String
         let activitiesJSON: String
 
@@ -65,7 +65,7 @@ final class ModernReaderRuleTests: XCTestCase {
         }
     }
 
-    private func craftedCase(
+    func craftedCase(
         testsJSON: String, activitiesJSON: String
     ) throws -> ParsedTestCase {
         let reader = ModernResultReader(
@@ -76,7 +76,7 @@ final class ModernReaderRuleTests: XCTestCase {
         return try XCTUnwrap(try testCases(in: XCTUnwrap(reader.read())).first)
     }
 
-    private static func testsDocument(
+    static func testsDocument(
         result: String, failureMessages: [String]
     ) -> String {
         let messages = failureMessages
