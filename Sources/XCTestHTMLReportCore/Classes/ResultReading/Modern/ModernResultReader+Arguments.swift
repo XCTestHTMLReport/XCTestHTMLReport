@@ -146,28 +146,41 @@ extension ModernResultReader {
     }
 
     /// Whether a run with these activities can be this execution: the same
-    /// result, and a message of its own for each failure row. `exactly` rules out messages
-    /// beyond those of its rows, which a crash for one leaves.
+    /// result, and a message for each failure row. `exactly` also asks for the
+    /// same texts and no others. A crash is a message without a row.
     private func matches(
         _ execution: Execution, _ activities: [ActivityNode], exactly: Bool
     ) -> Bool {
         let failures = failureTitles(in: activities)
-        let knownIssues = expectedFailureCount(in: activities)
+        let knownIssues = expectedFailureTitles(in: activities)
         guard
             (execution.status == .failed) == !failures.isEmpty,
-            (execution.status == .expectedFailure) == (failures.isEmpty && knownIssues > 0),
-            !exactly || execution.messages.count == failures.count + knownIssues
+            (execution.status == .expectedFailure) == (failures.isEmpty && !knownIssues.isEmpty)
         else {
             return false
         }
-        var messages = execution.messages
-        return failures.allSatisfy { title in
-            guard let index = messages.firstIndex(where: { $0.hasSuffix(title) }) else {
+        guard exactly else {
+            return failures.allSatisfy { title in
+                execution.messages.contains { $0.hasSuffix(title) }
+            }
+        }
+        // The row of a known issue given no reason does not say which it is.
+        let titles = failures + knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
+        var texts = execution.messages.map(Self.removingLocation)
+        for title in titles {
+            guard let index = texts.firstIndex(of: title) else {
                 return false
             }
-            messages.remove(at: index)
-            return true
+            texts.remove(at: index)
         }
+        return texts.count == failures.count + knownIssues.count - titles.count
+    }
+
+    /// A failure message without the `File.swift:12: ` it opens with.
+    private static func removingLocation(_ message: String) -> String {
+        message.replacingOccurrences(
+            of: #"^[^:\n]+:\d+: "#, with: "", options: .regularExpression
+        )
     }
 
     /// The runs of one argument: its repetitions, or the node itself if it has
@@ -193,10 +206,11 @@ extension ModernResultReader {
         }
     }
 
-    private func expectedFailureCount(in activities: [ActivityNode]) -> Int {
-        activities.reduce(0) { count, activity in
-            count + (isExpectedFailureRow(activity)
-                ? 1 : expectedFailureCount(in: activity.childActivities ?? []))
+    private func expectedFailureTitles(in activities: [ActivityNode]) -> [String] {
+        activities.flatMap { activity in
+            isExpectedFailureRow(activity)
+                ? [activity.title ?? ""]
+                : expectedFailureTitles(in: activity.childActivities ?? [])
         }
     }
 

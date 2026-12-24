@@ -319,6 +319,42 @@ extension ParameterizedFailureTests {
         )
     }
 
+    /// One failure's text can be the end of another's, with the location in the
+    /// text, as Xcode 26 has it, or apart from it.
+    func testARunIsNotMatchedByTheEndOfAnotherFailuresText() throws {
+        for inText in [true, false] {
+            func located(_ text: String, _ line: Int) -> JSON {
+                inText ? message("F.swift:\(line): \(text)") : message(text, line: line)
+            }
+            let iteration = try read(
+                children: [argument("same", [
+                    repetition([located("prefix one", 1)]), repetition([located("one", 2)]),
+                ])],
+                runs: [
+                    run(["same"], [failure("one", 1)]), run(["same"], [failure("prefix one", 2)]),
+                ]
+            )
+            XCTAssertEqual(
+                describe(iteration.activities), ["! F.swift:2: one", "! F.swift:1: prefix one"]
+            )
+        }
+    }
+
+    /// Two runs that differ only in their known issue.
+    func testAKnownIssueTellsRunsApart() throws {
+        let iteration = try read(
+            children: [argument("same", [
+                repetition([message("boom", line: 10), message("known A")]),
+                repetition([message("boom", line: 20), message("known B")]),
+            ])],
+            runs: [
+                run(["same"], [known("known B", 1), failure("boom", 2)]),
+                run(["same"], [known("known A", 3), failure("boom", 4)]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.steps), ["! F.swift:20: boom", "! F.swift:10: boom"])
+    }
+
     /// `withKnownIssue(isIntermittent: true)` that happened once and not again.
     func testAPassingTestWithAKnownIssueHasNoFailureRow() throws {
         let iteration = try read(
