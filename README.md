@@ -214,8 +214,9 @@ JSON report successfully created at /path/to/report.json
 identical whichever result reader produced it: same keys, same nesting, same
 `schemaVersion`. A few *values* legitimately differ between readers — the
 three differences listed under "Choosing the result reader" below,
-`testCase.arguments`, which only the modern reader can populate, and small
-differences in measured durations — and the contract documents each one.
+`testCase.arguments`, which only the modern reader can populate, and
+differences in measured durations, also described there — and the contract
+documents each one.
 Earlier versions, 3.0.0 included, write
 `xcresulttool`'s legacy invocation record as XCResultKit decodes it: an array
 with one entry per bundle, `null` for a bundle it could not read, otherwise an
@@ -276,6 +277,12 @@ avoid:
 - **Wrapper groups.** Legacy nests two extra levels
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
   format does not have; the modern reader renders the natural flat tree.
+
+Measured durations can differ too: usually by no more than about a millisecond
+per run of a test, by more for a parameterized Swift Testing test
+([#477](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/477)), and by
+far more for a bundle with results from several devices
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing
 `@Test(arguments:)` values), which only the modern reader can populate — the
