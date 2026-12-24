@@ -27,7 +27,7 @@ import Foundation
 struct JsonReport {
     /// The wire contract's version. Bumped by the policy in
     /// docs/json-schema.md — never as a side effect of a model change.
-    static let schemaVersion = "1.0.1"
+    static let schemaVersion = "1.1.0"
 
     let runs: [ParsedRun]
 
@@ -55,6 +55,19 @@ struct JsonReport {
         case .passed: return "passed"
         case .failed: return "failed"
         case .skipped: return "skipped"
+        case .expectedFailure: return "expectedFailure"
+        case .unknown: return "unknown"
+        }
+    }
+
+    /// A test's own status: the five above and `mixed`. A switch for the same
+    /// reason.
+    fileprivate static func status(_ status: Status) -> String {
+        switch status {
+        case .success: return "passed"
+        case .failure: return "failed"
+        case .skipped: return "skipped"
+        case .mixed: return "mixed"
         case .expectedFailure: return "expectedFailure"
         case .unknown: return "unknown"
         }
@@ -180,6 +193,7 @@ private enum JsonNode: Encodable {
         case identifier
         case duration
         case children
+        case status
         case arguments
         case iterations
     }
@@ -206,6 +220,7 @@ private enum JsonNode: Encodable {
             try container.encode("testCase", forKey: .kind)
             try container.encode(testCase.name, forKey: .name)
             try container.encode(testCase.identifier, forKey: .identifier)
+            try container.encode(JsonReport.status(testCase.status), forKey: .status)
             try container.encode(testCase.arguments, forKey: .arguments)
             try container.encode(
                 testCase.iterations.map(JsonIteration.init), forKey: .iterations

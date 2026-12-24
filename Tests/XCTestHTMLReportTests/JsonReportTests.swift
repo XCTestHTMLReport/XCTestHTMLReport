@@ -69,7 +69,7 @@ final class JsonReportTests: XCTestCase {
     func testEmitsOurSchemaNotTheLegacyObjectGraph() throws {
         let object = try document("SanityResults", .fromEnvironment())
         XCTAssertNotNil(object["runs"])
-        XCTAssertEqual(object["schemaVersion"] as? String, "1.0.1")
+        XCTAssertEqual(object["schemaVersion"] as? String, "1.1.0")
         XCTAssertEqual(
             Set(object.keys), ["schemaVersion", "runs"],
             "The top level carries exactly the two documented keys"
@@ -116,6 +116,39 @@ final class JsonReportTests: XCTestCase {
                 "Timestamp '\(start)' is not ISO-8601 UTC with milliseconds"
             )
         }
+    }
+
+    /// The status a test case carries is the one the HTML and JUnit reports
+    /// give it, which its iterations alone do not say (#592).
+    func testATestCaseCarriesItsOwnStatus() throws {
+        func status(_ statuses: [ParsedStatus], isFromRetryRun: Bool = false) throws -> String {
+            let testCase = SyntheticResult.testCase(
+                name: "testRepeats()",
+                iterations: statuses.enumerated().map { index, status in
+                    SyntheticResult.iteration(
+                        number: index + 1, status: status, activities: [],
+                        isFromRetryRun: isFromRetryRun
+                    )
+                }
+            )
+            let run = ParsedRun(
+                destination: SyntheticResult.parsedRun.destination,
+                logReference: nil,
+                testables: [ParsedTestable(targetName: "T", nodes: [.testCase(testCase)])]
+            )
+            let text = JsonReport(runs: [run]).encoded()
+            let object = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+            )
+            return try XCTUnwrap(testCases(in: object).first?["status"] as? String)
+        }
+        XCTAssertEqual(try status([.passed]), "passed")
+        XCTAssertEqual(try status([.failed]), "failed")
+        XCTAssertEqual(try status([.skipped]), "skipped")
+        XCTAssertEqual(try status([.expectedFailure]), "expectedFailure")
+        XCTAssertEqual(try status([.unknown]), "unknown")
+        XCTAssertEqual(try status([.failed, .passed]), "failed")
+        XCTAssertEqual(try status([.failed, .passed], isFromRetryRun: true), "mixed")
     }
 
     // MARK: - Schema identity across backends

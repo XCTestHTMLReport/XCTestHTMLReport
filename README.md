@@ -236,7 +236,7 @@ since 4.0:
 ``` json
 {
   "runs" : [ ... ],
-  "schemaVersion" : "1.0.1"
+  "schemaVersion" : "1.1.0"
 }
 ```
 
