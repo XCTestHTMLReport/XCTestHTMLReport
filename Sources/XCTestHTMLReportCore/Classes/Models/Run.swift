@@ -47,14 +47,7 @@ struct Run {
     }
 
     var allTests: [Test] {
-        let tests = testSummaries.flatMap(\.tests)
-        return tests.flatMap { test -> [Test] in
-            let subTests = test.descendantSubTests
-            if subTests.isEmpty {
-                return [test]
-            }
-            return subTests
-        }
+        testSummaries.flatMap(\.allTests)
     }
 
     var numberOfTests: Int {

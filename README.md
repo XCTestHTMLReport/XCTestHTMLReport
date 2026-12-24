@@ -194,6 +194,9 @@ Report successfully created at /path/to/index.html
 JUnit report successfully created at /path/to/report.junit
 ```
 
+The report has one `<testsuite>` per test target in each run, named
+`<target> - <device> - <OS version>`, or just `<target>` with `-e`.
+
 ### Generate JSON Reports
 
 You can generate json reports with the `--json` flag
