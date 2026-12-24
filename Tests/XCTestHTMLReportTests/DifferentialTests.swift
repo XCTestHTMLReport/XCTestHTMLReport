@@ -178,11 +178,10 @@ final class DifferentialTests: XCTestCase {
 
         for fixture in Self.fixtures {
             let legacySummary = try summary(fixture, .legacy)
-            let legacy = try KnownLossMasker.mask(
-                normalizedRender(fixture, .legacy), rules: rules
-            )
-            let modern = try KnownLossMasker.mask(
-                normalizedRender(fixture, .modern), rules: rules
+            let (legacy, modern) = try KnownLossMasker.maskedPair(
+                legacy: normalizedRender(fixture, .legacy),
+                modern: normalizedRender(fixture, .modern),
+                rules: rules
             )
 
             // Non-vacuity: the mask must not have erased the content being
@@ -259,13 +258,10 @@ final class DifferentialTests: XCTestCase {
         }
     }
 
-    /// Restores the coverage the `durations` mask gives up.
-    ///
-    /// That rule normalises every `(1.23s)` in the report, because the
-    /// divergent ones cannot be scoped by line. This asserts directly on the
-    /// model that the durations which *should* agree do — XCTest test cases,
-    /// as against groups and Swift Testing cases, which the format leaves null
-    /// on modern.
+    /// Tighter than the rendered comparison, which allows a duration one
+    /// display step (`KnownLossMasker.reconcilingDurations`): this asserts on
+    /// the model that XCTest test cases agree. Suites have
+    /// `testSuiteDurationsAgreeAcrossBackends`.
     func testXCTestCaseDurationsAgreeAcrossBackends() throws {
         try requireBothBackends()
         for fixture in Self.fixtures {

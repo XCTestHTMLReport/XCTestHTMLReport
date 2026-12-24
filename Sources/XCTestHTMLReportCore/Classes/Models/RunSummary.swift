@@ -29,11 +29,9 @@
 //    a failure. So it is usually *more* than Test time, and it is the one
 //    to compare with the `elapsed` xcodebuild prints.
 //
-//  - **Test time.** The sum of *leaf* test durations, never of groups:
-//    `durationInSeconds` is null on every suite node in the modern format,
-//    which is the standing `durations` allow-list entry, so a total that
-//    reached for a group's duration would read a real value on one backend
-//    and zero on the other.
+//  - **Test time.** The sum of *leaf* test durations, never of groups: a
+//    group's duration is itself the sum of its tests, so adding groups in
+//    would count those tests again.
 //
 //    Summing leaves does not make the total backend-identical, and this file
 //    does not pretend otherwise. Two leaf-level divergences reach it, and they
@@ -66,13 +64,12 @@
 //    place of it.
 //
 //    Either divergence alone is why the total is rendered `Test time (5.04s)` —
-//    parenthesised, in the shape the `durations` rule normalises — rather than
-//    in a shape that would leave a declared loss unmasked and fail the
-//    differential intermittently, on whichever runner happened to be slow
-//    enough to cross a rounding boundary. Note it follows that closing the
-//    issue in (1) does **not** free the total to be written in any shape: (2)
-//    keeps the masked shape necessary for as long as a repeated test can land
-//    in a report.
+//    parenthesised, the shape in which the differential allows for rounding —
+//    rather than in one that would be compared exactly and fail it
+//    intermittently, on whichever runner happened to be slow enough to cross
+//    a rounding boundary. Note it follows that closing the issue in (1) does
+//    **not** free the total to be written in any shape: (2) keeps this one
+//    necessary for as long as a repeated test can land in a report.
 //
 //  The header states how long the run took, not when it started. The start
 //  is in `ParsedResult.actionSpans` now, but a date in the header would be the one

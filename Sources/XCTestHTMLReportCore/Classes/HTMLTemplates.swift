@@ -2947,12 +2947,12 @@ struct HTMLTemplates
 
   /// The run's two times (#541), each written `Label (5.04s)` — a label, then
   /// the value parenthesised in its own element. The parentheses are not
-  /// decoration: `(N.NNs)` is the shape the differential's `durations`
-  /// known-loss rule normalises. Test time inherits that loss because a
+  /// decoration: `(N.NNs)` is the shape in which the differential allows a
+  /// duration one rounding step. Test time needs that because a
   /// parameterized Swift Testing case reports a different duration on each
   /// backend; Duration because each backend converts the same stored start
   /// to a `Date` its own way. Writing either in any other shape would
-  /// leave a divergence unmasked and turn the differential red on a slow
+  /// have it compared exactly and turn the differential red on a slow
   /// enough runner. `RunSummaryTests` asserts against the masker that this
   /// actually holds, rather than assuming it.
   ///
@@ -3179,9 +3179,9 @@ struct HTMLTemplates
   /// - `[[TITLE]]` and `([[DURATION]])` are separate elements so the duration
   ///   can be a right-hand column, but the rendered *text* is unchanged:
   ///   whitespace between the two spans keeps `text()` reading
-  ///   `name (1.23s)`, which `KnownLossMasker`'s `durations` and
-  ///   `wrapperGroups` rules and `CoreTests`' `hasPrefix` lookups all depend
-  ///   on. The parentheses are the masked shape; do not drop them.
+  ///   `name (1.23s)`, which `KnownLossMasker`'s `reconcilingDurations` and
+  ///   `wrapperGroups` rule and `CoreTests`' `hasPrefix` lookups all depend
+  ///   on. The parentheses are the shape it reads; do not drop them.
   /// - `p.list-item > span.drop-down-icon` is pinned by
   ///   `ReproducibilityTests` as the place a test case's identifier is
   ///   findable in the rendered page.
