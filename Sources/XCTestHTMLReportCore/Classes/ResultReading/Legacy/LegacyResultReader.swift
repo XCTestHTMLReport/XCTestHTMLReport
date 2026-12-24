@@ -126,7 +126,7 @@ struct LegacyResultReader: ResultReader {
         return cases + kept.map { .group($0) }
     }
 
-    private func parseGroup(
+    func parseGroup(
         _ group: ActionTestSummaryGroup,
         iteration: (ActionTestMetadata) -> ParsedIteration
     ) -> ParsedGroup {
@@ -298,8 +298,18 @@ struct LegacyResultReader: ResultReader {
             activities: combined,
             steps: ParsedActivity.nestingFailureRows(
                 failureRows + skipNotice.map { .init(row: $0, step: []) }, in: activities
-            )
+            ),
+            argumentsID: Self.argumentsID(in: summary.identifierURL)
         )
+    }
+
+    /// `test://…/Suite/test(_:)?args=6b86b2…` → `6b86b2…`; `nil` for a test
+    /// that takes no arguments.
+    private static func argumentsID(in identifierURL: String?) -> String? {
+        guard let url = identifierURL, let args = url.range(of: "?args=") else {
+            return nil
+        }
+        return String(url[args.upperBound...])
     }
 
     /// Where each failure happened, by failure id: the step that lists it in
