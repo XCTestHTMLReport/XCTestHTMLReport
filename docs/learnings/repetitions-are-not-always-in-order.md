@@ -20,9 +20,10 @@ failed when every run ended in a pass (1 failed, 0 passed, 2 passed). It also
 changes with the merge order.
 
 What the numbers do say: a failure at attempt k was followed by another when at
-least as many attempts have the number k + 1 as k. And `-retry-tests-on-failure`
-names its later attempts "Retry 1", "Retry 2", which only ever follow a failure,
-so as many retries at k + 1 as failures at k settles it too. That relies on the
+least as many attempts have the number k + 1 as k. That holds from k = 1; an
+attempt numbered 0 is a whole run, with nothing after it.
+`-retry-tests-on-failure` also names its later attempts "Retry 1", "Retry 2",
+which only ever follow a failure, so as many retries at k + 1 as failures at k settles it too. That relies on the
 word "Retry" in the node's name, which the format says nowhere else. If Xcode
 renames it, the numbers still decide, and a failure that may stand is counted,
 not hidden.
