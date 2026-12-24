@@ -193,7 +193,13 @@ struct ModernResultReader: ResultReader {
         let document = identifier.isEmpty ? nil : activitiesDocument(for: identifier)
 
         let iterations: [ParsedIteration]
-        if repetitions.isEmpty {
+        if repetitions.isEmpty, !argumentSets.isEmpty {
+            iterations = [addingArgumentRuns(
+                document?.testRuns ?? [],
+                of: node,
+                to: parseIteration(node, number: nil, nodes: [])
+            )]
+        } else if repetitions.isEmpty {
             iterations = [parseIteration(
                 node,
                 number: nil,
