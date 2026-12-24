@@ -99,7 +99,9 @@ struct LegacyResultReader: ResultReader {
                     targetName: summary.targetName ?? "",
                     nodes: Self.droppingEmptyWrappers(
                         beside: parseCases(summary.globalTests, iteration: iteration),
-                        in: summary.tests.map { parseGroup($0, iteration: iteration) }
+                        in: summary.tests.map {
+                            Self.markingWrappers(parseGroup($0, iteration: iteration))
+                        }
                     )
                 )
             }
@@ -185,6 +187,44 @@ struct LegacyResultReader: ResultReader {
                 )
             ))
         }
+    }
+
+    /// Marks the two levels Xcode wraps a target's XCTest suites in, given one
+    /// of the target's top-level groups.
+    ///
+    /// Recognised as a pair, by position, so a user's suite that shares one of
+    /// the names is left alone: the outer level holds nothing but bundle
+    /// levels, which are identified by their bare name where a nested suite's
+    /// identifier is "Outer/Inner". Xcode 13.4 wrote that name as "". A level with no
+    /// children is not marked. It is a row of its own, counted as a test, and
+    /// hiding it would lose it.
+    static func markingWrappers(_ group: ParsedGroup) -> ParsedGroup {
+        guard ["Selected tests", "All tests"].contains(group.name), !group.children.isEmpty else {
+            return group
+        }
+        var bundles: [ParsedNode] = []
+        for child in group.children {
+            guard case let .group(bundle) = child,
+                  bundle.name.hasSuffix(".xctest") || bundle.name.isEmpty,
+                  bundle.identifier == bundle.name
+            else {
+                return group
+            }
+            bundles.append(.group(ParsedGroup(
+                name: bundle.name,
+                identifier: bundle.identifier,
+                duration: bundle.duration,
+                children: bundle.children,
+                isWrapper: !bundle.children.isEmpty
+            )))
+        }
+        return ParsedGroup(
+            name: group.name,
+            identifier: group.identifier,
+            duration: group.duration,
+            children: bundles,
+            isWrapper: true
+        )
     }
 
     private func parseIteration(_ metadata: ActionTestMetadata) -> ParsedIteration {

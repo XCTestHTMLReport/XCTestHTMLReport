@@ -227,6 +227,26 @@ enum SyntheticResult {
         ParsedResult(runs: [parsedRun], actionSpans: [interval])
     }
 
+    /// `parsedRun` with a second target, whose only suite is named after it.
+    static var twoTargetRun: ParsedRun {
+        let base = parsedRun
+        let suite = ParsedGroup(
+            name: "SyntheticUITests",
+            identifier: "SyntheticUITests",
+            duration: 1.5,
+            children: [.testCase(testCase(
+                name: "testLaunches()",
+                iterations: [iteration(number: nil, status: .skipped, activities: [])]
+            ))]
+        )
+        return ParsedRun(
+            destination: base.destination,
+            logReference: base.logReference,
+            testables: base.testables
+                + [ParsedTestable(targetName: "SyntheticUITests", groups: [suite])]
+        )
+    }
+
     /// The same tree, run against a second destination (#439, A3a).
     ///
     /// Nothing about the report's *content* needs this; navigating it does. A

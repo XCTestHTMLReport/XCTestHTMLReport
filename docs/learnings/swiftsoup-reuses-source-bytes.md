@@ -8,8 +8,9 @@ document kept its body as written. From 2.13.9 (scinfu/SwiftSoup#409) only
 edited nodes and their ancestors are rebuilt, and an unedited document keeps
 its `<html>`/`<body>` shell as written as well.
 
-`KnownLossMasker`'s `wrapperGroups` rule parses both backends' renders and
-serializes them back. Only the legacy render has wrapper groups to unwrap, so
+`KnownLossMasker` had a `wrapperGroups` rule (gone since #267) that parsed both
+backends' renders and serialized them back. Only the legacy render had wrapper
+groups to unwrap, so
 after the 2.14.4 bump (#519) the document shell came back rebuilt on one side
 and as written on the other:
 
