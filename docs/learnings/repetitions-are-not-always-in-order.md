@@ -39,8 +39,10 @@ them a rescued test counts as failed, but no failure is hidden.
   well. With as many passes as runs, every failure was made up for. This works
   in merged bundles too, where the numbers do not say which run went on.
 - **One merged case stays open.** Swift Testing retries a known issue too. A
-  rescued run merged with a retry run that met a known issue every time lists
-  the same attempts as a pair in which one run failed, so it counts as failed.
+  retry run whose first attempt met one, and in which no later attempt passed,
+  did not fail. Merged with a rescued run, it lists the same attempts as a pair
+  in which one run failed, so the test counts as failed. The later attempts can
+  be known issues again or a skip.
 - **Only a pass makes up for a failure.** Xcode calls a test failed that
   failed and was then skipped, or then failed as expected.
 

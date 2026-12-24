@@ -122,6 +122,16 @@ final class JUnitAttemptOrderTests: XCTestCase {
         ], failures: ["attempt 1"], xcode: "Passed")
     }
 
+    /// The same with a skip after the known issue: one run rescued and one that
+    /// never failed, or one that failed and was then skipped, which Xcode calls
+    /// failed, and one that passed after a known issue.
+    func testModernMergedRetryRunsWithAKnownIssueThenASkipCountTheFailure() throws {
+        try assertModern([
+            .retry(1, "Failed"), .retry(1, "Expected Failure"), .retry(2, "Passed"),
+            .retry(2, "Skipped"),
+        ], failures: ["attempt 1"], xcode: "Passed")
+    }
+
     /// A retry run merged with a fixed one: each is judged by its own rule.
     func testModernMergedRunsOfDifferentKinds() throws {
         // The retry run passed first time, the fixed one failed and passed.

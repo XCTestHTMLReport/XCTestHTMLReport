@@ -76,9 +76,9 @@ extension ParsedTestCase {
         }
 
         // Some run did not pass after a second attempt. In a merged bundle it
-        // may be one that only met a known issue, which Swift Testing retries,
-        // while another run's failure was made up for. The same attempts also
-        // come from a run that failed, so the failure counts.
+        // may be one that never failed: Swift Testing retries a known issue,
+        // and no retry passed. Another run's failure was then made up for, but
+        // the same attempts also come from a run that failed, so it counts.
         //
         // The failures a run ended in are those with no attempt
         // after them. Without any, it ended in a skip or an expected failure
