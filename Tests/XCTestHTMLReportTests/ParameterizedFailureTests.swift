@@ -177,18 +177,22 @@ final class ParameterizedFailureTests: XCTestCase {
         ["nodeType": type, "name": name, "children": children]
     }
 
-    private func argument(_ name: String, _ children: [JSON] = []) -> JSON {
+    private func argument(
+        _ name: String, _ children: [JSON] = [], result: String? = nil
+    ) -> JSON {
         node("Arguments", name, children)
-            .merging(["result": children.isEmpty ? "Passed" : "Failed"]) { $1 }
+            .merging(["result": result ?? (children.isEmpty ? "Passed" : "Failed")]) { $1 }
     }
 
-    private func repetition(_ children: [JSON]) -> JSON {
-        node("Repetition", "Run", children).merging(["result": "Failed"]) { $1 }
+    private func repetition(_ children: [JSON], result: String = "Failed") -> JSON {
+        node("Repetition", "Run", children).merging(["result": result]) { $1 }
     }
 
-    private func message(_ text: String, line: Int) -> JSON {
-        node("Failure Message", text)
-            .merging(["sourceLocation": ["filePath": "/src/F.swift", "lineNumber": line]]) { $1 }
+    /// Xcode gives the message of a known issue no location of its own.
+    private func message(_ text: String, line: Int? = nil) -> JSON {
+        var message = node("Failure Message", text)
+        message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
+        return message
     }
 
     private func run(_ values: [String]?, _ activities: [JSON] = []) -> JSON {
@@ -208,10 +212,17 @@ final class ParameterizedFailureTests: XCTestCase {
         ]) { $1 }
     }
 
-    /// Reads a bundle holding one failed test with these children and runs.
-    private func reader(children: [JSON], runs: [JSON]) throws -> ModernResultReader {
+    /// The row of a known issue: not flagged, but with a frame like a failure's.
+    private func known(_ title: String, _ start: Int) -> JSON {
+        failure(title, start).merging(["isAssociatedWithFailure": false]) { $1 }
+    }
+
+    /// Reads a bundle holding one test with these children and runs.
+    private func reader(
+        children: [JSON], runs: [JSON], result: String = "Failed"
+    ) throws -> ModernResultReader {
         let test = node("Test Case", "t(n:)", children)
-            .merging(["nodeIdentifier": "S/t(n:)", "result": "Failed"]) { $1 }
+            .merging(["nodeIdentifier": "S/t(n:)", "result": result]) { $1 }
         let plan = node("Test Plan", "P", [
             node("Unit test bundle", "B", [node("Test Suite", "S", [test])]),
         ])
@@ -227,9 +238,11 @@ final class ParameterizedFailureTests: XCTestCase {
         )
     }
 
-    private func read(children: [JSON], runs: [JSON]) throws -> ParsedIteration {
-        let result = try reader(children: children, runs: runs).read()
-        let suite = try XCTUnwrap(result?.runs.first?.testables.first?.groups.first)
+    private func read(
+        children: [JSON], runs: [JSON], result: String = "Failed"
+    ) throws -> ParsedIteration {
+        let parsed = try reader(children: children, runs: runs, result: result).read()
+        let suite = try XCTUnwrap(parsed?.runs.first?.testables.first?.groups.first)
         let testCase = try XCTUnwrap(suite.allTestCases.first)
         XCTAssertEqual(testCase.iterations.count, 1)
         return try XCTUnwrap(testCase.iterations.first)
@@ -237,5 +250,93 @@ final class ParameterizedFailureTests: XCTestCase {
 
     private func describe(_ rows: [ParsedActivity]) -> [String] {
         rows.map { ($0.isFailure ? "! " : "") + $0.title }
+    }
+}
+
+// MARK: - Known issues in another run of the same argument
+
+extension ParameterizedFailureTests {
+    /// A known issue and a real failure with the same text, in two repetitions.
+    /// The real one must keep its own line. The known issue has no reason, and
+    /// its row stays as a plain one, as in an ordinary test.
+    func testAKnownIssueInAnotherRepetitionDoesNotTakeTheFailuresRow() throws {
+        let iteration = try read(
+            children: [argument("2", [
+                repetition([message("F.swift:12: clash")], result: "Expected Failure"),
+                repetition([message("clash", line: 13)]),
+            ])],
+            runs: [run(["2"], [known("Expected failure", 1)]), run(["2"], [failure("clash", 2)])]
+        )
+        XCTAssertEqual(describe(iteration.steps), ["Expected failure", "! F.swift:13: clash"])
+        XCTAssertEqual(describe(iteration.activities), ["Expected failure", "! F.swift:13: clash"])
+    }
+
+    /// The same for two arguments that describe themselves alike. Xcode writes
+    /// them as repetitions, and with `-test-iterations 2` or in a merged bundle
+    /// it does not list those in the order of the runs.
+    func testRepetitionsAreMatchedToRunsByWhatHappenedInThem() throws {
+        let knownIssue = repetition(
+            [message("F.swift:15: clash")], result: "Expected Failure"
+        )
+        let iteration = try read(
+            children: [argument("same", [
+                knownIssue, repetition([message("clash", line: 16)]),
+                knownIssue, repetition([message("clash", line: 16)]),
+            ])],
+            runs: [
+                run(["same"], [known("Expected failure", 1)]),
+                run(["same"], [known("Expected failure", 2)]),
+                run(["same"], [failure("clash", 3)]),
+                run(["same"], [failure("clash", 4)]),
+            ]
+        )
+        let expected = [
+            "Expected failure", "Expected failure",
+            "! F.swift:16: clash", "! F.swift:16: clash",
+        ]
+        XCTAssertEqual(describe(iteration.steps), expected)
+        XCTAssertEqual(describe(iteration.activities), expected)
+        XCTAssertEqual(
+            iteration.activities.map { $0.start?.timeIntervalSince1970 }, [1, 2, 3, 4]
+        )
+    }
+
+    /// `withKnownIssue(isIntermittent: true)` that happened once and not again.
+    func testAPassingTestWithAKnownIssueHasNoFailureRow() throws {
+        let iteration = try read(
+            children: [argument("2", [
+                repetition([message("flaky")], result: "Expected Failure"),
+                repetition([], result: "Passed"),
+            ], result: "Passed")],
+            runs: [run(["2"], [known("flaky", 1)]), run(["2"], [step("work", 2)])],
+            result: "Passed"
+        )
+        XCTAssertEqual(describe(iteration.steps), ["work"])
+        XCTAssertEqual(describe(iteration.activities), ["work"])
+    }
+
+    /// Nor when the runs do not say which argument they had.
+    func testAKnownIssueThatCannotBePlacedIsNotReportedAsAFailure() throws {
+        let iteration = try read(
+            children: [
+                argument("1", [message("flaky")], result: "Expected Failure"),
+                argument("2", result: "Passed"),
+            ],
+            runs: [run(nil, [step("work", 1)]), run(nil)],
+            result: "Passed"
+        )
+        XCTAssertEqual(describe(iteration.activities), ["work"])
+    }
+
+    /// A crash leaves a message and no row to go with it.
+    func testAFailureWithoutARowIsReportedInItsOwnRun() throws {
+        let iteration = try read(
+            children: [
+                argument("1", [message("Crash")]),
+                argument("2", [message("boom", line: 7)]),
+            ],
+            runs: [run(["1"], [step("one", 1)]), run(["2"], [failure("boom", 2)])]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["one", "! Crash", "! F.swift:7: boom"])
     }
 }

@@ -10,7 +10,7 @@ import Foundation
 
 extension ModernResultReader {
     /// `iteration` with the activities and failures of every argument's runs,
-    /// one argument after the other (#595).
+    /// one run after the other, as the legacy reader has them (#595).
     ///
     /// Neither document keeps them where an unparameterized test has its own.
     /// The tests document puts a failure message under the `Arguments` node it
@@ -18,11 +18,9 @@ extension ModernResultReader {
     /// more than once. The activities document has one `testRun` per run of
     /// each argument.
     ///
-    /// A message is joined only to the rows of its own argument. The runs need
-    /// not come in the order of the arguments, and two arguments can fail with
-    /// the same text on different lines, so joining them all at once would swap
-    /// the lines. Arguments are listed as the runs are, which is the order the
-    /// legacy reader has them in.
+    /// Each run is joined to its own messages, with its own result. Another
+    /// run can have failed with the same text on a different line, or have had
+    /// a known issue with that text, and must not lend it that line.
     ///
     /// - Parameter iteration: The test read from `node` alone, which has the
     ///   status and the duration.
@@ -57,68 +55,123 @@ extension ModernResultReader {
     /// Failure messages, and the activities they may be about.
     private struct ArgumentPart {
         let status: ParsedStatus
-        var messages: [String]
-        var activities: [ActivityNode]
+        let messages: [String]
+        let activities: [ActivityNode]
     }
 
-    /// One part per argument. Whatever cannot be told apart by argument shares
-    /// a last part, so that nothing is lost and no failure is listed twice.
+    /// One run as the tests document has it.
+    private struct Execution {
+        let status: ParsedStatus
+        let messages: [String]
+    }
+
+    /// One part per run. Whatever cannot be told apart by run shares a last
+    /// part, so that nothing is lost and no failure is listed twice.
     private func argumentParts(
         of node: TestNode, runs: [TestActivities.TestRun]
     ) -> [ArgumentPart] {
-        let status = Self.status(node.result)
-        var rest = ArgumentPart(
-            status: status, messages: failureMessages(under: node), activities: []
-        )
-        let arguments = (node.children ?? []).filter { $0.nodeType == "Arguments" }
+        let arguments = (node.children ?? [])
+            .filter { $0.nodeType == "Arguments" }
+            .map { (name: Self.collapsingWhitespace($0.name ?? ""), node: $0) }
+        // Different arguments can have the same description, so a name can
+        // have several nodes.
+        var pending = Dictionary(grouping: arguments, by: \.name)
+            .mapValues { $0.flatMap { executions(of: $0.node) } }
+        var parts = [ArgumentPart?](repeating: nil, count: runs.count)
+
         // A message on the test itself could be about any of the runs.
-        guard rest.messages.isEmpty else {
-            rest.messages += arguments.flatMap(failureMessages)
-            rest.activities = runs.flatMap { $0.activities ?? [] }
-            return [rest]
+        let ownMessages = failureMessages(of: node)
+        if ownMessages.isEmpty {
+            pair(runs, with: &pending, into: &parts)
         }
 
-        // Different arguments can have the same description. Nothing tells
-        // their runs apart, so they share a part.
-        let argumentsByName = Dictionary(grouping: arguments) {
-            Self.collapsingWhitespace($0.name ?? "")
-        }
-        var parts: [ArgumentPart] = []
-        var claimed: Set<String> = []
-        for run in runs {
-            guard
-                let name = Self.argumentName(of: run),
-                let sameName = argumentsByName[name]
-            else {
-                rest.activities += run.activities ?? []
-                continue
-            }
-            guard claimed.insert(name).inserted else {
-                continue
-            }
-            let statuses = Set(sameName.map { Self.status($0.result) })
-            parts.append(ArgumentPart(
-                status: statuses.count == 1 ? statuses.first ?? status : status,
-                messages: sameName.flatMap(failureMessages),
-                activities: runs
-                    .filter { Self.argumentName(of: $0) == name }
-                    .flatMap { $0.activities ?? [] }
-            ))
-        }
-        rest.messages = arguments
-            .filter { !claimed.contains(Self.collapsingWhitespace($0.name ?? "")) }
-            .flatMap(failureMessages)
-        return parts + [rest]
+        let status = Self.status(node.result)
+        let unplaced = arguments.flatMap { pending.removeValue(forKey: $0.name) ?? [] }
+        let rest = ArgumentPart(
+            status: status,
+            // A known issue is no failure, and here nothing would tell its
+            // message from one, unless the test had nothing else.
+            messages: ownMessages + unplaced
+                .filter { status == .expectedFailure || $0.status != .expectedFailure }
+                .flatMap(\.messages),
+            activities: zip(runs, parts)
+                .filter { $0.1 == nil }
+                .flatMap { $0.0.activities ?? [] }
+        )
+        return parts.compactMap { $0 } + [rest]
     }
 
-    /// The failure messages of a node and of its repetitions.
-    private func failureMessages(under node: TestNode) -> [String] {
-        (node.children ?? []).flatMap { child -> [String] in
-            switch child.nodeType {
-            case "Failure Message": return [Self.failureText(of: child)].compactMap { $0 }
-            case "Repetition": return failureMessages(under: child)
-            default: return []
+    /// Finds the execution each run is, among those of its argument.
+    ///
+    /// By what happened in it, not by position: the two documents list the runs
+    /// in different orders in a merged bundle, and when a test is repeated whose
+    /// arguments have the same description. Runs that match nothing are taken
+    /// in order, and only if there is an execution for each.
+    private func pair(
+        _ runs: [TestActivities.TestRun],
+        with pending: inout [String: [Execution]],
+        into parts: inout [ArgumentPart?]
+    ) {
+        var leftOver: [String: [Int]] = [:]
+        for (index, run) in runs.enumerated() {
+            guard let name = Self.argumentName(of: run) else {
+                continue
             }
+            let activities = run.activities ?? []
+            let titles = failureTitles(in: activities)
+            let hasKnownIssue = titles.isEmpty && hasExpectedFailure(in: activities)
+            let match = pending[name]?.firstIndex { execution in
+                (execution.status == .failed) == !titles.isEmpty
+                    && (execution.status == .expectedFailure) == hasKnownIssue
+                    && titles.allSatisfy { title in
+                        execution.messages.contains { $0.hasSuffix(title) }
+                    }
+            }
+            guard let match, let execution = pending[name]?.remove(at: match) else {
+                leftOver[name, default: []].append(index)
+                continue
+            }
+            parts[index] = ArgumentPart(
+                status: execution.status, messages: execution.messages, activities: activities
+            )
+        }
+        for (name, indices) in leftOver where pending[name]?.count == indices.count {
+            for (index, execution) in zip(indices, pending.removeValue(forKey: name) ?? []) {
+                parts[index] = ArgumentPart(
+                    status: execution.status,
+                    messages: execution.messages,
+                    activities: runs[index].activities ?? []
+                )
+            }
+        }
+    }
+
+    /// The runs of one argument: its repetitions, or the node itself if it has
+    /// none.
+    private func executions(of argument: TestNode) -> [Execution] {
+        let repetitions = (argument.children ?? []).filter { $0.nodeType == "Repetition" }
+        return (repetitions.isEmpty ? [argument] : repetitions).map {
+            Execution(status: Self.status($0.result), messages: failureMessages(of: $0))
+        }
+    }
+
+    private func failureMessages(of node: TestNode) -> [String] {
+        (node.children ?? [])
+            .filter { $0.nodeType == "Failure Message" }
+            .compactMap(Self.failureText)
+    }
+
+    /// The titles of the failure rows, which are the innermost flagged ones.
+    private func failureTitles(in activities: [ActivityNode]) -> [String] {
+        activities.filter { $0.isAssociatedWithFailure == true }.flatMap { activity in
+            let inner = failureTitles(in: activity.childActivities ?? [])
+            return inner.isEmpty ? [activity.title ?? ""] : inner
+        }
+    }
+
+    private func hasExpectedFailure(in activities: [ActivityNode]) -> Bool {
+        activities.contains {
+            isExpectedFailureRow($0) || hasExpectedFailure(in: $0.childActivities ?? [])
         }
     }
 
