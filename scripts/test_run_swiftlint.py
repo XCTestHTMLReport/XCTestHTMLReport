@@ -84,6 +84,13 @@ class RunSwiftLintTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("'made_up'", result.stdout)
 
+    def test_a_rule_named_like_a_harmless_warning_fails(self):
+        result = self.run_fake(
+            stderr="warning: Invalid configuration for 'deprecated-api' rule. "
+            "Falling back to default."
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
     def test_an_unknown_warning_fails(self):
         result = self.run_fake(stderr="warning: Not running 'made_up' today.")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

@@ -30,7 +30,7 @@ WARNING = re.compile(r"(?:warning|error): (.*)", re.IGNORECASE)
 HARMLESS = re.compile(
     r"is listed \d+ times"
     r"|has been renamed to"
-    r"|\bdeprecated\b"
+    r"|rule is (?:now )?deprecated"
     r"|but it is disabled in"
     r"|^Cannot create cache"
 )
