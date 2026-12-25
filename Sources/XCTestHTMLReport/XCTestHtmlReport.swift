@@ -159,7 +159,38 @@ struct XCTestHtmlReport: ParsableCommand {
         }
     }
 
+    /// Kept for the life of the process: a source stops when it is released.
+    private static var signalSources: [DispatchSourceSignal] = []
+
+    /// Has Ctrl-C and the other polite ways to stop the tool remove the
+    /// exported attachments first (#565). The process then dies of the same
+    /// signal, so the caller sees what it always did.
+    private static func removeExportsWhenInterrupted() {
+        for number in [SIGINT, SIGTERM, SIGHUP] {
+            // An empty handler rather than `SIG_IGN`, which the `xcresulttool`
+            // processes would inherit.
+            let previous = signal(number) { _ in }
+            // Ignored by whoever started the tool, as `nohup` does: keep it so.
+            if unsafeBitCast(previous, to: Int.self) == unsafeBitCast(SIG_IGN, to: Int.self) {
+                signal(number, SIG_IGN)
+                continue
+            }
+            let source = DispatchSource.makeSignalSource(
+                signal: number, queue: DispatchQueue(label: "com.xchtmlreport.interrupted")
+            )
+            source.setEventHandler {
+                ExportDirectories.removeAll {
+                    signal(number, SIG_DFL)
+                    kill(getpid(), number)
+                }
+            }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
     func run() throws {
+        Self.removeExportsWhenInterrupted()
         Logger.verbose = verbose
         // git's rule (see `Logger.shouldShowProgress`): a redirected run stays
         // as silent as it was before this feature existed.

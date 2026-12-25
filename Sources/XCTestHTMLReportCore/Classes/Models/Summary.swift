@@ -76,6 +76,10 @@ public struct Summary {
                 resultFile: resultFile,
                 faultCollector: faultCollector
             )
+            // Here, not in the provider's `deinit`, which does not run before
+            // the command-line tool exits (#565). Building a `Run` resolves
+            // every attachment it has, so nothing asks for a payload later.
+            defer { payloads.removeTemporaryFiles() }
 
             guard let parsed = reader.read() else {
                 Logger.warning("Can't find invocation record for : \(resultPath)")
