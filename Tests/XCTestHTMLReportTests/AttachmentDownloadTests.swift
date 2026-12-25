@@ -49,6 +49,7 @@ final class AttachmentDownloadTests: XCTestCase {
         let cases = [
             "0~id==.txt": "txt",
             "0~id==.svg": "svg",
+            "0~id==.c++": "c++",
             "0~id==": "",
             // What an unnamed `XCTAttachment(data:)` is exported as.
             "0~id==.data_0_8dde6558-3b99-4954-a0c0-b7144cddba23": "",

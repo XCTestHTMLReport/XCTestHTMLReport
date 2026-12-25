@@ -318,7 +318,11 @@ struct Attachment: HTML {
     /// `.data_0_<uuid>`.
     var downloadExtension: String {
         let fileExtension = (filename as NSString).pathExtension
-        return fileExtension.allSatisfy { $0.isLetter || $0.isNumber } ? fileExtension : ""
+        let isGenerated = fileExtension.range(
+            of: #"_\d+_[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$"#,
+            options: .regularExpression
+        ) != nil
+        return isGenerated ? "" : fileExtension
     }
 
     var isScreenshot: Bool {
