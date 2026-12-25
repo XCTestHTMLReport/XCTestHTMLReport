@@ -34,7 +34,13 @@ extension ModernResultReader {
                 part.messages, into: part.activities, status: part.status
             )
             return (
-                activities: hoistingFailureRows(joined),
+                activities: hoistingFailureRows(markingKnownIssues(
+                    in: joined,
+                    messages: part.messages,
+                    unlocated: part.unlocated,
+                    nodes: part.activities,
+                    status: part.status
+                )),
                 steps: nestingFailureRows(removingExpectedFailures(
                     from: joined,
                     messages: part.messages,
@@ -56,6 +62,8 @@ extension ModernResultReader {
     private struct ArgumentPart {
         let status: ParsedStatus
         let messages: [String]
+        /// Those of `messages` with no location of their own.
+        let unlocated: [String]
         let activities: [ActivityNode]
     }
 
@@ -63,6 +71,8 @@ extension ModernResultReader {
     private struct Execution {
         let status: ParsedStatus
         let messages: [String]
+        /// Those of `messages` with no location of their own.
+        let unlocated: [String]
         /// The texts of the messages with a location of their own. From Xcode
         /// 27.1 on those are the real failures, and a known issue has none.
         /// Empty with an older Xcode.
@@ -99,13 +109,14 @@ extension ModernResultReader {
 
         let status = Self.status(node.result)
         let unplaced = arguments.flatMap { pending.removeValue(forKey: $0.name) ?? [] }
+        // A known issue is no failure, and here nothing would tell its message
+        // from one, unless the test had nothing else.
+        let reported = unplaced
+            .filter { status == .expectedFailure || $0.status != .expectedFailure }
         let rest = ArgumentPart(
             status: status,
-            // A known issue is no failure, and here nothing would tell its
-            // message from one, unless the test had nothing else.
-            messages: ownMessages + unplaced
-                .filter { status == .expectedFailure || $0.status != .expectedFailure }
-                .flatMap(\.messages),
+            messages: ownMessages + reported.flatMap(\.messages),
+            unlocated: unlocatedMessages(of: node) + reported.flatMap(\.unlocated),
             activities: zip(runs, parts)
                 .filter { $0.1 == nil }
                 .flatMap { $0.0.activities ?? [] }
@@ -149,6 +160,7 @@ extension ModernResultReader {
                 parts[index] = ArgumentPart(
                     status: execution.status,
                     messages: execution.messages,
+                    unlocated: execution.unlocated,
                     activities: run.activities
                 )
                 return true
@@ -160,6 +172,7 @@ extension ModernResultReader {
                 parts[index] = ArgumentPart(
                     status: execution.status,
                     messages: execution.messages,
+                    unlocated: execution.unlocated,
                     activities: runs[index].activities
                 )
             }
@@ -212,7 +225,7 @@ extension ModernResultReader {
     }
 
     /// A failure message without the `File.swift:12: ` it opens with.
-    private static func removingLocation(_ message: String) -> String {
+    static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
             of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
         )
@@ -233,6 +246,7 @@ extension ModernResultReader {
             Execution(
                 status: Self.status(node.result),
                 messages: failureMessages(of: node),
+                unlocated: unlocatedMessages(of: node),
                 locatedTexts: (node.children ?? [])
                     .filter { $0.nodeType == "Failure Message" && $0.sourceLocation != nil }
                     .compactMap(\.name)
@@ -253,14 +267,8 @@ extension ModernResultReader {
         return Int(url[key.upperBound...]) ?? 0
     }
 
-    private func failureMessages(of node: TestNode) -> [String] {
-        (node.children ?? [])
-            .filter { $0.nodeType == "Failure Message" }
-            .compactMap(Self.failureText)
-    }
-
     /// The titles of the failure rows, which are the innermost flagged ones.
-    private func failureTitles(in activities: [ActivityNode]) -> [String] {
+    func failureTitles(in activities: [ActivityNode]) -> [String] {
         activities.filter { $0.isAssociatedWithFailure == true }.flatMap { activity in
             let inner = failureTitles(in: activity.childActivities ?? [])
             return inner.isEmpty ? [activity.title ?? ""] : inner

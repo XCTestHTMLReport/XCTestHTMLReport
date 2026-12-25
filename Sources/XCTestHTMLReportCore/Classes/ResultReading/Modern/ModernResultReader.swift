@@ -273,7 +273,13 @@ struct ModernResultReader: ResultReader {
             iterationNumber: number,
             status: status,
             duration: Self.argumentsDuration(of: node) ?? node.durationInSeconds ?? 0,
-            activities: hoistingFailureRows(joined),
+            activities: hoistingFailureRows(markingKnownIssues(
+                in: joined,
+                messages: messages,
+                unlocated: unlocatedMessages(of: node),
+                nodes: nodes,
+                status: status
+            )),
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status
             )),
@@ -290,12 +296,6 @@ struct ModernResultReader: ResultReader {
             return false
         }
         return name == "First Run" || name.hasPrefix("Retry ")
-    }
-
-    private func failureMessages(of node: TestNode) -> [String] {
-        (node.children ?? [])
-            .filter { $0.nodeType == "Failure Message" }
-            .compactMap(Self.failureText)
     }
 
     /// One repetition's activities, read out of the test's single document.

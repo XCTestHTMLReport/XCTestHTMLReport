@@ -240,7 +240,8 @@ private extension JUnitReport.TestResult {
         // The failure flag is all that survives of the legacy activity
         // taxonomy (decision 2): `.systemOut` (user-created) and `.skipped`
         // (skipped-test) lost their only producers with `ActivityType`.
-        if activity.isFailure {
+        // A known issue is no failure, and is written like any other row (#598).
+        if activity.isFailure, !activity.isKnownIssue {
             state = isFailureFatal ? .failed : .systemErr
         } else {
             state = .unknown
