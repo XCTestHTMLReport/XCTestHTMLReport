@@ -182,6 +182,26 @@ final class JUnitKnownIssueTests: XCTestCase {
         }
     }
 
+    /// The message of a crash has no location either, so only the text tells it
+    /// from a known issue.
+    func testACrashIsToldFromAKnownIssueByText() throws {
+        let messages = [message("Crash: App at main()"), knownIssue("known")]
+        let answers: [(String, JSON, [Bool])] = [
+            ("same order", Self.document(messages), [false, true]),
+            ("another order", Self.document(messages.reversed()), [false, false]),
+        ]
+        for (name, answer, expected) in answers {
+            let testCase = try testCase(CraftedClient(
+                tests: Self.document(messages), newer: answer,
+                activities: ["testRuns": [run([])]]
+            ))
+            let rows = testCase.iterations[0].activities
+            XCTAssertEqual(rows.map(\.title), ["Crash: App at main()", "known"], name)
+            XCTAssertEqual(rows.map(\.isFailure), [true, true], name)
+            XCTAssertEqual(rows.map(\.isKnownIssue), expected, name)
+        }
+    }
+
     /// Whatever the second document says: a known issue never has a location.
     func testAMessageWithALocationIsNeverAKnownIssue() throws {
         let located = message("real", line: 7).merging([Self.newerType: "Expected Failure"]) { $1 }
