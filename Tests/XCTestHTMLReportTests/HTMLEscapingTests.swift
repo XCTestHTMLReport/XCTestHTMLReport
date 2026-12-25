@@ -297,6 +297,41 @@ final class HTMLEscapingTests: XCTestCase {
         ).generatedHtmlReport()
     }
 
+    /// A markup character and a combining mark after it are one Swift
+    /// `Character`, and are escaped like any other. The rest of the text,
+    /// line breaks, tabs and control characters included, stays as it is.
+    func testMarkupCharactersAreEscapedNextToCombiningMarks() {
+        XCTAssertEqual(
+            "<\u{338} >\u{338} &\u{301} \"\u{301} '\u{301} e\u{301}<".stringByEscapingXMLChars,
+            "&lt;\u{338} &gt;\u{338} &amp;\u{301} &quot;\u{301} &apos;\u{301} e\u{301}&lt;"
+        )
+        let unchanged = "a\r\nb\n\tc\r \u{1B}[0m \u{0} é 日本語 👩‍👩‍👧 &"
+        XCTAssertEqual(
+            Array(unchanged.stringByEscapingXMLChars.unicodeScalars),
+            Array((unchanged + "amp;").unicodeScalars)
+        )
+    }
+
+    /// `Unit:1.xcresult/0.png` would be read as an address with the scheme
+    /// `Unit`. After the first `/` a colon is an ordinary character.
+    func testLinksEscapeAColonOnlyInTheirFirstSegment() {
+        XCTAssertEqual(
+            ReportLinks.encodedPath("Unit:1:\u{301}2.xcresult/a:b.png"),
+            "Unit%3A1%3A\u{301}2.xcresult/a:b.png"
+        )
+        XCTAssertEqual(ReportLinks.encodedPath("../a:b/0.png"), "../a:b/0.png")
+    }
+
+    /// A browser reads `\` as `/`, and drops a leading space and any tab or
+    /// line break, so a link holding one would miss its file. A space
+    /// elsewhere works as it is.
+    func testLinksEscapeBackslashesLeadingSpacesTabsAndLineBreaks() {
+        XCTAssertEqual(
+            ReportLinks.encodedPath("  a\\b c\td\r\ne.xcresult/f\\\u{301} g.png"),
+            "%20 a%5Cb c%09d%0D%0Ae.xcresult/f%5C\u{301} g.png"
+        )
+    }
+
     /// The guard against over-correcting: values that are already rendered
     /// HTML must pass through the seam untouched, or the whole report
     /// collapses into escaped source text.

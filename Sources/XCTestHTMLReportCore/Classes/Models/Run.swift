@@ -236,13 +236,13 @@ struct Run {
     /// the escaping contract in `HTML`'s documentation still governs every
     /// value below.
     ///
-    /// **Ordered, and one list per template** (#439, A3b). `HTML.html` reduces
-    /// over a dictionary, so it fills placeholders in whatever order the hash
-    /// happens to yield and fills the ones an earlier replacement *inserted*
-    /// as readily as the ones the template author wrote — the substitution
-    /// hazard the A3a review found in the picker and `PlaceholderOrderTests`
-    /// pins. Two per-view templates make it closable here rather than merely
-    /// ordered: each list carries only what its own template needs, and the one
+    /// **Ordered, and one list per template** (#439, A3b). `render` replaces
+    /// one placeholder after another, so it fills the ones an earlier
+    /// replacement *inserted* as readily as the ones the template author
+    /// wrote — the substitution hazard the A3a review found in the picker and
+    /// `PlaceholderOrderTests` pins. `HTML.html` fills in a single pass and
+    /// has no such hazard. Two per-view templates make it closable here
+    /// rather than merely ordered: each list carries only what its own template needs, and the one
     /// value in each that is test-author text goes in last, with nothing after
     /// it to fill. So a test named `[[LOG_TEXT]]` renders as itself (the Tests
     /// list has no such entry) and a log line reading `[[TEST_SUMMARIES]]`

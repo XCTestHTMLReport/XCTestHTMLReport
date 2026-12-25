@@ -7,12 +7,14 @@
 //
 
 extension String {
+    /// For the HTML report, both element text and quoted attributes. Only the
+    /// markup characters change: an HTML parser keeps line breaks and tabs in
+    /// an attribute, and a control character does not make a page unreadable
+    /// as it does an XML document.
     var stringByEscapingXMLChars: String {
-        replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        escapingMarkup { result, scalar in
+            result.unicodeScalars.append(scalar)
+        }
     }
 
     /// For an attribute of an XML document. A parser turns a raw line break or
@@ -27,12 +29,27 @@ extension String {
         escapedForXML(referencing: ["\r"])
     }
 
+    private func escapedForXML(referencing referenced: Set<Unicode.Scalar>) -> String {
+        escapingMarkup { result, scalar in
+            if referenced.contains(scalar) {
+                result += "&#\(scalar.value);"
+            } else {
+                result.unicodeScalars.append(scalar.isAllowedInXML ? scalar : "\u{FFFD}")
+            }
+        }
+    }
+
+    /// Escapes the five markup characters, which HTML and XML share, and leaves
+    /// every other scalar to `appendOther`.
+    ///
     /// Works by scalar, because `\r\n` is a single `Character`, and so is `<`
     /// with a combining mark after it, which a search for `<` does not find.
     ///
     /// The result is a `String` for speed: `append(contentsOf:)` on a
     /// `UnicodeScalarView` copies all of it for every escaped character.
-    private func escapedForXML(referencing referenced: Set<Unicode.Scalar>) -> String {
+    private func escapingMarkup(
+        appendOther: (inout String, Unicode.Scalar) -> Void
+    ) -> String {
         var result = ""
         for scalar in unicodeScalars {
             switch scalar {
@@ -46,10 +63,8 @@ extension String {
                 result += "&quot;"
             case "'":
                 result += "&apos;"
-            case _ where referenced.contains(scalar):
-                result += "&#\(scalar.value);"
             default:
-                result.unicodeScalars.append(scalar.isAllowedInXML ? scalar : "\u{FFFD}")
+                appendOther(&result, scalar)
             }
         }
         return result

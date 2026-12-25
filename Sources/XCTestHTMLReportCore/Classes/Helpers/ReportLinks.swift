@@ -43,11 +43,14 @@ enum ReportLinks {
     }
 
     /// Escapes the characters that would end or corrupt a relative URL's
-    /// path: `%` (the escape character itself), `#` (starts a fragment) and
-    /// `?` (starts a query). Nothing else is touched — spaces, quotes and
-    /// non-ASCII work unescaped in `src` and `href`, and leaving them alone is
-    /// what keeps a report of an ordinary bundle byte-identical. `/` is a
-    /// separator, never part of a segment here, so it is left alone too.
+    /// path: `%` (the escape character itself), `#` (starts a fragment), `?`
+    /// (starts a query), `\` (read as `/`), control characters and a leading
+    /// space (some are dropped), and a `:` before the first `/`, which would
+    /// make what precedes it a URL scheme. Nothing else is touched — other
+    /// spaces, quotes and non-ASCII work unescaped in `src` and `href`, and
+    /// leaving them alone is what keeps a report of an ordinary bundle
+    /// byte-identical. `/` is a separator, never part of a segment here, so it
+    /// is left alone too.
     ///
     /// Applied once, to the whole link as it is rendered (`Attachment.source`),
     /// so the directories, the bundle's own name and the exported file's name
@@ -56,16 +59,24 @@ enum ReportLinks {
     static func encodedPath(_ path: String) -> String {
         // Unicode scalars, not `Character`s: a `#` followed by a combining
         // mark is one grapheme cluster, which would never equal "#".
-        var encoded = String.UnicodeScalarView()
+        var encoded = ""
+        var isFirstSegment = true
         for scalar in path.unicodeScalars {
+            let needsEscape: Bool
             switch scalar {
-            case "%": encoded.append(contentsOf: "%25".unicodeScalars)
-            case "#": encoded.append(contentsOf: "%23".unicodeScalars)
-            case "?": encoded.append(contentsOf: "%3F".unicodeScalars)
-            default: encoded.append(scalar)
+            case "%", "#", "?", "\\", "\u{0}" ... "\u{1F}": needsEscape = true
+            case ":": needsEscape = isFirstSegment
+            case " ": needsEscape = encoded.isEmpty
+            default: needsEscape = false
             }
+            if needsEscape {
+                encoded += String(format: "%%%02X", scalar.value)
+            } else {
+                encoded.unicodeScalars.append(scalar)
+            }
+            isFirstSegment = isFirstSegment && scalar != "/"
         }
-        return String(encoded)
+        return encoded
     }
 
     /// The directory as the filesystem itself spells it: `realpath(3)`, with

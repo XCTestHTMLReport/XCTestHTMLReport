@@ -31,12 +31,27 @@ protocol HTML {
 
 extension HTML {
     var html: String {
-        htmlPlaceholderValues
-            .reduce(htmlTemplate) { (accumulator: String, rel: (String, String)) -> String in
-                autoreleasepool {
-                    accumulator.replacingOccurrences(of: "[[\(rel.0)]]", with: rel.1)
-                }
+        htmlTemplate.fillingPlaceholders(with: htmlPlaceholderValues)
+    }
+}
+
+extension String {
+    /// This template with each `[[KEY]]` replaced by its value.
+    ///
+    /// One pass over the template, so a value is never searched: text that
+    /// happens to read `[[TITLE]]` is shown as it was written.
+    func fillingPlaceholders(with values: [String: String]) -> String {
+        let pieces = components(separatedBy: "[[")
+        return pieces.dropFirst().reduce(into: pieces[0]) { result, piece in
+            guard let close = piece.range(of: "]]"),
+                  let value = values[String(piece[..<close.lowerBound])]
+            else {
+                result += "[[" + piece
+                return
             }
+            result += value
+            result += piece[close.upperBound...]
+        }
     }
 }
 
