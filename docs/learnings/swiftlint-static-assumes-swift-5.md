@@ -20,8 +20,11 @@ prints nothing. An empty value is worse than none: it turns off every rule.
 Rules that use SourceKit themselves cannot be rescued that way. None is enabled
 here (`swiftlint rules` has a "uses sourcekit" column). Enabling one makes
 SwiftLint log "Skipping enabled rule" and exit 0, so CI runs it through
-`scripts/run_swiftlint.py`, which fails on that warning. It goes by SwiftLint's
-wording: if an update rewords the message, the script needs to follow.
+`scripts/run_swiftlint.py`. That fails on every warning SwiftLint prints about
+its own run except a short list of harmless ones, so it also catches a
+misspelled, renamed or removed rule, an analyzer rule under `opt_in_rules` and a
+broken custom rule. The job then checks the wrapper against the real
+`swiftlint-static`, in case an update changes how it reports a lost rule.
 
 **A clean tree cannot show that a linter runs the same rules in two places.**
 Lint files that break the rules: `swiftlint generate-docs` writes triggering

@@ -138,10 +138,17 @@ jobs:
     # 99 is above any rule's minimum, so a SwiftLint update cannot outgrow it.
     # Never leave it empty: that turns every rule off, and the step passes.
     #
-    # A rule that needs SourceKit itself is skipped with only a warning;
-    # run_swiftlint.py fails the step on it.
+    # A rule that needs SourceKit itself, or that SwiftLint drops as invalid, is
+    # lost with only a warning; run_swiftlint.py fails the step on it.
     # See docs/learnings/swiftlint-static-assumes-swift-5.md.
     - name: SwiftLint
       env:
         SWIFTLINT_SWIFT_VERSION: "99"
       run: python3 scripts/run_swiftlint.py swiftlint-static lint --reporter github-actions-logging
+
+    # The wrapper's other tests use a stand-in. This runs the pinned SwiftLint, so
+    # an update that changes how it reports a lost rule turns the job red.
+    - name: SwiftLint wrapper catches lost rules
+      env:
+        REAL_SWIFTLINT: swiftlint-static
+      run: python3 scripts/test_run_swiftlint.py -v RealSwiftLintTests
