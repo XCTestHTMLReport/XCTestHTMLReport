@@ -79,7 +79,14 @@ struct TestNode: Decodable {
     let durationInSeconds: Double?
     let details: String?
     let sourceLocation: SourceLocation?
-    let children: [TestNode]?
+    var children: [TestNode]?
+    /// Not in the document: set by `markingKnownIssues(in:)`.
+    var isKnownIssue = false
+
+    private enum CodingKeys: CodingKey {
+        case name, nodeType, nodeIdentifier, nodeIdentifierURL, result, durationInSeconds, details,
+             sourceLocation, children
+    }
 }
 
 // MARK: - TestActivities

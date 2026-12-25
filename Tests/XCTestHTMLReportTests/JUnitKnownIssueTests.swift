@@ -4,9 +4,9 @@
 //  A test with a known issue (`XCTExpectFailure`, `withKnownIssue`) that also
 //  really fails: JUnit writes only the real failure as a `<failure>` (#598).
 //
-//  The crafted documents have the shapes Xcode 27.1 writes for the pinned
-//  schema: a known issue is one more `Failure Message`, listed after the real
-//  ones and without a location, and its row is not flagged as a failure.
+//  The pinned schema calls both a `Failure Message`. Only from 0.2.0 on is a
+//  known issue an `Expected Failure`, so the crafted client answers with the
+//  same document under either name, as Xcode 27.1 does.
 //
 
 import XCResultKit
@@ -14,189 +14,103 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class JUnitKnownIssueTests: XCTestCase {
-    func testAKnownIssueWithAReasonIsNoFailure() throws {
-        try assertFailures(
-            ["F.swift:7: real"],
-            others: ["known", "known"],
-            messages: [message("real", line: 7), message("known")],
-            rows: [known("known"), failure("real")]
-        )
-    }
-
-    /// Its row does not say which it is, and its message is the assertion's.
-    func testAKnownIssueWithoutAReasonIsNoFailure() throws {
-        try assertFailures(
-            ["F.swift:7: real"],
-            others: ["Expected failure", "F.swift:6: inner"],
-            messages: [message("real", line: 7), message("F.swift:6: inner")],
-            rows: [failure("real"), known("Expected failure")]
-        )
-    }
-
-    func testSeveralKnownIssuesAreNoFailures() throws {
-        try assertFailures(
-            ["F.swift:7: a", "F.swift:8: b"],
-            messages: [
-                message("a", line: 7), message("b", line: 8),
-                message("k"), message("k"), message("F.swift:6: inner"),
+    /// With a reason, without one, and recorded without a location. The last
+    /// has no row in the activities, which do not matter here.
+    func testKnownIssuesAreOutputAndNoFailures() throws {
+        try assertReport(
+            [
+                message("real", line: 7), knownIssue("known"), knownIssue("known"),
+                knownIssue("F.swift:6: inner"), knownIssue("nowhere"),
             ],
-            rows: [
-                known("k"), known("k"), known("Expected failure"), failure("a"), failure("b"),
+            [run([failure("real"), known("known"), known("known"), known("Expected failure")])],
+            failures: ["F.swift:7: real"],
+            output: [
+                "known", "known", "Expected failure",
+                "known", "known", "F.swift:6: inner", "nowhere",
             ]
         )
     }
 
-    func testAKnownIssueInsideAStepIsNoFailure() throws {
-        try assertFailures(
-            ["F.swift:7: real"],
-            messages: [message("real", line: 7), message("known")],
-            rows: [step("step", [known("known")]), failure("real")]
+    /// A crash has neither a location nor, always, a row of its own.
+    func testACrashBesideAKnownIssueIsTheOnlyFailure() throws {
+        try assertReport(
+            [message("Crash: xctest"), knownIssue("known")], [run([known("known")])],
+            failures: ["Crash: xctest"], output: ["known", "known"]
         )
     }
 
-    /// Xcode does not export the attachment of a known issue, but its row is
-    /// still there.
-    func testAKnownIssueWithAnAttachmentIsNoFailure() throws {
-        var row = known("known")
-        row["attachments"] = [["name": "a.txt", "uuid": "U", "timestamp": 1]]
-        try assertFailures(
-            ["F.swift:7: real"],
-            messages: [message("real", line: 7), message("known")],
-            rows: [row, failure("real")]
-        )
-    }
-
-    // MARK: A real failure is never hidden
-
-    /// The reason or the assertion can read like the real failure.
+    /// Whichever of the messages the join gives the failure's row to.
     func testTheRealFailureWithTheSameTextStays() throws {
-        try assertFailures(
-            ["F.swift:7: same"],
-            messages: [message("same", line: 7), message("same")],
-            rows: [failure("same"), known("same")]
-        )
-        try assertFailures(
-            ["F.swift:7: same"],
-            messages: [message("same", line: 7), message("F.swift:6: same")],
-            rows: [failure("same"), known("Expected failure")]
-        )
-    }
-
-    /// Nothing says which of the two messages is the known issue.
-    func testAMessageThatMayBeRealStays() throws {
-        try assertFailures(
-            ["F.swift:7: real", "F.swift:6: a", "F.swift:8: b"],
-            messages: [
-                message("real", line: 7), message("F.swift:6: a"), message("F.swift:8: b"),
-            ],
-            rows: [failure("real"), known("Expected failure")]
-        )
-    }
-
-    /// The message of a known issue without a reason opens with its line, and
-    /// that of a skip or a crash does not.
-    func testAMessageThatOpensWithNoLocationStays() throws {
-        try assertFailures(
-            ["F.swift:7: real", "lost connection"],
-            messages: [
-                message("real", line: 7), message("F.swift:6: inner"), message("lost connection"),
-            ],
-            rows: [failure("real"), known("Expected failure")]
-        )
-    }
-
-    /// In a merged bundle the activities can be another run's.
-    func testTheRowOfAnotherRunExplainsNoMessage() throws {
-        for rows in [[known("Expected failure")], [failure("other"), known("Expected failure")]] {
-            let titles = try failures(
-                children: [message("F.swift:7: real")], runs: [run(rows)]
-            )
-            XCTAssertTrue(titles.contains("F.swift:7: real"), "\(titles)")
+        for rows in [[failure("same"), known("same")], [known("same")], [failure("same")]] {
+            let messages = [message("same"), knownIssue("same")]
+            for messages in [messages, messages.reversed()] {
+                XCTAssertEqual(try failures(messages, [run(rows)]), ["same"])
+            }
         }
-        // Not even if its reason is the text of the failure.
-        let titles = try failures(
-            children: [message("lost connection")],
-            runs: [run([failure("other"), known("lost connection")])]
-        )
-        XCTAssertTrue(titles.contains("lost connection"), "\(titles)")
     }
 
-    /// A located message is a real failure, also if it has no row.
-    func testALocatedMessageStays() throws {
-        try assertFailures(
-            ["F.swift:7: real"],
-            messages: [message("real", line: 7)],
-            rows: [known("Expected failure")]
+    /// The activities can be another run's, in which the text of this failure
+    /// was a known issue.
+    func testTheActivitiesDecideNothing() throws {
+        XCTAssertEqual(
+            try Set(failures(
+                [message("same"), message("other", line: 7)],
+                [run([known("same"), failure("other")])]
+            )),
+            ["same", "F.swift:7: other"]
         )
     }
 
-    func testAMessageWithoutTheRowOfAKnownIssueStays() throws {
-        try assertFailures(
-            ["F.swift:7: real", "work"],
-            messages: [message("real", line: 7), message("work")],
-            rows: [step("work"), failure("real")]
-        )
-    }
-
-    /// An older Xcode locates no message. Without a reason, nothing then says
-    /// that the second one is the known issue and not a real failure, whose
-    /// run merely got the activities of another in a merged bundle.
-    func testWithoutLocationsOnlyAReasonTellsAKnownIssue() throws {
-        try assertFailures(
-            ["F.swift:7: real", "F.swift:6: inner"],
-            messages: [message("F.swift:7: real"), message("F.swift:6: inner")],
-            rows: [failure("real"), known("Expected failure")]
-        )
-        try assertFailures(
-            ["F.swift:7: real"],
-            messages: [message("F.swift:7: real"), message("known")],
-            rows: [failure("real"), known("known")]
+    /// Schema 0.2.0 names a skip too, which this leaves as it was.
+    func testASkipMessageIsNoKnownIssue() throws {
+        var skip = message("Test skipped")
+        skip[Self.newerType] = "Skip Message"
+        XCTAssertEqual(
+            try failures([message("real", line: 7), knownIssue("known"), skip], [run([])]),
+            ["F.swift:7: real", "Test skipped"]
         )
     }
 
     // MARK: Several runs
 
+    /// The last argument has no run of its own in the activities.
     func testKnownIssuesOfArgumentsAreNoFailures() throws {
         let children = [
-            node("Arguments", "1", [message("known")], "Expected Failure"),
-            node("Arguments", "2", [message("real", line: 7), message("known")]),
-            node("Arguments", "3", [message("real", line: 7), message("F.swift:6: inner")]),
+            node("Arguments", "1", [knownIssue("known")], "Expected Failure"),
+            node("Arguments", "2", [message("real", line: 7), knownIssue("known")]),
+            node("Arguments", "3", [message("lost"), knownIssue("F.swift:6: inner")]),
         ]
-        try assertFailures(["F.swift:7: real", "F.swift:7: real"], children: children, runs: [
-            run([known("known")], argument: "1"),
-            run([known("known"), failure("real")], argument: "2"),
-            run([known("Expected failure"), failure("real")], argument: "3"),
-        ])
+        XCTAssertEqual(
+            try failures(children, [
+                run([known("known")], argument: "1"),
+                run([known("known"), failure("real")], argument: "2"),
+                run([known("lost")], argument: "4"),
+            ]),
+            ["F.swift:7: real", "lost"]
+        )
     }
 
     func testKnownIssuesOfRepetitionsAreNoFailures() throws {
-        let both = [message("real", line: 7), message("known")]
+        let both = [message("real", line: 7), knownIssue("known")]
         let rows = [known("known"), failure("real")]
-        try assertFailures(
-            ["F.swift:7: real", "F.swift:7: real"],
-            children: [
-                node("Repetition", "Repetition 1", both),
-                node("Repetition", "Repetition 2", [message("known")], "Expected Failure"),
-                node("Repetition", "Repetition 3", both),
-            ],
-            runs: [run(rows), run([known("known")]), run(rows)]
+        XCTAssertEqual(
+            try failures(
+                [
+                    node("Repetition", "Repetition 1", both),
+                    node("Repetition", "Repetition 2", [knownIssue("known")], "Expected Failure"),
+                    node("Repetition", "Repetition 3", both),
+                ],
+                [run(rows), run([known("known")]), run(rows)]
+            ),
+            ["F.swift:7: real", "F.swift:7: real"]
         )
-    }
-
-    /// Nothing says that the known issue was in the run with the failures.
-    func testARunThatIsNotMatchedExplainsNoMessage() throws {
-        let titles = try failures(
-            children: [node("Arguments", "1", [message("real", line: 7), message("lost")])],
-            runs: [run([failure("real"), known("lost")], argument: "2")]
-        )
-        XCTAssertEqual(titles, ["F.swift:7: real", "lost"])
     }
 
     /// A retry made up for the real failure, so that is no `<failure>` either.
     func testAKnownIssueOfARescuedAttemptIsOutput() throws {
         let suite = try suite(
             [
-                node("Repetition", "First Run", [message("real", line: 7), message("known")]),
+                node("Repetition", "First Run", [message("real", line: 7), knownIssue("known")]),
                 node("Repetition", "Retry 1", [], "Passed"),
             ],
             [run([known("known"), failure("real")]), run([])]
@@ -209,12 +123,60 @@ final class JUnitKnownIssueTests: XCTestCase {
         ])
     }
 
+    // MARK: The second document
+
+    /// Without a second document to go by, every message stays a failure, and
+    /// that is no fault: Xcode 26 has no schema 0.2.0.
+    func testWithoutAMatchingDocumentEveryMessageIsAFailure() throws {
+        let messages = [message("real", line: 7), knownIssue("known")]
+        let answers: [(String, JSON?)] = [
+            ("refused", nil),
+            ("empty", [:]),
+            ("a message less", Self.document([knownIssue("known")])),
+            ("another order", Self.document(messages.reversed())),
+            ("another type", Self.document([message("real", line: 7), node("Other", "known", [])])),
+        ]
+        for (name, answer) in answers {
+            let client = CraftedClient(
+                tests: Self.document(messages), newer: answer,
+                activities: ["testRuns": [run([failure("real")])]]
+            )
+            let faults = FaultCollector()
+            let testCase = try testCase(client, faults)
+            XCTAssertEqual(
+                testCase.iterations[0].activities.map(\.isKnownIssue), [false, false], name
+            )
+            XCTAssertEqual(testCase.iterations[0].activities.map(\.isFailure), [true, true], name)
+            XCTAssertEqual(faults.faults.count, 0, name)
+        }
+    }
+
+    /// It is one more call for the bundle, so it is made only if a run that
+    /// failed has a message that may be a known issue.
+    func testTheSecondDocumentIsReadOnlyIfItCanMatter() throws {
+        let cases: [(Int, [JSON])] = [
+            (0, [message("real", line: 7), message("other", line: 8)]),
+            (0, [node("Repetition", "Repetition 1", [knownIssue("known")], "Expected Failure")]),
+            (0, [node("Repetition", "Repetition 1", [message("Test skipped")], "Skipped")]),
+            (1, [message("real", line: 7), knownIssue("known")]),
+            (1, [node("Repetition", "Repetition 1", [knownIssue("known")])]),
+        ]
+        for (expected, children) in cases {
+            let client = CraftedClient(
+                tests: Self.document(children), newer: Self.document(children),
+                activities: ["testRuns": [run([])]]
+            )
+            _ = try testCase(client)
+            XCTAssertEqual(client.newerReads, expected, "\(children)")
+        }
+    }
+
     // MARK: Other reports and the legacy reader
 
     /// `--json` publishes the row as it always has.
     func testTheJSONRowsKeepTheirFlag() throws {
         let iteration = try XCTUnwrap(testCase(
-            [message("real", line: 7), message("known")],
+            [message("real", line: 7), knownIssue("known")],
             [run([known("known"), failure("real")])]
         ).iterations.first)
         XCTAssertEqual(iteration.activities.map(\.isFailure), [false, true, true])
@@ -267,30 +229,69 @@ final class JUnitKnownIssueTests: XCTestCase {
 private extension JUnitKnownIssueTests {
     typealias JSON = [String: Any]
 
-    struct CraftedClient: XCResultToolInvoking {
+    /// Where a crafted message says what schema 0.2.0 calls it.
+    static let newerType = "newerType"
+
+    final class CraftedClient: XCResultToolInvoking {
         let tests: JSON
+        /// `nil` for a tool that refuses the version.
+        let newer: JSON?
         let activities: JSON
+        private(set) var newerReads = 0
+
+        init(tests: JSON, newer: JSON?, activities: JSON) {
+            self.tests = tests
+            self.newer = newer.map(Self.renaming)
+            self.activities = activities
+        }
 
         var bundleDescription: String {
             "Crafted.xcresult"
         }
 
-        func run(_: [String]) throws -> Data {
-            Data()
+        func run(_ arguments: [String]) throws -> Data {
+            try JSONSerialization.data(
+                withJSONObject: arguments.contains("activities") ? activities : tests
+            )
+        }
+
+        func run(_ arguments: [String], schemaVersion: String) throws -> Data {
+            XCTAssertEqual(arguments, ["get", "test-results", "tests"])
+            XCTAssertEqual(schemaVersion, "0.2.0")
+            newerReads += 1
+            guard let newer else {
+                throw XCResultToolError.executionFailed(
+                    arguments: arguments, status: 1,
+                    stderr: "Error: Unknown schema version provided: 0.2.0."
+                )
+            }
+            return try JSONSerialization.data(withJSONObject: newer)
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
-            let document = arguments.contains("activities") ? activities : tests
-            return try JSONDecoder().decode(
-                type, from: JSONSerialization.data(withJSONObject: document)
-            )
+            try JSONDecoder().decode(type, from: run(arguments))
         }
+
+        private static func renaming(_ node: JSON) -> JSON {
+            var node = node
+            node["nodeType"] = node[newerType] ?? node["nodeType"]
+            for key in ["testNodes", "children"] {
+                node[key] = (node[key] as? [JSON]).map { $0.map(renaming) }
+            }
+            return node
+        }
+    }
+
+    static func node(
+        _ type: String, _ name: String, _ children: [JSON], _ result: String = "Failed"
+    ) -> JSON {
+        ["nodeType": type, "name": name, "children": children, "result": result]
     }
 
     func node(
         _ type: String, _ name: String, _ children: [JSON], _ result: String = "Failed"
     ) -> JSON {
-        ["nodeType": type, "name": name, "children": children, "result": result]
+        Self.node(type, name, children, result)
     }
 
     func message(_ text: String, line: Int? = nil) -> JSON {
@@ -299,17 +300,15 @@ private extension JUnitKnownIssueTests {
         return message
     }
 
+    /// Xcode gives the message of a known issue no location of its own.
+    func knownIssue(_ text: String) -> JSON {
+        message(text).merging([Self.newerType: "Expected Failure"]) { $1 }
+    }
+
     func run(_ rows: [JSON], argument: String? = nil) -> JSON {
         var run: JSON = ["activities": rows]
         run["arguments"] = argument.map { [["value": $0]] }
         return run
-    }
-
-    func step(_ title: String, _ children: [JSON] = []) -> JSON {
-        [
-            "title": title, "startTime": 1, "childActivities": children,
-            "activityType": "com.apple.dt.xctest.activity-type.userCreated",
-        ]
     }
 
     func known(_ title: String) -> JSON {
@@ -320,41 +319,30 @@ private extension JUnitKnownIssueTests {
         known(title).merging(["isAssociatedWithFailure": true]) { $1 }
     }
 
-    /// What the modern reader makes of one failed test.
-    func testCase(_ children: [JSON], _ runs: [JSON]) throws -> ParsedTestCase {
+    /// The tests document of a bundle with one failed test.
+    static func document(_ children: [JSON]) -> JSON {
         let test = node("Test Case", "t()", children)
             .merging(["nodeIdentifier": "S/t()"]) { $1 }
         let bundle = node("Unit test bundle", "T", [node("Test Suite", "S", [test])])
-        let reader = ModernResultReader(
-            client: CraftedClient(
-                tests: [
-                    "devices": [["deviceId": "D"]],
-                    "testNodes": [node("Test Plan", "P", [bundle])],
-                ],
-                activities: ["testRuns": runs]
-            ),
-            payloadStore: nil,
-            faultCollector: FaultCollector()
-        )
+        return ["devices": [["deviceId": "D"]], "testNodes": [node("Test Plan", "P", [bundle])]]
+    }
+
+    func testCase(
+        _ client: CraftedClient, _ faults: FaultCollector = FaultCollector()
+    ) throws -> ParsedTestCase {
+        let reader = ModernResultReader(client: client, payloadStore: nil, faultCollector: faults)
         let suite = try XCTUnwrap(reader.read()?.runs.first?.testables.first?.groups.first)
         return try XCTUnwrap(suite.allTestCases.first)
     }
 
-    func assertFailures(
-        _ expected: [String],
-        others: [String]? = nil,
-        messages: [JSON],
-        rows: [JSON],
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        try assertFailures(
-            expected, others: others, children: messages, runs: [run(rows)],
-            file: file, line: line
-        )
+    func testCase(_ children: [JSON], _ runs: [JSON]) throws -> ParsedTestCase {
+        let document = Self.document(children)
+        return try testCase(CraftedClient(
+            tests: document, newer: document, activities: ["testRuns": runs]
+        ))
     }
 
-    /// The JUnit report of one failed test.
+    /// The JUnit report of the test.
     func suite(_ children: [JSON], _ runs: [JSON]) throws -> JUnitReport.TestSuite {
         let run = try ParsedRun(
             destination: SyntheticResult.parsedRun.destination,
@@ -374,33 +362,29 @@ private extension JUnitKnownIssueTests {
         ).junit(includeRunDestinationInfo: false).suites.first)
     }
 
-    func failures(children: [JSON], runs: [JSON]) throws -> [String] {
-        try suite(children, runs).cases.flatMap(\.results)
-            .filter { $0.state == .failed }.map(\.title)
+    func failures(_ children: [JSON], _ runs: [JSON]) throws -> [String] {
+        let suite = try suite(children, runs)
+        XCTAssertEqual(suite.failures, 1)
+        return suite.cases.flatMap(\.results).filter { $0.state == .failed }.map(\.title)
     }
 
-    /// - Parameter others: The titles written as `<system-out>`, which is
-    ///   everything that is no `<failure>`.
-    func assertFailures(
-        _ expected: [String],
-        others: [String]? = nil,
-        children: [JSON],
-        runs: [JSON],
+    /// - Parameter output: What is written as `<system-out>`, which is
+    ///   everything else.
+    func assertReport(
+        _ children: [JSON],
+        _ runs: [JSON],
+        failures: [String],
+        output: [String],
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let suite = try suite(children, runs)
-        let results = try XCTUnwrap(suite.cases.first).results
-        XCTAssertEqual(suite.failures, 1, file: file, line: line)
+        let results = try suite(children, runs).cases.flatMap(\.results)
         XCTAssertEqual(
-            results.filter { $0.state == .failed }.map(\.title), expected, file: file, line: line
+            results.filter { $0.state == .failed }.map(\.title), failures, file: file, line: line
         )
-        if let others {
-            XCTAssertEqual(
-                results.filter { $0.state != .failed }.map(\.xmlString),
-                others.map { "    <system-out>\($0)</system-out>" },
-                file: file, line: line
-            )
-        }
+        XCTAssertEqual(
+            results.filter { $0.state != .failed }.map(\.xmlString),
+            output.map { "    <system-out>\($0)</system-out>" }, file: file, line: line
+        )
     }
 }

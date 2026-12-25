@@ -82,12 +82,12 @@ extension ModernResultReader {
     ///
     /// - Parameter nodes: The test's top-level activities.
     func joiningFailureMessages(
-        _ messages: [String],
+        _ messages: [FailureMessage],
         into nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
         guard status != .expectedFailure else {
-            let isHidden = expectedFailureRows(named: messages, in: nodes)
+            let isHidden = expectedFailureRows(named: messages.map(\.text), in: nodes)
             return nodes
                 .filter { !isHidden($0) }
                 .map { parseActivity(pruning: $0, hiding: isHidden) }
@@ -164,7 +164,7 @@ extension ModernResultReader {
     /// - Parameter nodes: The top-level activities `joined` was read from.
     func removingExpectedFailures(
         from joined: [ParsedActivity],
-        messages: [String],
+        messages: [FailureMessage],
         nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
@@ -220,14 +220,14 @@ extension ModernResultReader {
     /// Whether nothing rules out that this is the row of a failure. Where the
     /// tool states an activity type, only steps have one, and a failure's row
     /// holds no other row the report draws.
-    func mayBeFailureRow(_ node: ActivityNode) -> Bool {
+    private func mayBeFailureRow(_ node: ActivityNode) -> Bool {
         node.activityType == nil && parseActivity(pruning: node).subActivities.isEmpty
     }
 
     /// Whether a row holds an untimed child, which names the frame of a
     /// failure. A step has none. Neither has the row of a failure recorded
     /// without a source location, so its absence proves nothing.
-    func hasFrame(_ node: ActivityNode) -> Bool {
+    private func hasFrame(_ node: ActivityNode) -> Bool {
         (node.childActivities ?? []).contains { $0.startTime == nil }
     }
 
@@ -283,7 +283,7 @@ extension ModernResultReader {
     }
 
     private func mergingFailureMessages(
-        _ messages: [String],
+        _ messages: [FailureMessage],
         into activities: [ParsedActivity]
     ) -> [ParsedActivity] {
         guard !messages.isEmpty else {
@@ -302,20 +302,21 @@ extension ModernResultReader {
         }
         collect(activities, [])
 
-        var retitles: [[Int]: String] = [:]
+        var retitles: [[Int]: FailureMessage] = [:]
         var appended: [ParsedActivity] = []
         for message in messages {
             if let match = candidates.first(where: {
-                retitles[$0.path] == nil && message.hasSuffix($0.title)
+                retitles[$0.path] == nil && message.text.hasSuffix($0.title)
             }) {
                 retitles[match.path] = message
             } else {
                 appended.append(ParsedActivity(
-                    title: message,
+                    title: message.text,
                     isFailure: true,
                     start: nil,
                     attachments: [],
-                    subActivities: []
+                    subActivities: [],
+                    isKnownIssue: message.isKnownIssue
                 ))
             }
         }
@@ -324,11 +325,12 @@ extension ModernResultReader {
             activities.enumerated().map { index, activity in
                 let path = prefix + [index]
                 return ParsedActivity(
-                    title: retitles[path] ?? activity.title,
+                    title: retitles[path]?.text ?? activity.title,
                     isFailure: activity.isFailure,
                     start: activity.start,
                     attachments: activity.attachments,
-                    subActivities: rebuild(activity.subActivities, path)
+                    subActivities: rebuild(activity.subActivities, path),
+                    isKnownIssue: retitles[path]?.isKnownIssue ?? false
                 )
             }
         }

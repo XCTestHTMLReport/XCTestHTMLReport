@@ -74,9 +74,9 @@ struct ModernResultReader: ResultReader {
 
     func read() -> ParsedResult? {
         do {
-            let tests = try client.json(
+            let tests = try markingKnownIssues(in: client.json(
                 ["get", "test-results", "tests"], as: TestResultsTests.self
-            )
+            ))
 
             // A decodable document that yields no destinations is a failed
             // read, not an empty result. Returning `ParsedResult(runs: [])`
@@ -273,13 +273,7 @@ struct ModernResultReader: ResultReader {
             iterationNumber: number,
             status: status,
             duration: Self.argumentsDuration(of: node) ?? node.durationInSeconds ?? 0,
-            activities: hoistingFailureRows(markingKnownIssues(
-                in: joined,
-                messages: messages,
-                unlocated: unlocatedMessages(of: node),
-                nodes: nodes,
-                status: status
-            )),
+            activities: hoistingFailureRows(joined),
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status
             )),

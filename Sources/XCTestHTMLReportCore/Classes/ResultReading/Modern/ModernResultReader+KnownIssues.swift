@@ -2,102 +2,91 @@
 //  ModernResultReader+KnownIssues.swift
 //  XCTestHTMLReportCore
 //
-//  Tells the message of a known issue (`XCTExpectFailure`, `withKnownIssue`)
-//  from that of a real failure, which the pinned schema does not.
+//  Which of the messages the pinned schema calls a `Failure Message` are known
+//  issues (`XCTExpectFailure`, `withKnownIssue`), as a newer schema says.
 //
 
 import Foundation
 
+/// A `Failure Message` node of the tests document.
+struct FailureMessage {
+    let text: String
+    let isKnownIssue: Bool
+}
+
 extension ModernResultReader {
-    func failureMessages(of node: TestNode) -> [String] {
+    /// The first schema that calls the message of a known issue an `Expected
+    /// Failure`. Xcode 27.1 has it and Xcode 26.6 does not.
+    private static let knownIssueSchemaVersion = "0.2.0"
+
+    func failureMessages(of node: TestNode) -> [FailureMessage] {
         (node.children ?? [])
             .filter { $0.nodeType == "Failure Message" }
-            .compactMap(Self.failureText)
+            .compactMap { child in
+                Self.failureText(of: child).map {
+                    FailureMessage(text: $0, isKnownIssue: child.isKnownIssue)
+                }
+            }
     }
 
-    /// Those of `failureMessages(of:)` the format gives no location.
-    func unlocatedMessages(of node: TestNode) -> [String] {
-        (node.children ?? [])
-            .filter { $0.nodeType == "Failure Message" && $0.sourceLocation == nil }
-            .compactMap(Self.failureText)
-    }
-
-    /// `joined` with the messages of known issues marked, in a test that also
-    /// really failed (#598).
+    /// `tests` with its known issues marked (#598).
     ///
-    /// The pinned schema calls the message of a known issue a `Failure
-    /// Message` like any other. The join finds no failure row for it and
-    /// appends it. Two things tell it from a real failure: it has no location
-    /// of its own, and the activities hold the row of a known issue for it.
-    /// That row's title is the reason, or `expectedFailureWithoutReason`,
-    /// which says only that there is one more.
-    ///
-    /// A message that may be a real failure stays one. So nothing is marked
-    /// unless the run has failure rows and a message for each: else the
-    /// activities may be another run's, as in a merged bundle. Known issues
-    /// given no reason can only be counted, and for them also:
-    ///
-    /// - The message opens with a file and line, as that of a crash or a skip
-    ///   does not, and there are exactly as many such messages as rows.
-    /// - Another message has a location, so that a real failure would have one
-    ///   too. Before Xcode 27.1 none has, and such known issues stay failures.
-    ///
-    /// - Parameter unlocated: Those of `messages` with no location of their
-    ///   own. Before Xcode 27.1 that is all of them.
-    func markingKnownIssues(
-        in joined: [ParsedActivity],
-        messages: [String],
-        unlocated: [String],
-        nodes: [ActivityNode],
-        status: ParsedStatus
-    ) -> [ParsedActivity] {
-        let failures = failureTitles(in: nodes)
+    /// Everything else is still read from the pinned schema. The newer document
+    /// is the same tree under Xcode 27.1, and gives nothing but the type of
+    /// these messages. If it cannot be read, as with every older Xcode, or is
+    /// another tree, nothing is marked and each message counts as a failure.
+    /// That is no fault: the report then says what it always did.
+    func markingKnownIssues(in tests: TestResultsTests) -> TestResultsTests {
         guard
-            // There the join appends nothing.
-            status != .expectedFailure,
-            !failures.isEmpty,
-            messages.count - failures.count == joined.count - nodes.count
+            let nodes = tests.testNodes, nodes.contains(where: Self.mayHoldKnownIssue),
+            let newer = try? client.json(
+                ["get", "test-results", "tests"],
+                schemaVersion: Self.knownIssueSchemaVersion,
+                as: TestResultsTests.self
+            ),
+            let marked = Self.markingKnownIssues(in: nodes, from: newer.testNodes ?? [])
         else {
-            return joined
+            return tests
         }
-        let hasLocations = unlocated.count < messages.count
-        var titles = knownIssueTitles(in: nodes)
-        var unlocated = unlocated
-        var marked = joined
-        var unexplained: [Int] = []
-        // The join adds a row per message it could not place, and nothing else.
-        for index in joined.indices.dropFirst(nodes.count) {
-            let text = joined[index].title
-            guard let position = unlocated.firstIndex(of: text) else {
-                continue
-            }
-            unlocated.remove(at: position)
-            if let match = titles.firstIndex(of: text) {
-                titles.remove(at: match)
-                marked[index].isKnownIssue = true
-            } else if Self.removingLocation(text) != text {
-                unexplained.append(index)
-            }
-        }
+        return TestResultsTests(devices: tests.devices, testNodes: marked)
+    }
 
-        let withoutReason = titles.filter { $0 == Self.expectedFailureWithoutReason }.count
-        guard hasLocations, unexplained.count == withoutReason else {
-            return marked
+    /// Whether a run that failed has a message without a location. A known
+    /// issue never has one, and in a run that did not fail it is no failure
+    /// anyway. So most bundles are spared the second document.
+    private static func mayHoldKnownIssue(_ node: TestNode) -> Bool {
+        let children = node.children ?? []
+        let hasUnlocatedMessage = children.contains {
+            $0.nodeType == "Failure Message" && $0.sourceLocation == nil
         }
-        for index in unexplained {
-            marked[index].isKnownIssue = true
+        return (status(node.result) == .failed && hasUnlocatedMessage)
+            || children.contains(where: mayHoldKnownIssue)
+    }
+
+    /// `nil` if the trees differ in more than the type of a message.
+    private static func markingKnownIssues(
+        in nodes: [TestNode], from newer: [TestNode]
+    ) -> [TestNode]? {
+        guard nodes.count == newer.count else {
+            return nil
+        }
+        var marked = nodes
+        for (index, (node, other)) in zip(nodes, newer).enumerated() {
+            let isMessage = node.nodeType == "Failure Message"
+            guard
+                isMessage || node.nodeType == other.nodeType,
+                node.name == other.name,
+                node.nodeIdentifierURL == other.nodeIdentifierURL,
+                node.result == other.result,
+                let children = markingKnownIssues(
+                    in: node.children ?? [], from: other.children ?? []
+                )
+            else {
+                return nil
+            }
+            marked[index].isKnownIssue = isMessage && other.nodeType == "Expected Failure"
+            marked[index].children = node.children == nil ? nil : children
         }
         return marked
-    }
-
-    /// The titles of the rows that report a known issue, or a warning, which
-    /// has the same row but no message. Unlike `isExpectedFailureRow`, which
-    /// decides what to hide, this includes a row with an attachment.
-    private func knownIssueTitles(in nodes: [ActivityNode]) -> [String] {
-        nodes.flatMap { node in
-            node.isAssociatedWithFailure != true && hasFrame(node) && mayBeFailureRow(node)
-                ? [node.title ?? ""]
-                : knownIssueTitles(in: node.childActivities ?? [])
-        }
     }
 }
