@@ -217,7 +217,7 @@ struct ModernResultReader: ResultReader {
         // retaining it for the length of the whole run would grow with test
         // count and buy nothing.
         let document = testID.isEmpty
-            ? nil : activitiesDocument(for: identifier, testID: testID)
+            ? nil : activitiesDocument(for: node, testID: testID)
 
         let iterations: [ParsedIteration]
         if repetitions.isEmpty, !argumentSets.isEmpty {
@@ -350,12 +350,10 @@ struct ModernResultReader: ResultReader {
     /// now warns and records its fault once instead of once per retry. That is
     /// a change of degree, not of kind: the fault still reaches
     /// `summary.faults` and still drives exit 3.
-    private func activitiesDocument(for identifier: String, testID: String) -> TestActivities? {
+    private func activitiesDocument(for node: TestNode, testID: String) -> TestActivities? {
+        let identifier = node.nodeIdentifier ?? ""
         do {
-            return try client.json(
-                ["get", "test-results", "activities", "--test-id", testID],
-                as: TestActivities.self
-            )
+            return try queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
         } catch {
             // A failed activities query is a genuine read failure, not a
             // format limitation: the test renders with no activities at all.

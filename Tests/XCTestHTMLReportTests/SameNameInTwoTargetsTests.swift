@@ -48,6 +48,35 @@ final class SameNameInTwoTargetsTests: XCTestCase {
         )
     }
 
+    /// The other test of that name can be in a test plan the tree leaves out,
+    /// so that only the tool knows the identifier is shared.
+    func testARefusedIdentifierIsAskedForOnceMoreByURL() throws {
+        let client = TwoTargetClient(targets: ["Alpha"])
+        let (rows, faults) = try read(client)
+
+        XCTAssertEqual(rows.first, "Alpha S/same(): test://com.apple.xcode/P/Alpha/S/same()")
+        XCTAssertEqual(faults, [])
+        XCTAssertEqual(client.queries.sorted(), [
+            "S/again()", "S/onlyAlpha()", "S/param(n:)", "S/same()",
+            "test://com.apple.xcode/P/Alpha/S/again()",
+            "test://com.apple.xcode/P/Alpha/S/param(n:)",
+            "test://com.apple.xcode/P/Alpha/S/same()",
+        ])
+    }
+
+    /// One retry, and one fault, if the URL is refused as well.
+    func testATestRefusedTwiceIsOneFault() throws {
+        let client = TwoTargetClient(targets: ["Alpha"], acceptsURLs: false)
+        let (_, faults) = try read(client)
+
+        XCTAssertEqual(
+            faults,
+            ["S/same()", "S/param(n:)", "S/again()"]
+                .map { Fault(kind: .missingActivities, detail: $0) }
+        )
+        XCTAssertEqual(client.queries.count, 7)
+    }
+
     /// Without a URL there is nothing better to ask by, and the fault says so.
     func testASharedIdentifierWithoutAURLIsStillAFault() throws {
         let (_, faults) = try read(TwoTargetClient(statesURLs: false))
@@ -97,13 +126,16 @@ final class SameNameInTwoTargetsTests: XCTestCase {
 
     // MARK: Private
 
-    private struct Ambiguous: Error {}
-
     /// Two targets with three tests in common and one each of their own. Like
     /// the tool, it refuses an identifier that both have. Every step is titled
     /// with what it was asked for by.
     private final class TwoTargetClient: XCResultToolInvoking {
-        init(devices: Int = 1, statesURLs: Bool = true) {
+        init(
+            targets: [String] = ["Alpha", "Beta"], devices: Int = 1,
+            statesURLs: Bool = true, acceptsURLs: Bool = true
+        ) {
+            self.targets = targets
+            self.acceptsURLs = acceptsURLs
             self.devices = devices
             self.statesURLs = statesURLs
         }
@@ -128,8 +160,12 @@ final class SameNameInTwoTargetsTests: XCTestCase {
             lock.lock()
             asked.append(testID)
             lock.unlock()
-            if ["S/same()", "S/param(n:)", "S/again()"].contains(testID) {
-                throw Ambiguous()
+            if ["S/same()", "S/param(n:)", "S/again()"].contains(testID)
+                || (!acceptsURLs && testID.hasPrefix("test:"))
+            {
+                throw XCResultToolError.executionFailed(
+                    arguments: arguments, status: 1, stderr: "Found multiple entries"
+                )
             }
             func run(_ title: String) -> [String: Any] {
                 ["activities": [["title": title, "startTime": 1]]]
@@ -143,13 +179,15 @@ final class SameNameInTwoTargetsTests: XCTestCase {
             return try decode(["testRuns": runs], as: type)
         }
 
+        private let targets: [String]
+        private let acceptsURLs: Bool
         private let devices: Int
         private let statesURLs: Bool
         private let lock = NSLock()
         private var asked: [String] = []
 
         private var testsDocument: [String: Any] {
-            let bundles = ["Alpha", "Beta"].map { target -> [String: Any] in
+            let bundles = targets.map { target -> [String: Any] in
                 func test(_ name: String, _ children: [[String: Any]] = []) -> [String: Any] {
                     var node: [String: Any] = [
                         "nodeType": "Test Case", "name": name, "nodeIdentifier": "S/\(name)",

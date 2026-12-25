@@ -131,6 +131,30 @@ extension ModernResultReader {
         return node.nodeIdentifierURL ?? identifier
     }
 
+    /// Asks for a test's activities, and once more by its URL if the tool
+    /// refuses the identifier.
+    ///
+    /// `sharedIdentifiers` knows only the tests in the tree. An identifier can
+    /// also be shared with a test of another test plan, which the tree leaves
+    /// out (#609). The tool also does not find some names with accents, which
+    /// a URL spells in ASCII.
+    func queryActivities(testID: String, retryingWith url: String?) throws -> TestActivities {
+        func query(_ testID: String) throws -> TestActivities {
+            try client.json(
+                ["get", "test-results", "activities", "--test-id", testID],
+                as: TestActivities.self
+            )
+        }
+        do {
+            return try query(testID)
+        } catch let refusal as XCResultToolError {
+            guard case .executionFailed = refusal, let url, url != testID else {
+                throw refusal
+            }
+            return try query(url)
+        }
+    }
+
     /// A test's repetitions add up, as in `TestCase.duration`.
     private static func duration(of node: ParsedNode) -> TimeInterval {
         switch node {
