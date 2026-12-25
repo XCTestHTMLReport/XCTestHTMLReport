@@ -15,6 +15,7 @@ final class VisualFixtureDumpTests: XCTestCase {
         let name: String
         let mode: Summary.RenderingMode
         let runs: [ParsedRun]
+        var payloads = SyntheticResult.payloads
     }
 
     func testDumpSyntheticRender() throws {
@@ -46,13 +47,30 @@ final class VisualFixtureDumpTests: XCTestCase {
             // Two targets in one run, the second holding one suite of its own
             // name (#267).
             Fixture(name: "report-targets", mode: .linking, runs: [SyntheticResult.twoTargetRun]),
+            Fixture(
+                name: "report-attachments",
+                mode: .linking,
+                runs: [SyntheticResult.attachmentRun],
+                payloads: SyntheticResult.attachmentPayloads
+            ),
+            Fixture(
+                name: "report-attachments-inline",
+                mode: .inline,
+                runs: [SyntheticResult.attachmentRun],
+                payloads: SyntheticResult.attachmentPayloads
+            ),
         ]
+
+        // What `report-attachments` links to.
+        for file in SyntheticResult.attachmentFiles {
+            try file.contents.write(to: URL(fileURLWithPath: "\(dir)/\(file.name)"))
+        }
 
         for fixture in fixtures {
             let (name, mode) = (fixture.name, fixture.mode)
             let html = Summary(
                 parsedRuns: fixture.runs,
-                payloads: SyntheticResult.payloads,
+                payloads: fixture.payloads,
                 renderingMode: mode,
                 downsizeImagesEnabled: false,
                 downsizeScaleFactor: 0.5,

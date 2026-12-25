@@ -2008,8 +2008,9 @@ struct HTMLTemplates
               <img src=\"\" class=\"displayed-screenshot\" id=\"screenshot\" alt=\"\" loading=\"lazy\"/>
               <img src=\"\" class=\"displayed-gif\" id=\"gif\" alt=\"\" loading=\"lazy\"/>
               <video class=\"displayed-video\" controls src=\"\" id=\"video\" preload=\"none\"></video>
-              <iframe id=\"text-attachment\" src=\"\" title=\"Selected attachment\" loading=\"lazy\"></iframe>
-              <p id=\"file-attachment\"><a target=\"_blank\" rel=\"noopener\"></a></p>
+              <!-- An attached page runs its scripts apart from the report; `allow-same-origin` would join them again. -->
+              <iframe id=\"text-attachment\" sandbox=\"allow-scripts\" src=\"\" title=\"Selected attachment\" loading=\"lazy\"></iframe>
+              <p id=\"file-attachment\"><a download target=\"_blank\" rel=\"noopener\"></a></p>
             </div>
           </aside>
         </section>
@@ -2326,8 +2327,25 @@ struct HTMLTemplates
       hideAttachmentMedia();
 
       if (kind === 'text') {
-        iframe.style.display = 'block';
-        iframe.src = path;
+        // A new frame each time. A frame that is given a file the browser
+        // cannot display keeps showing the one before it, and every further
+        // address it is given is a step for the Back button.
+        var frame = iframe.cloneNode(false);
+        frame.style.display = 'block';
+        frame.src = path;
+        // Safari paints a dark frame with nothing in it white, so it is not
+        // one until its file has loaded. A page is shown as it loads, though,
+        // and most are written for white.
+        frame.style.colorScheme = '';
+        if (!/^html?$/i.test(icon.getAttribute('data-extension'))) {
+          frame.style.colorScheme = 'normal';
+          frame.onload = function () { frame.style.colorScheme = ''; };
+        }
+        iframe.replaceWith(frame);
+        iframe = frame;
+        // The browser may be unable to display the file, so it can always be
+        // saved from here too.
+        offerDownload(icon, path);
       } else if (kind === 'video') {
         var vid = document.getElementById('video-' + path);
         video.style.display = 'block';
@@ -2345,11 +2363,7 @@ struct HTMLTemplates
         gif.alt = gf.alt;
       } else {
         var target = document.getElementById('file-attachment-' + path);
-        var link = fileAttachment.querySelector('a');
-        var name = attachmentNameOf(icon);
-        link.textContent = 'Download ' + (name || 'attachment');
-        link.href = target.href;
-        fileAttachment.style.display = 'block';
+        offerDownload(icon, target.getAttribute('href'));
       }
 
       attachmentTitle.textContent = attachmentNameOf(icon) || 'Attachment';
@@ -2380,6 +2394,44 @@ struct HTMLTemplates
         video.pause();
       }
     }
+
+    function offerDownload(icon, source) {
+      var link = fileAttachment.querySelector('a');
+      var name = attachmentNameOf(icon) || 'Attachment';
+      var extension = icon.getAttribute('data-extension');
+      var suffix = extension ? '.' + extension : '';
+      if (source) {
+        link.textContent = 'Download ' + name;
+        link.href = source;
+        link.download = name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : name + suffix;
+      } else {
+        // Its file could not be read. An empty link is the report itself.
+        link.textContent = name + ' is missing from this report';
+        link.removeAttribute('href');
+      }
+      fileAttachment.style.display = 'block';
+    }
+
+    // Download saves the file however it is clicked: some browsers open the
+    // link in a tab instead when a modifier key or the middle button is used.
+    function saveOnModifiedClick(e) {
+      // A right-click asks for the menu. On a Mac so does a click with the
+      // control key, but not a key press with it, which has no `pointerType`.
+      var isMac = navigator.platform.startsWith('Mac');
+      if (e.button === 2 || (isMac && e.button === 0 && e.ctrlKey && e.pointerType)) {
+        e.preventDefault();
+        return;
+      }
+      if (e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey) {
+        e.preventDefault();
+        // Later, because an element ignores `click()` while it is handling the
+        // click a key press gave it.
+        var link = e.currentTarget;
+        setTimeout(function () { link.click(); }, 0);
+      }
+    }
+    fileAttachment.querySelector('a').addEventListener('click', saveOnModifiedClick, false);
+    fileAttachment.querySelector('a').addEventListener('auxclick', saveOnModifiedClick, false);
 
     function closeAttachment() {
       hideAttachmentMedia();
@@ -3345,7 +3397,7 @@ struct HTMLTemplates
   <p class=\"attachment list-item\">
     <span class=\"icon text-icon\" style=\"margin-left: [[PADDING]]px\"></span>
     <span class=\"row-name\">[[NAME]]</span>
-    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"text\" data=\"[[SOURCE]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
+    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"text\" data=\"[[SOURCE]]\" data-extension=\"[[EXTENSION]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
   </p>
   """
 
@@ -3353,7 +3405,7 @@ struct HTMLTemplates
   <p class=\"attachment list-item\">
     <span class=\"icon text-icon\" style=\"margin-left: [[PADDING]]px\"></span>
     <span class=\"row-name\">[[NAME]]</span>
-    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"link\" data=\"[[FILENAME]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
+    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"link\" data=\"[[FILENAME]]\" data-extension=\"[[EXTENSION]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
     <a class=\"file-attachment-link\" href=\"[[SOURCE]]\" id=\"file-attachment-[[FILENAME]]\"></a>
   </p>
   """

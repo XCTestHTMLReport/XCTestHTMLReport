@@ -303,3 +303,62 @@ enum SyntheticResult {
         )
     }
 }
+
+extension SyntheticResult {
+    /// One attachment of each kind the sheet opens differently, by file name.
+    /// The page and the `.dat` holding the same page say so once their own
+    /// script has run.
+    static let attachmentFiles: [(name: String, contents: Data)] = {
+        let script = "document.getElementById('state').textContent = 'script ran'"
+        let page = "<!doctype html><p id=\"state\">static</p><script>\(script)</script>"
+        let xhtml = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>page</body></html>"
+        return [
+            ("page.html", Data(page.utf8)),
+            ("page.dat", Data(page.utf8)),
+            ("binary.dat", Data([0, 1, 2, 3, 255, 254, 0, 9])),
+            ("note.txt", StubPayloadProvider.plainText),
+            ("run.log", StubPayloadProvider.logText),
+            ("drawing.svg", Data("<svg xmlns=\"http://www.w3.org/2000/svg\"/>".utf8)),
+            ("page.xhtml", Data(xhtml.utf8)),
+            ("shot.png", StubPayloadProvider.onePixelPNG),
+            (unnamedFile, StubPayloadProvider.plainText),
+        ]
+    }()
+
+    /// Nobody named this one, so the report calls it "File".
+    static let unnamedFile = "0~id.txt"
+
+    static var attachmentPayloads: StubPayloadProvider {
+        StubPayloadProvider(exports: Dictionary(
+            uniqueKeysWithValues: attachmentFiles.map { ($0.name, $0.contents) }
+                + [(logReference, StubPayloadProvider.logText)]
+        ))
+    }
+
+    /// One test holding `attachmentFiles`, and one attachment whose file is
+    /// missing. Read with `attachmentPayloads`.
+    static var attachmentRun: ParsedRun {
+        let attachments = (attachmentFiles.map(\.name) + ["missing.bin"]).map { name in
+            ParsedAttachment(
+                name: name == unnamedFile ? nil : name,
+                filename: name,
+                filenameExtension: (name as NSString).pathExtension,
+                payloadReference: name
+            )
+        }
+        return ParsedRun(
+            destination: parsedRun.destination,
+            logReference: logReference,
+            testables: [ParsedTestable(targetName: "SyntheticTests", groups: [ParsedGroup(
+                name: "AttachmentSuite",
+                identifier: "AttachmentSuite",
+                duration: 1,
+                children: [.testCase(testCase(name: "testAttaches()", iterations: [iteration(
+                    number: nil,
+                    status: .passed,
+                    activities: [activity(title: "Attachments", attachments: attachments)]
+                )]))]
+            )])]
+        )
+    }
+}
