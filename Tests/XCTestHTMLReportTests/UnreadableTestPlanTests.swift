@@ -22,7 +22,7 @@ final class UnreadableTestPlanTests: XCTestCase {
             let detail = try XCTUnwrap(summary.faults.first?.detail)
             XCTAssertTrue(detail.hasPrefix("MainScheme on "), detail)
             XCTAssertTrue(
-                detail.hasSuffix(", action \(lost + 1) of 2 in Merged.xcresult"), detail
+                detail.hasSuffix(", action \(lost + 1) of 2 in \(bundle.path)"), detail
             )
             XCTAssertEqual(summary.runs.count, 1, "the other run is still reported")
             XCTAssertNil(summary.actionSpans, "the missing run's time is not in the report")

@@ -13,14 +13,16 @@ extension LegacyResultReader {
     /// An action's stored test plan, or `nil` when it has none or it cannot be
     /// read: see `lostItsPlan` for which of the two it is.
     func readPlan(of action: ActionRecord) -> ActionTestPlanRunSummaries? {
-        guard
-            let testsRef = action.actionResult.testsRef,
-            let plan = file.getTestPlanRunSummaries(id: testsRef.id)
-        else {
-            Logger.warning("Can't find test reference for action \(action.title ?? "")")
-            return nil
+        let result = action.actionResult
+        if let id = result.testsRef?.id, let plan = file.getTestPlanRunSummaries(id: id) {
+            return plan
         }
-        return plan
+        // A build has no tests to miss, so it is not worth a warning. Tests
+        // that could not start are, and this line is all that is said of them.
+        if Self.lostItsPlan(result) || result.status == "failedToStart" {
+            Logger.warning("Can't find test reference for action \(action.title ?? "")")
+        }
+        return nil
     }
 
     /// Reports the runs whose test plan the bundle should hold and that could
@@ -43,7 +45,7 @@ extension LegacyResultReader {
             file.faultCollector.record(
                 .missingTestPlan,
                 "\(name) on \(action.runDestination.displayName), action \(index + 1) of "
-                    + "\(actions.count) in \(file.url.lastPathComponent)"
+                    + "\(actions.count) in \(file.url.path)"
             )
         }
         return foundAny
