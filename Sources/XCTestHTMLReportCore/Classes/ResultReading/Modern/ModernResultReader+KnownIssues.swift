@@ -32,13 +32,13 @@ extension ModernResultReader {
     /// That row's title is the reason, or `expectedFailureWithoutReason`,
     /// which says only that there is one more.
     ///
-    /// A message that may be a real failure stays one. For known issues given
-    /// no reason, which can only be counted, that means:
+    /// A message that may be a real failure stays one. So nothing is marked
+    /// unless the run has failure rows and a message for each: else the
+    /// activities may be another run's, as in a merged bundle. Known issues
+    /// given no reason can only be counted, and for them also:
     ///
     /// - The message opens with a file and line, as that of a crash or a skip
     ///   does not, and there are exactly as many such messages as rows.
-    /// - The run has failure rows, and a message for each. Else the activities
-    ///   may be another run's, as in a merged bundle.
     /// - If no message has a location, none ends in the text of a failure row.
     ///   It could be that failure, on another line.
     ///
@@ -51,11 +51,15 @@ extension ModernResultReader {
         nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
-        // There the join appends nothing.
-        guard status != .expectedFailure else {
+        let failures = failureTitles(in: nodes)
+        guard
+            // There the join appends nothing.
+            status != .expectedFailure,
+            !failures.isEmpty,
+            messages.count - failures.count == joined.count - nodes.count
+        else {
             return joined
         }
-        let failures = failureTitles(in: nodes)
         let hasLocations = unlocated.count < messages.count
         var titles = knownIssueTitles(in: nodes)
         var unlocated = unlocated
@@ -79,8 +83,6 @@ extension ModernResultReader {
         let withoutReason = titles.filter { $0 == Self.expectedFailureWithoutReason }.count
         guard
             unexplained.count == withoutReason,
-            !failures.isEmpty,
-            messages.count - failures.count == joined.count - nodes.count,
             hasLocations || !unexplained.contains(where: { index in
                 failures.contains { joined[index].title.hasSuffix($0) }
             })

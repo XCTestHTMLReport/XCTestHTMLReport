@@ -113,6 +113,12 @@ final class JUnitKnownIssueTests: XCTestCase {
             )
             XCTAssertTrue(titles.contains("F.swift:7: real"), "\(titles)")
         }
+        // Not even if its reason is the text of the failure.
+        let titles = try failures(
+            children: [message("lost connection")],
+            runs: [run([failure("other"), known("lost connection")])]
+        )
+        XCTAssertTrue(titles.contains("lost connection"), "\(titles)")
     }
 
     /// A located message is a real failure, also if it has no row.
@@ -174,6 +180,23 @@ final class JUnitKnownIssueTests: XCTestCase {
             ],
             runs: [run(rows), run([known("known")]), run(rows)]
         )
+    }
+
+    /// A retry made up for the real failure, so that is no `<failure>` either.
+    func testAKnownIssueOfARescuedAttemptIsOutput() throws {
+        let suite = try suite(
+            [
+                node("Repetition", "First Run", [message("real", line: 7), message("known")]),
+                node("Repetition", "Retry 1", [], "Passed"),
+            ],
+            [run([known("known"), failure("real")]), run([])]
+        )
+        XCTAssertEqual(suite.failures, 0)
+        XCTAssertEqual(suite.cases.flatMap(\.results).map(\.xmlString), [
+            "    <system-out>known</system-out>",
+            "    <system-err>F.swift:7: real</system-err>",
+            "    <system-out>known</system-out>",
+        ])
     }
 
     // MARK: Other reports and the legacy reader
@@ -346,7 +369,8 @@ private extension JUnitKnownIssueTests {
             .filter { $0.state == .failed }.map(\.title)
     }
 
-    /// - Parameter others: The titles written as anything but a `<failure>`.
+    /// - Parameter others: The titles written as `<system-out>`, which is
+    ///   everything that is no `<failure>`.
     func assertFailures(
         _ expected: [String],
         others: [String]? = nil,
@@ -363,7 +387,9 @@ private extension JUnitKnownIssueTests {
         )
         if let others {
             XCTAssertEqual(
-                results.filter { $0.state != .failed }.map(\.title), others, file: file, line: line
+                results.filter { $0.state != .failed }.map(\.xmlString),
+                others.map { "    <system-out>\($0)</system-out>" },
+                file: file, line: line
             )
         }
     }
