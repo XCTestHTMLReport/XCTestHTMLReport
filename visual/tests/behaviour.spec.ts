@@ -437,6 +437,46 @@ test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await expect(row, 'the jump must reveal it anyway').toBeVisible();
 });
 
+// The row's tail screenshots are siblings in front of it, so revealing the row
+// does not reach them (#585). The jump brings back that test's own and nobody
+// else's, and the next filter change decides about them again.
+test('a digest jump brings back the screenshots of the row it reveals', async ({ page }) => {
+  await page.goto(reportURL);
+
+  const scope = '#view-tests .run-view.active';
+  const pill = (label: RegExp) => page.locator('.pill', { hasText: label });
+  // For every tail on screen, the name of the test it stands in front of.
+  const ownersOnScreen = () =>
+    page.locator(`${scope} img.screenshot-tail:visible`).evaluateAll((tails) =>
+      tails.map((tail) => {
+        let row = tail.nextElementSibling;
+        while (row?.classList.contains('screenshot-tail')) row = row.nextElementSibling;
+        return row?.querySelector('.row-name')?.textContent?.trim();
+      }));
+
+  const jump = page.locator('.digest-jump').first();
+  const name = (await jump.textContent())!.trim();
+  const all = await ownersOnScreen();
+  const own = all.filter((owner) => owner === name);
+  expect(own.length, 'the failing test must have several tails').toBeGreaterThan(1);
+  expect(all.length, 'and other tests some of their own').toBeGreaterThan(own.length);
+
+  // "Skipped" hides every row that owns a screenshot.
+  await pill(/^Skipped \(\d+\)$/).click();
+  expect(await ownersOnScreen()).toEqual([]);
+
+  await jump.click();
+  expect(await ownersOnScreen(), 'the revealed test has its screenshots').toEqual(own);
+
+  await pill(/^Passed \(\d+\)$/).click();
+  const passed = await ownersOnScreen();
+  expect(passed.length, 'passing tests have screenshots too').toBeGreaterThan(0);
+  expect(passed, 'the next filter takes them away with the row').not.toContain(name);
+
+  await pill(/^All \(\d+\)$/).click();
+  expect(await ownersOnScreen()).toEqual(all);
+});
+
 // …and the toolbar has to say so. Revealing the row is half the answer: the
 // count beside the pills is `aria-live`, so it is the whole of the notice a
 // screen-reader user gets that the pane changed. Left at the figure the filter
