@@ -39,6 +39,39 @@ final class UnreadableTestPlanTests: XCTestCase {
         try XCTAssertContains(XCTUnwrap(stderr), "missingTestPlan: MainScheme on ")
     }
 
+    /// The path in the fault is the one given, not an absolute one.
+    func testTheFaultNamesTheBundleAsGiven() throws {
+        let bundle = try mergedBundle(withoutPlansOf: [1])
+        let file = ResultFile(
+            url: URL(
+                fileURLWithPath: bundle.lastPathComponent,
+                relativeTo: bundle.deletingLastPathComponent()
+            ),
+            faultCollector: FaultCollector()
+        )
+        XCTAssertNotNil(LegacyResultReader(file: file).read())
+        let detail = try XCTUnwrap(file.faultCollector.faults.first?.detail)
+        XCTAssertTrue(detail.hasSuffix(", action 2 of 2 in Merged.xcresult"), detail)
+    }
+
+    /// XCResultKit reads any stored object as a plan, here the action's log,
+    /// and finds no tests in it.
+    func testAnEmptyPlanOfARunThatCountsTestsIsReported() throws {
+        let bundle = try mergedBundle(withoutPlansOf: [])
+        let file = ResultFile(url: bundle, faultCollector: FaultCollector())
+        let result = try XCTUnwrap(file.getInvocationRecord()?.actions.first?.actionResult)
+        let data = bundle.appendingPathComponent("Data")
+        let plan = try data.appendingPathComponent("data.\(XCTUnwrap(result.testsRef?.id))")
+        let log = try data.appendingPathComponent("data.\(XCTUnwrap(result.logRef?.id))")
+        try Data(contentsOf: log).write(to: plan)
+        let read = try XCTUnwrap(file.getTestPlanRunSummaries(id: XCTUnwrap(result.testsRef?.id)))
+        XCTAssertTrue(read.summaries.isEmpty)
+
+        let summary = summary(of: bundle)
+        XCTAssertEqual(summary.faults.map(\.kind), [.missingTestPlan])
+        XCTAssertEqual(summary.runs.count, 1, "the other run is still reported")
+    }
+
     func testAReadableMergedBundleHasNoFault() throws {
         let summary = try summary(of: mergedBundle(withoutPlansOf: []))
         XCTAssertEqual(summary.faults, [])
@@ -64,6 +97,14 @@ final class UnreadableTestPlanTests: XCTestCase {
         XCTAssertTrue(try LegacyResultReader.lostItsPlan(result(testsCount: "0", plan: "gone")))
         // Not seen in a bundle: tests were counted, and nothing points to them.
         XCTAssertTrue(try LegacyResultReader.lostItsPlan(result(testsCount: "1")))
+    }
+
+    /// Xcode writes an empty plan when building the tests failed.
+    func testAnEmptyPlanIsCompleteWhenNoTestsAreCounted() throws {
+        let empty = try XCTUnwrap(ActionTestPlanRunSummaries([:]))
+        XCTAssertFalse(try LegacyResultReader.lacksItsTests(empty, of: result(testsCount: "0")))
+        XCTAssertFalse(try LegacyResultReader.lacksItsTests(empty, of: result(testsCount: nil)))
+        XCTAssertTrue(try LegacyResultReader.lacksItsTests(empty, of: result(testsCount: "1")))
     }
 }
 

@@ -14,7 +14,10 @@ extension LegacyResultReader {
     /// read: see `lostItsPlan` for which of the two it is.
     func readPlan(of action: ActionRecord) -> ActionTestPlanRunSummaries? {
         let result = action.actionResult
-        if let id = result.testsRef?.id, let plan = file.getTestPlanRunSummaries(id: id) {
+        if let id = result.testsRef?.id,
+           let plan = file.getTestPlanRunSummaries(id: id),
+           !Self.lacksItsTests(plan, of: result)
+        {
             return plan
         }
         // A build has no tests to miss, so it is not worth a warning. Tests
@@ -40,15 +43,27 @@ extension LegacyResultReader {
         {
             foundAny = true
             // Merged runs often share a plan and a device, so the position in
-            // the bundle is what tells them apart.
+            // the bundle is what tells them apart. `relativePath` is the path
+            // to the bundle as the user gave it.
             let name = action.testPlanName ?? action.title ?? "unnamed test plan"
             file.faultCollector.record(
                 .missingTestPlan,
                 "\(name) on \(action.runDestination.displayName), action \(index + 1) of "
-                    + "\(actions.count) in \(file.url.path)"
+                    + "\(actions.count) in \(file.url.relativePath)"
             )
         }
         return foundAny
+    }
+
+    /// Whether a plan that was read is not the one the action wrote: it is
+    /// empty, and the action counts tests.
+    ///
+    /// XCResultKit makes an empty plan of any stored object that decodes. Xcode
+    /// itself writes one when building the tests failed, and counts no tests.
+    static func lacksItsTests(
+        _ plan: ActionTestPlanRunSummaries, of result: ActionResult
+    ) -> Bool {
+        plan.summaries.isEmpty && (result.metrics.testsCount ?? 0) > 0
     }
 
     /// Whether an action with no readable test plan is missing something.
