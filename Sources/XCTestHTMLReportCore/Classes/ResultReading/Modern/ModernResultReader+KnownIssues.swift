@@ -39,8 +39,8 @@ extension ModernResultReader {
     ///
     /// - The message opens with a file and line, as that of a crash or a skip
     ///   does not, and there are exactly as many such messages as rows.
-    /// - If no message has a location, none ends in the text of a failure row.
-    ///   It could be that failure, on another line.
+    /// - Another message has a location, so that a real failure would have one
+    ///   too. Before Xcode 27.1 none has, and such known issues stay failures.
     ///
     /// - Parameter unlocated: Those of `messages` with no location of their
     ///   own. Before Xcode 27.1 that is all of them.
@@ -81,12 +81,7 @@ extension ModernResultReader {
         }
 
         let withoutReason = titles.filter { $0 == Self.expectedFailureWithoutReason }.count
-        guard
-            unexplained.count == withoutReason,
-            hasLocations || !unexplained.contains(where: { index in
-                failures.contains { joined[index].title.hasSuffix($0) }
-            })
-        else {
+        guard hasLocations, unexplained.count == withoutReason else {
             return marked
         }
         for index in unexplained {

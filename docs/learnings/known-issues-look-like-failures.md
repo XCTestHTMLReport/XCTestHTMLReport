@@ -14,7 +14,9 @@ What still tells them apart under 0.1.0, in a test that also really failed:
 - **Its own row in the activities**, not flagged as a failure. The row's title
   is the reason and equals the message. Without a reason the title is
   `Expected failure`, while the message is the assertion's own text with its
-  file and line in front, so such rows can only be counted. A warning's row
+  file and line in front, so such rows can only be counted. Before Xcode 27.1
+  a real failure's message looks the same, and counting proves nothing in a
+  merged bundle, where the activities can be another run's. A warning's row
   looks the same but has no message.
 - **Its place:** after the real failures of the same run.
 

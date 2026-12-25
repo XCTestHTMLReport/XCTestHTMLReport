@@ -138,18 +138,19 @@ final class JUnitKnownIssueTests: XCTestCase {
         )
     }
 
-    /// An older Xcode locates no message, so the real failure may be either of
-    /// two with the same text.
-    func testWithoutLocationsTheSameTextOnTwoLinesStays() throws {
+    /// An older Xcode locates no message. Without a reason, nothing then says
+    /// that the second one is the known issue and not a real failure, whose
+    /// run merely got the activities of another in a merged bundle.
+    func testWithoutLocationsOnlyAReasonTellsAKnownIssue() throws {
         try assertFailures(
-            ["F.swift:7: same", "F.swift:6: same"],
-            messages: [message("F.swift:7: same"), message("F.swift:6: same")],
-            rows: [failure("same"), known("Expected failure")]
+            ["F.swift:7: real", "F.swift:6: inner"],
+            messages: [message("F.swift:7: real"), message("F.swift:6: inner")],
+            rows: [failure("real"), known("Expected failure")]
         )
         try assertFailures(
             ["F.swift:7: real"],
-            messages: [message("F.swift:7: real"), message("F.swift:6: inner")],
-            rows: [failure("real"), known("Expected failure")]
+            messages: [message("F.swift:7: real"), message("known")],
+            rows: [failure("real"), known("known")]
         )
     }
 
