@@ -182,6 +182,15 @@ final class JUnitKnownIssueTests: XCTestCase {
         )
     }
 
+    /// Nothing says that the known issue was in the run with the failures.
+    func testARunThatIsNotMatchedExplainsNoMessage() throws {
+        let titles = try failures(
+            children: [node("Arguments", "1", [message("real", line: 7), message("lost")])],
+            runs: [run([failure("real"), known("lost")], argument: "2")]
+        )
+        XCTAssertEqual(titles, ["F.swift:7: real", "lost"])
+    }
+
     /// A retry made up for the real failure, so that is no `<failure>` either.
     func testAKnownIssueOfARescuedAttemptIsOutput() throws {
         let suite = try suite(

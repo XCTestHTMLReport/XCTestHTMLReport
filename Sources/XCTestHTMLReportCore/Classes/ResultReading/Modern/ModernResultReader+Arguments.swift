@@ -62,7 +62,8 @@ extension ModernResultReader {
     private struct ArgumentPart {
         let status: ParsedStatus
         let messages: [String]
-        /// Those of `messages` with no location of their own.
+        /// Those of `messages` with no location of their own, which are the
+        /// only ones that can be taken for known issues.
         let unlocated: [String]
         let activities: [ActivityNode]
     }
@@ -109,14 +110,16 @@ extension ModernResultReader {
 
         let status = Self.status(node.result)
         let unplaced = arguments.flatMap { pending.removeValue(forKey: $0.name) ?? [] }
-        // A known issue is no failure, and here nothing would tell its message
-        // from one, unless the test had nothing else.
-        let reported = unplaced
-            .filter { status == .expectedFailure || $0.status != .expectedFailure }
         let rest = ArgumentPart(
             status: status,
-            messages: ownMessages + reported.flatMap(\.messages),
-            unlocated: unlocatedMessages(of: node) + reported.flatMap(\.unlocated),
+            // A known issue is no failure, and here nothing would tell its
+            // message from one, unless the test had nothing else.
+            messages: ownMessages + unplaced
+                .filter { status == .expectedFailure || $0.status != .expectedFailure }
+                .flatMap(\.messages),
+            // The activities may be another run's, and then a known issue in
+            // them explains none of the messages.
+            unlocated: [],
             activities: zip(runs, parts)
                 .filter { $0.1 == nil }
                 .flatMap { $0.0.activities ?? [] }
