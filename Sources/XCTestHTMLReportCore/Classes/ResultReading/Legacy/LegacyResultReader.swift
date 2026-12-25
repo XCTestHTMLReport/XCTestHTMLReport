@@ -437,8 +437,13 @@ struct LegacyResultReader: ResultReader {
         let issueType = summary.issueType ?? "Assertion Failure"
         let message = summary.message ?? "[message not provided]"
         let file = summary.fileName?.lastPathComponent() ?? ""
+        // A crash is recorded with an empty file name and line 1. The line
+        // means nothing without a file, so neither is shown (#607).
+        let title = file.isEmpty
+            ? "\(issueType): \(message)"
+            : "\(issueType) at \(file):\(summary.lineNumber):\(message)"
         return ParsedActivity(
-            title: "\(issueType) at \(file):\(summary.lineNumber):\(message)",
+            title: title,
             isFailure: true,
             start: summary.timestamp,
             attachments: summary.attachments.map(parseAttachment),
