@@ -2965,7 +2965,32 @@ struct HTMLTemplates
         selectListItem(listItem);
       }
       row.scrollIntoView({ block: 'start' });
+      jumpedRow = row;
     }
+
+    // Screenshots in front of the row may still be loading when the jump
+    // scrolls, and each takes up its height only once it has. Where the row
+    // could not reach the top of the pane nothing holds it in place, so they
+    // would push it out of view: scroll to it again as each one arrives.
+    //
+    // Only until the reader does anything at all; from then on the page is
+    // theirs. Everything here listens in the capture phase: an image's `load`
+    // does not bubble, and the click that makes a jump has to forget the
+    // previous row before `digestJump` remembers the next.
+    var jumpedRow = null;
+    ['wheel', 'pointerdown', 'keydown', 'click', 'input'].forEach(function (type) {
+      document.addEventListener(type, function () {
+        jumpedRow = null;
+      }, { capture: true, passive: true });
+    });
+    ['load', 'error'].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        if (jumpedRow && e.target.tagName === 'IMG'
+            && jumpedRow.compareDocumentPosition(e.target) & Node.DOCUMENT_POSITION_PRECEDING) {
+          jumpedRow.scrollIntoView({ block: 'start' });
+        }
+      }, true);
+    });
 
     // Going through selectDevice rather than toggling the classes here keeps
     // one definition of what \"active\" means — including switching the log
