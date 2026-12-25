@@ -134,9 +134,14 @@ jobs:
     # swiftlint-static ships in the same pinned archive. The plain `swiftlint`
     # beside it needs libxml2.so.2 and a Swift toolchain's SourceKit at run
     # time, and a stock Ubuntu 26.04 has neither. Without SourceKit SwiftLint
-    # assumes Swift 5.0 and silently skips every rule that needs a newer one,
-    # so name the version. See docs/learnings/swiftlint-static-assumes-swift-5.md.
+    # assumes Swift 5.0 and silently skips every rule that needs a newer one.
+    # 99 is above any rule's minimum, so a SwiftLint update cannot outgrow it.
+    # Never leave it empty: that turns every rule off, and the step passes.
+    #
+    # A rule that needs SourceKit itself is skipped with only a warning;
+    # run_swiftlint.py fails the step on it.
+    # See docs/learnings/swiftlint-static-assumes-swift-5.md.
     - name: SwiftLint
       env:
-        SWIFTLINT_SWIFT_VERSION: "6.3"
-      run: swiftlint-static lint --reporter github-actions-logging
+        SWIFTLINT_SWIFT_VERSION: "99"
+      run: python3 scripts/run_swiftlint.py swiftlint-static lint --reporter github-actions-logging

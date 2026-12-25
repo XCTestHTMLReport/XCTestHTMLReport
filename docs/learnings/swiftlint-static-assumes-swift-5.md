@@ -13,11 +13,15 @@ macOS. It was still skipping two enabled rules, `unavailable_condition` and
 `void_function_in_ternary`. SwiftLint asks SourceKit which Swift it is dealing
 with, falls back to 5.0 when there is none, and drops every rule whose minimum
 version is higher without a word. `SWIFTLINT_SWIFT_VERSION` overrides the
-guess, which is why `lint.yml` sets it.
+guess, which is why `lint.yml` sets it. It is set to `99` because a real version
+ages: a SwiftLint update can add a rule with a higher minimum, and that skip
+prints nothing. An empty value is worse than none: it turns off every rule.
 
 Rules that use SourceKit themselves cannot be rescued that way. None is enabled
-here (`swiftlint rules` has a "uses sourcekit" column). Enabling one logs
-"Skipping enabled rule" in CI and passes.
+here (`swiftlint rules` has a "uses sourcekit" column). Enabling one makes
+SwiftLint log "Skipping enabled rule" and exit 0, so CI runs it through
+`scripts/run_swiftlint.py`, which fails on that warning. It goes by SwiftLint's
+wording: if an update rewords the message, the script needs to follow.
 
 **A clean tree cannot show that a linter runs the same rules in two places.**
 Lint files that break the rules: `swiftlint generate-docs` writes triggering
