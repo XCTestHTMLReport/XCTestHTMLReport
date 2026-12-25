@@ -250,7 +250,10 @@ private extension JUnitKnownIssueTests {
         }
 
         func run(_ arguments: [String]) throws -> Data {
-            try JSONSerialization.data(
+            if arguments.contains("summary") {
+                return Data(#"{"totalTestCount": 1}"#.utf8)
+            }
+            return try JSONSerialization.data(
                 withJSONObject: arguments.contains("activities") ? activities : tests
             )
         }
