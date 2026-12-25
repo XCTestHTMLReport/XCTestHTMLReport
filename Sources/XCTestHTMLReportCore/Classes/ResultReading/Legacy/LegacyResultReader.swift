@@ -299,7 +299,8 @@ struct LegacyResultReader: ResultReader {
             steps: ParsedActivity.nestingFailureRows(
                 failureRows + skipNotice.map { .init(row: $0, step: []) }, in: activities
             ),
-            argumentsID: Self.argumentsID(in: summary.identifierURL)
+            argumentsID: Self.argumentsID(in: summary.identifierURL),
+            isFromRetryRun: summary.repetitionPolicySummary?.repetitionMode == .runRetryOnFailure
         )
     }
 

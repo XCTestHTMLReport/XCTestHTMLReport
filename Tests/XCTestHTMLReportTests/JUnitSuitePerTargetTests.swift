@@ -151,7 +151,8 @@ final class JUnitSuitePerTargetTests: XCTestCase {
             executionCount: statuses.count,
             iterations: statuses.enumerated().map { index, status in
                 SyntheticResult.iteration(
-                    number: statuses.count > 1 ? index + 1 : nil, status: status, activities: []
+                    number: statuses.count > 1 ? index + 1 : nil, status: status, activities: [],
+                    isFromRetryRun: statuses.count > 1
                 )
             }
         )

@@ -222,20 +222,11 @@ struct TestCase: Test {
         iterations.reduce(0) { $0 + $1.duration }
     }
 
-    /// Test case status is computed from the combined statuses of iterations.
-    /// If all iterations have the same status, the test case will have that status,
-    /// otherwise the status will report as "mixed".
-    var status: Status {
-        let statusCountMap = iterationStatusCount()
-
-        if statusCountMap.count == 1,
-           let first = statusCountMap.first
-        {
-            return first.key
-        }
-
-        return .mixed
-    }
+    /// See `ParsedTestCase.status`. "Mixed" is a test whose attempts differ
+    /// although none of its failures stands, such as one a retry rescued.
+    let status: Status
+    /// See `ParsedTestCase.standingFailures`.
+    let standingFailures: Set<Int>
 
     private func iterationStatusCount() -> [Status: Int] {
         if iterations.isEmpty {
@@ -275,6 +266,8 @@ struct TestCase: Test {
     ) {
         title = testCase.name
         identifier = testCase.identifier
+        status = testCase.status
+        standingFailures = testCase.standingFailures
         // Keyed on the test identifier rather than on position: the reader
         // merges a repeated run's entries on exactly that, so it is unique
         // among a group's cases, and it survives merging where position would

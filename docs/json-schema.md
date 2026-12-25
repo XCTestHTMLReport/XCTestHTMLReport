@@ -22,7 +22,7 @@ bundles passed. The document is a single object:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | string | The version of this contract, semver. `"1.0.1"` as of this document. |
+| `schemaVersion` | string | The version of this contract, semver. `"1.1.0"` as of this document. |
 | `runs` | array of Run | Every run from every bundle, in bundle-argument order, then in the bundle's own action/device order. |
 
 The document is pretty-printed with lexicographically sorted keys, so two
@@ -82,6 +82,7 @@ the presence of other keys.
 | `kind` | string | `"testCase"`. |
 | `name` | string | The function-form name, e.g. `"testTwo()"`. |
 | `identifier` | string | Suite-qualified, e.g. `"FirstSuite/testTwo()"`. Stable across backends; use this as the diff key. |
+| `status` | string | The test's outcome, the same as in the HTML and JUnit reports. See "A test's status and its attempts". Since 1.1.0. |
 | `arguments` | array of string | Swift Testing `@Test(arguments:)` values, one per argument set, in document order. `[]` for non-parameterized tests and always `[]` on the legacy reader (see class 2 below). |
 | `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. Ascending iteration number. |
 
@@ -114,7 +115,7 @@ the presence of other keys.
 
 ## Status encoding
 
-`status` is one of exactly five strings — our neutral vocabulary, in neither
+An iteration's `status` is one of exactly five strings — our neutral vocabulary, in neither
 backend's spelling, never ordinals:
 
 | Value | Meaning |
@@ -125,9 +126,39 @@ backend's spelling, never ordinals:
 | `"expectedFailure"` | An `XCTExpectFailure` that failed as expected. |
 | `"unknown"` | Anything the reader did not recognise. |
 
-A test with several iterations carries one status per iteration; the
-"mixed" state the HTML report shows is a rendering of those, not a wire
-value — derive it by folding `iterations[].status`.
+A test case's `status` is one of the same five or `"mixed"`.
+
+### A test's status and its attempts
+
+Read `testCase.status` for the outcome of a test. Do not work it out from
+`iterations[].status`: a failure followed by a pass is a passing test if the
+run used `-retry-tests-on-failure` and a failing one if it used
+`-test-iterations`, and the iterations do not say which it was.
+
+| `testCase.status` | Meaning |
+| --- | --- |
+| `"failed"` | An attempt failed, and no retry made up for it. A retry does so only by passing, in a run with `-retry-tests-on-failure`. |
+| `"mixed"` | The attempts differ, but no failure stands: a retry passed after a failure, or none failed and they are a mix of passed, skipped and failed as expected. JUnit does not count such a test as a failure. |
+| any other value | Every attempt has this status. |
+
+A test that ran once has the status of its one iteration.
+
+**Merged bundles.** The modern reader lists the attempts of all merged runs
+under one test case, and its `status` is `"failed"` if the test failed in any
+of those runs. A pass in one run does not make up for a failure in another.
+The legacy reader keeps the runs apart, so each has a test case of its own
+with its own `status`.
+
+In one rare case the modern reader says `"failed"` although a retry made up for
+the only failure. It takes a Swift Testing test in two merged runs with
+`-retry-tests-on-failure`: one run failed and then passed, and the other met a
+known issue on its first attempt and did not pass on any retry. A pair in which
+one run really failed can list the same attempts, so the failure is counted
+rather than hidden.
+
+**Known difference.** If a retry made up for the failed argument of a
+parameterized test, `status` is `"failed"` on the modern reader and `"mixed"`
+on legacy ([#589](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/589)).
 
 ## Units and formats
 
@@ -211,8 +242,8 @@ the average of all the test's runs on all devices
 - **The `@Test` display name.** Only the modern format carries it; a field
   one backend can never fill does not enter the port, so it cannot enter
   this schema. `name` is the function-form name on both.
-- **Anything the HTML report derives.** Mixed status, per-status counts,
-  CSS classes: all foldable from the wire values above.
+- **Anything else the HTML report derives.** The status of a group, per-status
+  counts, CSS classes: all foldable from the wire values above.
 
 ## Worked example
 
@@ -297,7 +328,8 @@ test with one attachment), modern reader:
                     }
                   ],
                   "kind" : "testCase",
-                  "name" : "testOne()"
+                  "name" : "testOne()",
+                  "status" : "passed"
                 }
               ],
               "duration" : 0.06264996528625488,
@@ -311,7 +343,7 @@ test with one attachment), modern reader:
       ]
     }
   ],
-  "schemaVersion" : "1.0.1"
+  "schemaVersion" : "1.1.0"
 }
 ```
 
