@@ -1,0 +1,299 @@
+//
+//  ConfigurationFailureTests.swift
+//
+//  Why a test failed or was skipped when its test plan has several
+//  configurations (#611). The modern format then puts a node for each
+//  configuration between the test and its messages, and the activities in one
+//  run per configuration. The reader looked for the messages right under the
+//  test, and only at the first run.
+//
+//  The crafted documents have the shapes Xcode 27.1 writes.
+//
+
+import XCTest
+@testable import XCTestHTMLReportCore
+
+final class ConfigurationFailureTests: XCTestCase {
+    func testAFailureInEveryConfigurationIsReportedForEach() throws {
+        let iteration = try read(
+            [
+                configuration("1", [message("boom", line: 7)]),
+                configuration("2", [message("boom", line: 9)]),
+            ],
+            // Not in the order of the configurations, as Xcode has it at times.
+            runs: [
+                run("2", [step("two", 1), failure("boom", 2)]),
+                run("1", [step("one", 3), failure("boom", 4)]),
+            ]
+        )
+        let expected = ["two", "! F.swift:9: boom", "one", "! F.swift:7: boom"]
+        XCTAssertEqual(describe(iteration.activities), expected)
+        XCTAssertEqual(describe(iteration.steps), expected)
+        XCTAssertEqual(
+            iteration.activities.map { $0.start?.timeIntervalSince1970 }, [1, 2, 3, 4]
+        )
+    }
+
+    func testAFailureInTheSecondConfigurationOnlyIsReported() throws {
+        let iteration = try read(
+            [configuration("1", result: "Passed"), configuration("2", [message("boom", line: 7)])],
+            runs: [run("1", [step("one", 1)]), run("2", [step("two", 2), failure("boom", 3)])]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["one", "two", "! F.swift:7: boom"])
+        XCTAssertEqual(iteration.status, .failed)
+        XCTAssertEqual(iteration.duration, 0.5, "the test's own")
+    }
+
+    /// The row is still one test's: a run that went well adds nothing to it.
+    func testAPassingTestKeepsTheStepsOfItsFirstRun() throws {
+        let iteration = try read(
+            [configuration("1", result: "Passed"), configuration("2", result: "Passed")],
+            runs: [run("1", [step("one", 1)]), run("2", [step("two", 2)])], result: "Passed"
+        )
+        XCTAssertEqual(describe(iteration.activities), ["one"])
+        XCTAssertEqual(describe(iteration.steps), ["one"])
+    }
+
+    /// A crash has a message and no row.
+    func testACrashInOneConfigurationIsReported() throws {
+        let iteration = try read(
+            [configuration("1", result: "Passed"), configuration("2", [message("Crash: xctest")])],
+            runs: [run("1"), run("2", [step("before", 1)])]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["before", "! Crash: xctest"])
+    }
+
+    func testASkippedTestHasItsReasons() throws {
+        let iteration = try read(
+            [
+                configuration("1", [message("Test skipped - a")], result: "Skipped"),
+                configuration("2", [message("Test skipped - b")], result: "Skipped"),
+            ],
+            runs: [run("1"), run("2")], result: "Skipped"
+        )
+        XCTAssertEqual(
+            describe(iteration.activities), ["! Test skipped - a", "! Test skipped - b"]
+        )
+    }
+
+    /// The reason must not be listed as one more failure.
+    func testASkipInOneConfigurationIsNoFailure() throws {
+        let skipped = configuration("1", [message("Test skipped - a")], result: "Skipped")
+        let passed = try read(
+            [skipped, configuration("2", result: "Passed")],
+            runs: [run("1"), run("2")], result: "Passed"
+        )
+        XCTAssertEqual(describe(passed.activities), ["Test skipped - a"])
+
+        let failed = [skipped, configuration("2", [message("boom", line: 7)])]
+        let runs = [run("1"), run("2", [failure("boom", 1)])]
+        XCTAssertEqual(
+            try describe(read(failed, runs: runs).steps), ["Test skipped - a", "! F.swift:7: boom"]
+        )
+        let testCase = try junit(failed, runs: runs)
+        XCTAssertEqual(
+            testCase.results.filter { $0.state == .failed }.map(\.title), ["F.swift:7: boom"]
+        )
+        XCTAssertTrue(testCase.results.contains { $0.title == "Test skipped - a" })
+    }
+
+    /// The report draws no expected failure, nor does it lend its text to a
+    /// real one.
+    func testAnExpectedFailureInOneConfigurationIsNotReported() throws {
+        let expected = configuration("1", [message("boom")], result: "Expected Failure")
+        let iteration = try read(
+            [expected, configuration("2", [message("boom", line: 7)])],
+            runs: [run("1", [known("boom", 1)]), run("2", [failure("boom", 2)])]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:7: boom"])
+        XCTAssertEqual(describe(iteration.steps), ["! F.swift:7: boom"])
+    }
+
+    /// A merged bundle does not list the repetitions in the order of the runs.
+    func testEveryRepetitionInAConfigurationIsReported() throws {
+        let iteration = try read(
+            [
+                configuration("1", [
+                    node("Repetition", "First Run", [message("first", line: 1)], result: "Failed"),
+                    node("Repetition", "Retry 1", [message("second", line: 2)], result: "Failed"),
+                ]),
+                configuration("2", result: "Passed"),
+            ],
+            runs: [
+                run("1", [failure("second", 1)]), run("1", [failure("first", 2)]),
+                run("2", [step("two", 3)]),
+            ]
+        )
+        XCTAssertEqual(
+            describe(iteration.activities), ["! F.swift:2: second", "! F.swift:1: first"]
+        )
+    }
+
+    /// The runs of a parameterized test come in no order at all.
+    func testArgumentsAreMatchedWithinTheirConfiguration() throws {
+        func arguments(line: Int) -> [JSON] {
+            [
+                node("Arguments", "1", result: "Passed"),
+                node("Arguments", "2", [message("boom", line: line)], result: "Failed"),
+            ]
+        }
+        let iteration = try read(
+            [configuration("1", arguments(line: 5)), configuration("2", arguments(line: 6))],
+            runs: [
+                run("1", arguments: ["1"]),
+                run("2", [failure("boom", 1)], arguments: ["2"]),
+                run("1", [failure("boom", 2)], arguments: ["2"]),
+                run("2", [step("passed", 3)], arguments: ["1"]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:6: boom", "! F.swift:5: boom"])
+    }
+
+    /// Should a tool not say which configuration a run had, or have no runs,
+    /// the failures are still reported, and once.
+    func testMessagesWithoutTheirRunAreReportedOnce() throws {
+        let children = [
+            configuration("1", result: "Passed"), configuration("2", [message("boom", line: 7)]),
+        ]
+        XCTAssertEqual(
+            try describe(read(
+                children, runs: [run(nil, [step("one", 1)]), run(nil, [failure("boom", 2)])]
+            ).activities),
+            ["one", "! F.swift:7: boom"]
+        )
+        XCTAssertEqual(try describe(read(children, runs: []).activities), ["! F.swift:7: boom"])
+    }
+
+    func testAMessageBesideAConfigurationsArgumentsIsReportedOnce() throws {
+        let iteration = try read(
+            [
+                configuration("1", result: "Passed"),
+                configuration("2", [
+                    message("boom", line: 7), node("Arguments", "1", result: "Failed"),
+                ]),
+            ],
+            runs: [
+                run("1", arguments: ["1"]), run("2", [failure("boom", 1)], arguments: ["1"]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:7: boom"])
+    }
+
+    // MARK: Private
+
+    private struct CraftedClient: XCResultToolInvoking {
+        let tests: Data
+        let activities: Data
+
+        var bundleDescription: String {
+            "Crafted.xcresult"
+        }
+
+        func run(_: [String]) throws -> Data {
+            Data()
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try JSONDecoder().decode(
+                type, from: arguments.contains("activities") ? activities : tests
+            )
+        }
+    }
+
+    private typealias JSON = [String: Any]
+
+    private func node(
+        _ type: String, _ name: String, _ children: [JSON] = [], result: String? = nil
+    ) -> JSON {
+        var node: JSON = ["nodeType": type, "name": name, "children": children]
+        node["result"] = result
+        return node
+    }
+
+    private func configuration(
+        _ id: String, _ children: [JSON] = [], result: String = "Failed"
+    ) -> JSON {
+        node("Test Plan Configuration", "Configuration \(id)", children, result: result)
+            .merging(["nodeIdentifier": id]) { $1 }
+    }
+
+    /// Xcode gives a skip, a crash and a known issue no location.
+    private func message(_ text: String, line: Int? = nil) -> JSON {
+        var message = node("Failure Message", text)
+        message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
+        return message
+    }
+
+    private func run(
+        _ configuration: String?, _ activities: [JSON] = [], arguments: [String]? = nil
+    ) -> JSON {
+        var run: JSON = ["activities": activities]
+        run["testPlanConfiguration"] = configuration.map { ["configurationId": $0] }
+        run["arguments"] = arguments.map { $0.map { ["value": $0] } }
+        return run
+    }
+
+    private func step(_ title: String, _ start: Int) -> JSON {
+        ["title": title, "startTime": start]
+    }
+
+    private func failure(_ title: String, _ start: Int) -> JSON {
+        known(title, start).merging(["isAssociatedWithFailure": true]) { $1 }
+    }
+
+    /// Not flagged, but with a frame like a failure's.
+    private func known(_ title: String, _ start: Int) -> JSON {
+        step(title, start).merging(["childActivities": [["title": ""]]]) { $1 }
+    }
+
+    /// Reads a bundle holding one test with these configurations and runs.
+    private func parse(
+        _ configurations: [JSON], runs: [JSON], result: String
+    ) throws -> ParsedResult {
+        let test = node("Test Case", "t()", configurations, result: result)
+            .merging(["nodeIdentifier": "S/t()", "durationInSeconds": 0.5]) { $1 }
+        let plan = node("Test Plan", "P", [
+            node("Unit test bundle", "B", [node("Test Suite", "S", [test])]),
+        ])
+        let reader = try ModernResultReader(
+            client: CraftedClient(
+                tests: JSONSerialization.data(withJSONObject: [
+                    "devices": [["deviceId": "D"]], "testNodes": [plan],
+                ]),
+                activities: JSONSerialization.data(withJSONObject: ["testRuns": runs])
+            ),
+            payloadStore: nil,
+            faultCollector: FaultCollector()
+        )
+        return try XCTUnwrap(reader.read())
+    }
+
+    private func read(
+        _ configurations: [JSON], runs: [JSON], result: String = "Failed"
+    ) throws -> ParsedIteration {
+        let parsed = try parse(configurations, runs: runs, result: result)
+        let suite = try XCTUnwrap(parsed.runs.first?.testables.first?.groups.first)
+        let testCase = try XCTUnwrap(suite.allTestCases.first)
+        XCTAssertEqual(testCase.iterations.count, 1)
+        XCTAssertEqual(testCase.executionCount, 1)
+        return try XCTUnwrap(testCase.iterations.first)
+    }
+
+    private func junit(_ configurations: [JSON], runs: [JSON]) throws -> JUnitReport.TestCase {
+        let summary = try Summary(
+            parsedRuns: parse(configurations, runs: runs, result: "Failed").runs,
+            payloads: SyntheticResult.payloads,
+            renderingMode: .linking,
+            downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5,
+            bundleNames: ["Synthetic"]
+        )
+        return try XCTUnwrap(
+            summary.junit(includeRunDestinationInfo: false).suites.flatMap(\.cases).first
+        )
+    }
+
+    private func describe(_ rows: [ParsedActivity]) -> [String] {
+        rows.map { ($0.isFailure ? "! " : "") + $0.title }
+    }
+}

@@ -2,8 +2,9 @@
 //  ModernResultReader+Arguments.swift
 //  XCTestHTMLReportCore
 //
-//  What each argument of a parameterized Swift Testing test did, gathered into
-//  the one row the test has in the report.
+//  What each argument of a parameterized Swift Testing test did, and what a test
+//  did in each configuration of its test plan, gathered into the one row the
+//  test has in the report.
 //
 
 import Foundation
@@ -22,17 +23,28 @@ extension ModernResultReader {
     /// run can have failed with the same text on a different line, or have had
     /// a known issue with that text, and must not lend it that line.
     ///
+    /// A test plan with several configurations puts one more level around all of
+    /// this, for every test: a `Test Plan Configuration` node (#611). The row
+    /// then has the steps of the test's first run, and of each other run that
+    /// failed or was skipped.
+    ///
     /// - Parameter iteration: The test read from `node` alone, which has the
     ///   status and the duration.
-    func addingArgumentRuns(
+    func addingRuns(
         _ runs: [TestActivities.TestRun],
         of node: TestNode,
         to iteration: ParsedIteration
     ) -> ParsedIteration {
+        let hasConfigurations = !Self.configurations(of: node).isEmpty
         let parts = argumentParts(of: node, runs: runs).map { part in
-            let joined = joiningFailureMessages(
+            var joined = joiningFailureMessages(
                 part.messages, into: part.activities, status: part.status
             )
+            // Skipped in one configuration only. The reason is no failure, and
+            // in a test that was not skipped it would be taken for one.
+            if hasConfigurations, part.status == .skipped, iteration.status != .skipped {
+                joined = joined.map(Self.withoutFailureFlag)
+            }
             return (
                 activities: hoistingFailureRows(joined),
                 steps: nestingFailureRows(removingExpectedFailures(
@@ -71,10 +83,60 @@ extension ModernResultReader {
 
     /// One run as the activities document has it.
     private struct Run {
-        let name: String?
+        let key: RunKey
         let activities: [ActivityNode]
         let failures: [String]
         let knownIssues: [String]
+    }
+
+    /// The nodes that hold what a test did in each configuration of its test
+    /// plan. A bundle with a single configuration has none.
+    static func configurations(of node: TestNode) -> [TestNode] {
+        (node.children ?? []).filter { $0.nodeType == "Test Plan Configuration" }
+    }
+
+    private static func holdsRuns(_ node: TestNode) -> Bool {
+        (node.children ?? []).contains { ["Arguments", "Repetition"].contains($0.nodeType) }
+    }
+
+    private static func withoutFailureFlag(_ activity: ParsedActivity) -> ParsedActivity {
+        ParsedActivity(
+            title: activity.title,
+            isFailure: false,
+            start: activity.start,
+            attachments: activity.attachments,
+            subActivities: activity.subActivities
+        )
+    }
+
+    /// What tells which node of the tests document a run belongs to.
+    private struct RunKey: Hashable {
+        /// `nil` in a bundle with a single configuration.
+        let configuration: String?
+        /// `nil` for a test that takes no arguments.
+        let argument: String?
+    }
+
+    /// The nodes that hold a test's runs, or the repetitions of one: those of
+    /// its arguments, or of its configurations if it takes none.
+    private static func runNodes(of node: TestNode) -> [(key: RunKey, node: TestNode)] {
+        func arguments(of parent: TestNode, in configuration: String?) -> [(RunKey, TestNode)] {
+            (parent.children ?? []).filter { $0.nodeType == "Arguments" }.map {
+                (RunKey(
+                    configuration: configuration, argument: collapsingWhitespace($0.name ?? "")
+                ), $0)
+            }
+        }
+        let configurations = configurations(of: node)
+        guard !configurations.isEmpty else {
+            return arguments(of: node, in: nil)
+        }
+        return configurations.flatMap { configuration in
+            let id = configuration.nodeIdentifier
+            let own = arguments(of: configuration, in: id)
+            return own.isEmpty
+                ? [(RunKey(configuration: id, argument: nil), configuration)] : own
+        }
     }
 
     /// One part per run. Whatever cannot be told apart by run shares a last
@@ -82,23 +144,31 @@ extension ModernResultReader {
     private func argumentParts(
         of node: TestNode, runs: [TestActivities.TestRun]
     ) -> [ArgumentPart] {
-        let arguments = (node.children ?? [])
-            .filter { $0.nodeType == "Arguments" }
-            .map { (name: Self.collapsingWhitespace($0.name ?? ""), node: $0) }
-        // Different arguments can have the same description, so a name can
+        let runNodes = Self.runNodes(of: node)
+        let hasConfigurations = !Self.configurations(of: node).isEmpty
+        // Different arguments can have the same description, so a key can
         // have several nodes.
-        var pending = Dictionary(grouping: arguments, by: \.name)
+        var pending = Dictionary(grouping: runNodes, by: \.key)
             .mapValues { $0.flatMap { executions(of: $0.node) } }
         var parts = [ArgumentPart?](repeating: nil, count: runs.count)
 
-        // A message on the test itself could be about any of the runs.
-        let ownMessages = failureMessages(of: node)
+        // A message on the test itself could be about any of the runs, and so
+        // could one beside a configuration's arguments or repetitions.
+        let ownMessages = ([node] + Self.configurations(of: node).filter(Self.holdsRuns))
+            .flatMap { failureMessages(of: $0) }
         if ownMessages.isEmpty {
-            pair(runs, with: &pending, into: &parts)
+            let keys = runs.map { run in
+                RunKey(
+                    configuration: hasConfigurations
+                        ? run.testPlanConfiguration?.configurationId : nil,
+                    argument: Self.argumentName(of: run)
+                )
+            }
+            pair(runs, keys: keys, with: &pending, into: &parts)
         }
 
         let status = Self.status(node.result)
-        let unplaced = arguments.flatMap { pending.removeValue(forKey: $0.name) ?? [] }
+        let unplaced = runNodes.flatMap { pending.removeValue(forKey: $0.key) ?? [] }
         let rest = ArgumentPart(
             status: status,
             // A known issue is no failure, and here nothing would tell its
@@ -110,10 +180,27 @@ extension ModernResultReader {
                 .filter { $0.1 == nil }
                 .flatMap { $0.0.activities ?? [] }
         )
-        return parts.compactMap { $0 } + [rest]
+        guard hasConfigurations else {
+            return parts.compactMap { $0 } + [rest]
+        }
+        // A run that went well and was not the first adds nothing: the row is
+        // one test's, not one per configuration.
+        let shown = parts.enumerated().compactMap { index, part in
+            part.flatMap { index == 0 || hasReason($0) ? $0 : nil }
+        }
+        return shown + [rest]
     }
 
-    /// Finds the execution each run is, among those of its argument.
+    /// Whether a run says why it failed or was skipped.
+    private func hasReason(_ part: ArgumentPart) -> Bool {
+        switch part.status {
+        case .failed, .skipped: return true
+        default: return !failureTitles(in: part.activities).isEmpty
+        }
+    }
+
+    /// Finds the execution each run is, among those of its argument and
+    /// configuration.
     ///
     /// By what happened in it before position: the two documents list the runs
     /// of a merged bundle in different orders. Position decides between
@@ -121,13 +208,14 @@ extension ModernResultReader {
     /// order, and only if there is an execution for each.
     private func pair(
         _ runs: [TestActivities.TestRun],
-        with pending: inout [String: [Execution]],
+        keys: [RunKey],
+        with pending: inout [RunKey: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
-        let runs = runs.map { run in
+        let runs = zip(runs, keys).map { run, key in
             let activities = run.activities ?? []
             return Run(
-                name: Self.argumentName(of: run),
+                key: key,
                 activities: activities,
                 failures: failureTitles(in: activities),
                 knownIssues: expectedFailureTitles(in: activities)
@@ -140,9 +228,8 @@ extension ModernResultReader {
             unmatched.removeAll { index in
                 let run = runs[index]
                 guard
-                    let name = run.name,
-                    let match = pending[name]?.firstIndex(where: { matches($0, run, by: rule) }),
-                    let execution = pending[name]?.remove(at: match)
+                    let match = pending[run.key]?.firstIndex(where: { matches($0, run, by: rule) }),
+                    let execution = pending[run.key]?.remove(at: match)
                 else {
                     return false
                 }
@@ -154,9 +241,9 @@ extension ModernResultReader {
                 return true
             }
         }
-        let leftOver = Dictionary(grouping: unmatched) { runs[$0].name }
-        for case let (name?, indices) in leftOver where pending[name]?.count == indices.count {
-            for (index, execution) in zip(indices, pending.removeValue(forKey: name) ?? []) {
+        let leftOver = Dictionary(grouping: unmatched) { runs[$0].key }
+        for (key, indices) in leftOver where pending[key]?.count == indices.count {
+            for (index, execution) in zip(indices, pending.removeValue(forKey: key) ?? []) {
                 parts[index] = ArgumentPart(
                     status: execution.status,
                     messages: execution.messages,
@@ -218,8 +305,8 @@ extension ModernResultReader {
         )
     }
 
-    /// The runs of one argument: its repetitions, or the node itself if it has
-    /// none.
+    /// The runs of one argument or configuration: its repetitions, or the node
+    /// itself if it has none.
     ///
     /// Arguments with the same description share a node. It lists them by
     /// repetition, but the activities document has all runs of the first, then

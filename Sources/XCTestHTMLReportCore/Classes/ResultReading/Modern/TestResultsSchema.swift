@@ -87,6 +87,7 @@ struct TestNode: Decodable {
 struct TestActivities: Decodable {
     struct TestRun: Decodable {
         let device: TestResultsDevice?
+        let testPlanConfiguration: TestPlanConfiguration?
         /// Absent for a test that takes no arguments.
         let arguments: [ActivityArgument]?
         let activities: [ActivityNode]?
@@ -97,6 +98,13 @@ struct TestActivities: Decodable {
     /// Optional for the same reason as `TestResultsTests.testNodes`: an
     /// omitted key must decode, not throw.
     let testRuns: [TestRun]?
+}
+
+// MARK: - TestPlanConfiguration
+
+struct TestPlanConfiguration: Decodable {
+    /// The `nodeIdentifier` of its `Test Plan Configuration` nodes.
+    let configurationId: String?
 }
 
 // MARK: - ActivityArgument
