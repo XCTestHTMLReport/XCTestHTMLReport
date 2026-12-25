@@ -22,8 +22,8 @@ excluded:
   - Sources/XCTestHTMLReportCore/Classes/HTMLTemplates.swift
 
 # Do not enable a rule that `swiftlint rules` marks "uses sourcekit": CI runs
-# swiftlint-static, which has no SourceKit, so it logs a warning, skips the rule
-# and still passes. See docs/learnings/swiftlint-static-assumes-swift-5.md.
+# swiftlint-static, which has no SourceKit, so it skips the rule, and
+# scripts/run_swiftlint.py fails the job. See docs/learnings/swiftlint-static-assumes-swift-5.md.
 disabled_rules:
   # SwiftFormat owns layout; running both would mean two tools disagreeing
   # about the same lines.
