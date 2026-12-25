@@ -51,6 +51,11 @@ exits 0 for that failed-then-skipped test, and for a parameterized test whose
 failing argument passed on retry, while the bundle calls both failed. For the
 parameterized test the two readers still differ (#589).
 
+**An attempt whose summary cannot be read** (legacy, #594) has lost both its
+number and the kind of run: its entry in the test list states neither. The
+reader takes them from the test's other attempts when their numbers leave
+exactly the gaps it needs. Otherwise the failure counts.
+
 `ParsedTestCase.standingFailures` holds the rule, and `ParsedTestCase.status`
 is what every report takes a test's outcome from. A test for this must build
 its input the way the format writes it: iterations put in order by hand pass
