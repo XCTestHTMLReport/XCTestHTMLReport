@@ -109,7 +109,10 @@ struct ModernResultReader: ResultReader {
                 visited.append(node)
                 return Self.unreadTestCase
             }
-            let read = visited.concurrentMap(readIsolated)
+            let shared = Self.sharedIdentifiers(in: visited)
+            let read = visited.concurrentMap { node in
+                readIsolated(node, testID: Self.testID(of: node, sharedIdentifiers: shared))
+            }
             var cursor = read.makeIterator()
             let spans = readActionSpans()
             return ParsedResult(runs: runs(on: devices, from: tests) { _ in
@@ -190,15 +193,17 @@ struct ModernResultReader: ResultReader {
     /// the shared collector they would be listed in completion order, which
     /// changes from run to run. The payload store keeps its own collector; it
     /// records at most once per bundle, for the bulk export.
-    private func readIsolated(_ node: TestNode) -> (ParsedTestCase, [Fault]) {
+    private func readIsolated(_ node: TestNode, testID: String) -> (ParsedTestCase, [Fault]) {
         let faults = FaultCollector()
         let reader = ModernResultReader(
             client: client, payloadStore: payloadStore, faultCollector: faults
         )
-        return (reader.parseTestCase(node), faults.faults)
+        return (reader.parseTestCase(node, testID: testID), faults.faults)
     }
 
-    private func parseTestCase(_ node: TestNode) -> ParsedTestCase {
+    /// - Parameter testID: What to ask `xcresulttool` for this test by; see
+    ///   `testID(of:sharedIdentifiers:)`.
+    private func parseTestCase(_ node: TestNode, testID: String) -> ParsedTestCase {
         let repetitions = (node.children ?? []).filter { $0.nodeType == "Repetition" }
         let identifier = node.nodeIdentifier ?? ""
         let argumentSets = Self.arguments(of: node)
@@ -209,7 +214,8 @@ struct ModernResultReader: ResultReader {
         // than cached across tests — every read of it happens below, so
         // retaining it for the length of the whole run would grow with test
         // count and buy nothing.
-        let document = identifier.isEmpty ? nil : activitiesDocument(for: identifier)
+        let document = testID.isEmpty
+            ? nil : activitiesDocument(for: identifier, testID: testID)
 
         let iterations: [ParsedIteration]
         if repetitions.isEmpty, !argumentSets.isEmpty {
@@ -342,10 +348,10 @@ struct ModernResultReader: ResultReader {
     /// now warns and records its fault once instead of once per retry. That is
     /// a change of degree, not of kind: the fault still reaches
     /// `summary.faults` and still drives exit 3.
-    private func activitiesDocument(for identifier: String) -> TestActivities? {
+    private func activitiesDocument(for identifier: String, testID: String) -> TestActivities? {
         do {
             return try client.json(
-                ["get", "test-results", "activities", "--test-id", identifier],
+                ["get", "test-results", "activities", "--test-id", testID],
                 as: TestActivities.self
             )
         } catch {

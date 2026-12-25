@@ -20,6 +20,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 
 - [The legacy run-log shape follows the writing Xcode](legacy-run-log-follows-the-writing-xcode.md) — cross bundle writer and reader before blaming either
 - [Repetitions are not always in run order](repetitions-are-not-always-in-order.md) — no simple last attempt in merged bundles; the kind of run decides what a failure means
+- [Test identifiers leave out the target](test-identifiers-leave-out-the-target.md) — two targets can share one; the URL tells them apart, from Xcode 16.3 on
 - [Exact pass/fail splits are not assertable](generated-fixture-counts-are-not-exact.md) — assert what the sample sources determine
 - [`HTMLTemplates.swift` is hand-maintained](html-templates-is-hand-maintained.md) — reformatting it changes every report
 - [SwiftSoup reuses source bytes](swiftsoup-reuses-source-bytes.md) — an edited and an untouched document serialize differently

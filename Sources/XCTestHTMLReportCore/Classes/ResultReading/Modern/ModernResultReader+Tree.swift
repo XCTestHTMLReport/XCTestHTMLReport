@@ -102,6 +102,35 @@ extension ModernResultReader {
         )
     }
 
+    /// The identifiers that name more than one test. An identifier leaves the
+    /// target out, so the same test in two targets has the same one (#591).
+    ///
+    /// Counted by URL, not by node: with several destinations the walk visits
+    /// each node once per destination, and that is still one test.
+    static func sharedIdentifiers(in nodes: [TestNode]) -> Set<String> {
+        var urls: [String: Set<String>] = [:]
+        for node in nodes {
+            if let identifier = node.nodeIdentifier, let url = node.nodeIdentifierURL {
+                urls[identifier, default: []].insert(url)
+            }
+        }
+        return Set(urls.filter { $0.value.count > 1 }.keys)
+    }
+
+    /// What to pass as `--test-id` for a test: its identifier, or its URL,
+    /// which names the target, where the tool would refuse the identifier as
+    /// ambiguous.
+    ///
+    /// Not the URL every time, because `--test-id` only takes one from Xcode
+    /// 16.3 on. An older one still reads every test with a name of its own.
+    static func testID(of node: TestNode, sharedIdentifiers: Set<String>) -> String {
+        let identifier = node.nodeIdentifier ?? ""
+        guard sharedIdentifiers.contains(identifier) else {
+            return identifier
+        }
+        return node.nodeIdentifierURL ?? identifier
+    }
+
     /// A test's repetitions add up, as in `TestCase.duration`.
     private static func duration(of node: ParsedNode) -> TimeInterval {
         switch node {
