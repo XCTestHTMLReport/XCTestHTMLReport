@@ -35,17 +35,18 @@ struct LegacyResultReader: ResultReader {
         for (action, plan) in plans {
             _ = parseRun(action, plan: plan) { metadata in
                 visited.append(metadata)
-                return Self.unreadIteration
+                return nil
             }
         }
         let iterations = visited.concurrentMap(parseIteration)
+        recordUnreadable(zip(visited, iterations).filter { $0.1 == nil }.map(\.0))
         var cursor = iterations.makeIterator()
         let runs = plans.map { action, plan in
             parseRun(action, plan: plan) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // a test with no activities instead of crashing the tool.
-                cursor.next() ?? Self.unreadIteration
+                cursor.next() ?? nil
             }
         }
         // Same rule as the modern reader: a decodable document that yields no
@@ -60,12 +61,6 @@ struct LegacyResultReader: ResultReader {
         let logReferences = plans.map(\.0.actionResult.logRef?.id)
         return ParsedResult(runs: runs, actionSpans: file.actionSpans(logReferences: logReferences))
     }
-
-    /// Stands in for an iteration the first walk has not read yet. Never
-    /// reaches a report: the first walk's output is discarded.
-    private static let unreadIteration = ParsedIteration(
-        iterationNumber: nil, status: .unknown, duration: 0, activities: []
-    )
 
     private func resolvePlan(
         _ action: ActionRecord
@@ -83,7 +78,7 @@ struct LegacyResultReader: ResultReader {
     private func parseRun(
         _ action: ActionRecord,
         plan: ActionTestPlanRunSummaries,
-        iteration: (ActionTestMetadata) -> ParsedIteration
+        iteration: (ActionTestMetadata) -> ParsedIteration?
     ) -> ParsedRun {
         let device = action.runDestination.targetDeviceRecord
         return ParsedRun(
@@ -128,7 +123,7 @@ struct LegacyResultReader: ResultReader {
 
     func parseGroup(
         _ group: ActionTestSummaryGroup,
-        iteration: (ActionTestMetadata) -> ParsedIteration
+        iteration: (ActionTestMetadata) -> ParsedIteration?
     ) -> ParsedGroup {
         let cases = parseCases(group.subtests, iteration: iteration)
         return ParsedGroup(
@@ -143,7 +138,7 @@ struct LegacyResultReader: ResultReader {
 
     private func parseCases(
         _ subtests: [ActionTestMetadata],
-        iteration: (ActionTestMetadata) -> ParsedIteration
+        iteration: (ActionTestMetadata) -> ParsedIteration?
     ) -> [ParsedNode] {
         // Legacy lists each repetition as its own sibling metadata entry under
         // one identifier. Merge them here so the renderer sees one test case
@@ -163,8 +158,7 @@ struct LegacyResultReader: ResultReader {
             // Repetition numbers are not necessarily distinct (older bundles
             // have none at all), so break ties on source position to keep this
             // a total order — the same tiebreak `TestCase.merge` used.
-            let iterations = entries
-                .map(iteration)
+            let iterations = Self.fillingInUnread(entries, read: entries.map(iteration))
                 .enumerated()
                 .sorted { ($0.element.iterationNumber ?? 0, $0.offset) <
                     ($1.element.iterationNumber ?? 0, $1.offset)
@@ -227,17 +221,14 @@ struct LegacyResultReader: ResultReader {
         )
     }
 
-    private func parseIteration(_ metadata: ActionTestMetadata) -> ParsedIteration {
+    /// One attempt, or `nil` when its summary cannot be read. Called
+    /// concurrently, so it records no fault itself: see `recordUnreadable`.
+    private func parseIteration(_ metadata: ActionTestMetadata) -> ParsedIteration? {
         guard
             let id = metadata.summaryRef?.id,
             let summary = file.getActionTestSummary(id: id)
         else {
-            return ParsedIteration(
-                iterationNumber: nil,
-                status: Self.status(metadata.testStatus),
-                duration: metadata.duration ?? 0,
-                activities: []
-            )
+            return nil
         }
 
         return iteration(
@@ -306,7 +297,7 @@ struct LegacyResultReader: ResultReader {
 
     /// `test://…/Suite/test(_:)?args=6b86b2…` → `6b86b2…`; `nil` for a test
     /// that takes no arguments.
-    private static func argumentsID(in identifierURL: String?) -> String? {
+    static func argumentsID(in identifierURL: String?) -> String? {
         guard let url = identifierURL, let args = url.range(of: "?args=") else {
             return nil
         }
