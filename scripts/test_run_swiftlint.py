@@ -91,6 +91,15 @@ class RunSwiftLintTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
+    def test_a_renamed_key_fails(self):
+        # Next to `opt_in_rules`, SwiftLint ignores the rules under the old key.
+        result = self.run_fake(
+            stderr="warning: 'enabled_rules' has been renamed to 'opt_in_rules' and will be "
+            "completely removed in a future release."
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("'enabled_rules'", result.stdout)
+
     def test_an_unknown_warning_fails(self):
         result = self.run_fake(stderr="warning: Not running 'made_up' today.")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -98,8 +107,6 @@ class RunSwiftLintTests(unittest.TestCase):
     def test_another_warning_from_swiftlint_passes(self):
         for warning in (
             "warning: 'todo' is listed 2 times in the configuration.",
-            "warning: 'old' has been renamed to 'new' and will be completely removed in a "
-            "future release.",
             "warning: The `old` rule is now deprecated and will be completely removed in a "
             "future release.",
             "warning: Configuration option 'old' in 'todo' rule is deprecated.",
@@ -131,6 +138,7 @@ class RunSwiftLintTests(unittest.TestCase):
 # whether it rewrote indentation_width to work without SourceKit or moved
 # unused_import out of the analyzer rules; if so, name another rule here.
 LOSES_RULES = """\
+enabled_rules: [first_where]
 opt_in_rules: [indentation_width, unused_import, no_such_rule]
 custom_rules:
   broken_regex:
@@ -158,9 +166,15 @@ class RealSwiftLintTests(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 1, output)
         errors = [line for line in result.stdout.splitlines() if line.startswith("::error")]
-        for rule in ("indentation_width", "unused_import", "no_such_rule", "broken_regex"):
-            with self.subTest(rule=rule):
-                self.assertTrue(any(f"'{rule}'" in line for line in errors), output)
+        for name in (
+            "indentation_width",
+            "unused_import",
+            "no_such_rule",
+            "broken_regex",
+            "enabled_rules",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue(any(f"'{name}'" in line for line in errors), output)
 
 
 if __name__ == "__main__":

@@ -22,8 +22,8 @@ here (`swiftlint rules` has a "uses sourcekit" column). Enabling one makes
 SwiftLint log "Skipping enabled rule" and exit 0, so CI runs it through
 `scripts/run_swiftlint.py`. That fails on every warning SwiftLint prints about
 its own run except a short list of harmless ones, so it also catches a
-misspelled or removed rule, an analyzer rule under `opt_in_rules` and a broken
-custom rule. The job then checks the wrapper against the real
+misspelled, renamed or removed rule, an analyzer rule under `opt_in_rules` and a
+broken custom rule. The job then checks the wrapper against the real
 `swiftlint-static`, in case an update changes how it reports a lost rule.
 
 **A clean tree cannot show that a linter runs the same rules in two places.**
