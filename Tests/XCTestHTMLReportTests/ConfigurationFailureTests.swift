@@ -20,13 +20,13 @@ final class ConfigurationFailureTests: XCTestCase {
                 configuration("1", [message("boom", line: 7)]),
                 configuration("2", [message("boom", line: 9)]),
             ],
-            // Not in the order of the configurations, as Xcode has it at times.
+            // Xcode does not always list them in the order of the configurations.
             runs: [
-                run("2", [step("two", 1), failure("boom", 2)]),
-                run("1", [step("one", 3), failure("boom", 4)]),
+                run("2", [step("two", 3), failure("boom", 4)]),
+                run("1", [step("one", 1), failure("boom", 2)]),
             ]
         )
-        let expected = ["two", "! F.swift:9: boom", "one", "! F.swift:7: boom"]
+        let expected = ["one", "! F.swift:7: boom", "two", "! F.swift:9: boom"]
         XCTAssertEqual(describe(iteration.activities), expected)
         XCTAssertEqual(describe(iteration.steps), expected)
         XCTAssertEqual(
@@ -146,37 +146,7 @@ final class ConfigurationFailureTests: XCTestCase {
                 run("2", [step("passed", 3)], arguments: ["1"]),
             ]
         )
-        XCTAssertEqual(describe(iteration.activities), ["! F.swift:6: boom", "! F.swift:5: boom"])
-    }
-
-    /// Should a tool not say which configuration a run had, or have no runs,
-    /// the failures are still reported, and once.
-    func testMessagesWithoutTheirRunAreReportedOnce() throws {
-        let children = [
-            configuration("1", result: "Passed"), configuration("2", [message("boom", line: 7)]),
-        ]
-        XCTAssertEqual(
-            try describe(read(
-                children, runs: [run(nil, [step("one", 1)]), run(nil, [failure("boom", 2)])]
-            ).activities),
-            ["one", "! F.swift:7: boom"]
-        )
-        XCTAssertEqual(try describe(read(children, runs: []).activities), ["! F.swift:7: boom"])
-    }
-
-    func testAMessageBesideAConfigurationsArgumentsIsReportedOnce() throws {
-        let iteration = try read(
-            [
-                configuration("1", result: "Passed"),
-                configuration("2", [
-                    message("boom", line: 7), node("Arguments", "1", result: "Failed"),
-                ]),
-            ],
-            runs: [
-                run("1", arguments: ["1"]), run("2", [failure("boom", 1)], arguments: ["1"]),
-            ]
-        )
-        XCTAssertEqual(describe(iteration.activities), ["! F.swift:7: boom"])
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:5: boom", "! F.swift:6: boom"])
     }
 
     // MARK: Private
@@ -295,5 +265,62 @@ final class ConfigurationFailureTests: XCTestCase {
 
     private func describe(_ rows: [ParsedActivity]) -> [String] {
         rows.map { ($0.isFailure ? "! " : "") + $0.title }
+    }
+}
+
+// MARK: - Messages that belong to no run
+
+extension ConfigurationFailureTests {
+    /// Should a tool not say which configuration a run had, or have no runs,
+    /// the failures are still reported, and once.
+    func testMessagesWithoutTheirRunAreReportedOnce() throws {
+        let children = [
+            configuration("1", result: "Passed"), configuration("2", [message("boom", line: 7)]),
+        ]
+        XCTAssertEqual(
+            try describe(read(
+                children, runs: [run(nil, [step("one", 1)]), run(nil, [failure("boom", 2)])]
+            ).activities),
+            ["one", "! F.swift:7: boom"]
+        )
+        XCTAssertEqual(try describe(read(children, runs: []).activities), ["! F.swift:7: boom"])
+    }
+
+    /// The skip and the expected failure keep what they are without a run too.
+    func testMessagesWithoutTheirRunKeepTheResultOfTheirConfiguration() throws {
+        let children = [
+            configuration("1", [message("Test skipped - a")], result: "Skipped"),
+            configuration("2", [message("known")], result: "Expected Failure"),
+            configuration("3", [message("boom", line: 7)]),
+        ]
+        for runs in [[], [run(nil), run(nil), run(nil)]] {
+            XCTAssertEqual(
+                try describe(read(children, runs: runs).activities),
+                ["Test skipped - a", "! F.swift:7: boom"]
+            )
+        }
+    }
+
+    /// Such a message can be about any argument, but only of its configuration.
+    func testAMessageBesideTheArgumentsStaysInItsConfiguration() throws {
+        func failed(_ id: String, line: Int) -> JSON {
+            configuration(id, [
+                message("boom", line: line), node("Arguments", "1", result: "Failed"),
+            ])
+        }
+        let known = configuration(
+            "3", [message("known"), node("Arguments", "1", result: "Expected Failure")],
+            result: "Expected Failure"
+        )
+        let iteration = try read(
+            [failed("1", line: 7), failed("2", line: 9), known],
+            runs: [
+                run("2", [failure("boom", 2)], arguments: ["1"]),
+                run("1", [failure("boom", 1)], arguments: ["1"]),
+                run("3", arguments: ["1"]),
+            ]
+        )
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:7: boom", "! F.swift:9: boom"])
+        XCTAssertEqual(iteration.activities.map { $0.start?.timeIntervalSince1970 }, [1, 2])
     }
 }
