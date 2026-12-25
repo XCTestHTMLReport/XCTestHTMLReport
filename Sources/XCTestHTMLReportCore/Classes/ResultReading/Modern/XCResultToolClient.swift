@@ -235,13 +235,7 @@ struct XCResultToolClient: XCResultToolInvoking {
         let err = Pipe()
         process.standardOutput = out
         process.standardError = err
-        // Only the export writes files. Every other query skips the lock that
-        // `launch` takes, because the readers run many of them at once.
-        if reported.first == "export" {
-            try ExportDirectories.launch(process)
-        } else {
-            try process.run()
-        }
+        try process.run()
 
         // Drain before waiting: xcresulttool output routinely outgrows the
         // pipe buffer, and waiting first deadlocks when it does.

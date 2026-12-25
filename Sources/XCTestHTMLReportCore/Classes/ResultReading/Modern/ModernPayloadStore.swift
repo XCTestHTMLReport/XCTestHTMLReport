@@ -130,7 +130,7 @@ final class ModernPayloadStore: PayloadProviding {
         lock.lock()
         defer { lock.unlock() }
         if let directory = exportDirectory {
-            ExportDirectories.remove(directory)
+            try? FileManager.default.removeItem(at: directory)
         }
         exportDirectory = nil
     }
@@ -176,10 +176,14 @@ final class ModernPayloadStore: PayloadProviding {
             Logger.endPhase("Exporting \(count) attachment\(count == 1 ? "" : "s")")
         }
 
+        // The process id says whose directory it is; the UUID makes it unique.
+        let processID = ProcessInfo.processInfo.processIdentifier
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchtmlreport-attachments-\(processID)-\(UUID().uuidString)")
         do {
-            let directory = try ExportDirectories.create()
-            // Set before the export runs, so a failure below can remove it.
-            exportDirectory = directory
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true
+            )
             _ = try client.run([
                 "export", "attachments", "--output-path", directory.path,
             ])
@@ -189,6 +193,7 @@ final class ModernPayloadStore: PayloadProviding {
             let manifest = try JSONDecoder().decode(
                 [AttachmentManifestEntry].self, from: manifestData
             )
+            exportDirectory = directory
             for entry in manifest {
                 for attachment in entry.attachments ?? [] {
                     guard let file = attachment.exportedFileName else {
@@ -202,11 +207,10 @@ final class ModernPayloadStore: PayloadProviding {
         } catch {
             Logger.warning("Can't export attachments: \(error)")
             faultCollector.record(.payloadExportFailed, "attachment export")
-            // A failed export can still have written some of the files.
-            if let directory = exportDirectory {
-                ExportDirectories.remove(directory)
-            }
-            exportDirectory = nil
+            // `exportDirectory` was never set, so `removeTemporaryFiles()` will
+            // not clean the directory the failed export leaves behind — remove
+            // it here or every failed run leaks it into NSTemporaryDirectory().
+            try? FileManager.default.removeItem(at: directory)
         }
     }
 

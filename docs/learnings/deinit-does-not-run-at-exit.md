@@ -15,8 +15,7 @@ the cleanup through the built `xchtmlreport`, as
 `testRunLeavesNoStagingDirectoryWhetherOrNotItSucceeds` does: a unit test that
 releases the object proves nothing about the exit.
 
-A `defer` does not run when a signal ends the tool. The modern export is worth
-removing then too, so `ExportDirectories` lists the ones in use and the
-command-line tool's signal handler removes them. It stops a running
-`xcresulttool export` first: that process outlives a signal sent only to the
-tool, and makes its output directory again if it is gone.
+A `defer` does not run when a signal or a crash ends the tool, so such a run
+still leaves its export behind. #624 tried signal handlers for that and took
+them out: started with the signal blocked, as a parent on a dispatch thread
+does, the tool hung until `SIGKILL`.

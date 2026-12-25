@@ -55,33 +55,6 @@ final class ExportDirectoryCleanupTests: XCTestCase {
         XCTAssertEqual(try exports(of: run), [])
     }
 
-    func testInterruptedRunLeavesNoExportAndStillDiesOfTheSignal() throws {
-        let scratch = try makeScratchDirectory()
-        let bundle = try copy("TestResults", into: scratch)
-
-        for number in [SIGINT, SIGTERM, SIGHUP] {
-            // A signal this process was started ignoring would be ignored by
-            // the tool as well, which is right and not what is tested here.
-            let previous = signal(number, SIG_DFL)
-            defer { signal(number, previous) }
-
-            // The same bundle many times over, so there is plenty of run left
-            // to interrupt once the first export shows up.
-            let run = try start(Array(repeating: bundle.path, count: 20))
-            var sawExport = false
-            while run.isRunning, !sawExport {
-                sawExport = try !exports(of: run).isEmpty
-            }
-            kill(run.processIdentifier, number)
-            run.waitUntilExit()
-
-            XCTAssertTrue(sawExport, "Signal \(number): there was no export to interrupt")
-            XCTAssertEqual(run.terminationReason, .uncaughtSignal, "Signal \(number)")
-            XCTAssertEqual(run.terminationStatus, number)
-            XCTAssertEqual(try exports(of: run), [], "Signal \(number)")
-        }
-    }
-
     // MARK: Private
 
     private func start(_ arguments: [String]) throws -> Process {
