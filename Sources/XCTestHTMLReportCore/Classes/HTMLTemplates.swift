@@ -2008,8 +2008,9 @@ struct HTMLTemplates
               <img src=\"\" class=\"displayed-screenshot\" id=\"screenshot\" alt=\"\" loading=\"lazy\"/>
               <img src=\"\" class=\"displayed-gif\" id=\"gif\" alt=\"\" loading=\"lazy\"/>
               <video class=\"displayed-video\" controls src=\"\" id=\"video\" preload=\"none\"></video>
-              <iframe id=\"text-attachment\" src=\"\" title=\"Selected attachment\" loading=\"lazy\"></iframe>
-              <p id=\"file-attachment\"><a target=\"_blank\" rel=\"noopener\"></a></p>
+              <!-- An attached page runs its scripts apart from the report; `allow-same-origin` would join them again. -->
+              <iframe id=\"text-attachment\" sandbox=\"allow-scripts\" src=\"\" title=\"Selected attachment\" loading=\"lazy\"></iframe>
+              <p id=\"file-attachment\"><a download target=\"_blank\" rel=\"noopener\"></a></p>
             </div>
           </aside>
         </section>
@@ -2328,6 +2329,9 @@ struct HTMLTemplates
       if (kind === 'text') {
         iframe.style.display = 'block';
         iframe.src = path;
+        // The browser may be unable to display the file, so it can always be
+        // saved from here too.
+        offerDownload(icon, path);
       } else if (kind === 'video') {
         var vid = document.getElementById('video-' + path);
         video.style.display = 'block';
@@ -2345,11 +2349,7 @@ struct HTMLTemplates
         gif.alt = gf.alt;
       } else {
         var target = document.getElementById('file-attachment-' + path);
-        var link = fileAttachment.querySelector('a');
-        var name = attachmentNameOf(icon);
-        link.textContent = 'Download ' + (name || 'attachment');
-        link.href = target.href;
-        fileAttachment.style.display = 'block';
+        offerDownload(icon, target.getAttribute('href'));
       }
 
       attachmentTitle.textContent = attachmentNameOf(icon) || 'Attachment';
@@ -2380,6 +2380,37 @@ struct HTMLTemplates
         video.pause();
       }
     }
+
+    function offerDownload(icon, source) {
+      var link = fileAttachment.querySelector('a');
+      var name = attachmentNameOf(icon) || 'Attachment';
+      var extension = icon.getAttribute('data-extension');
+      var suffix = extension ? '.' + extension : '';
+      if (source) {
+        link.textContent = 'Download ' + name;
+        link.href = source;
+        link.download = name.toLowerCase().endsWith(suffix.toLowerCase()) ? name : name + suffix;
+      } else {
+        // Its file could not be read. An empty link is the report itself.
+        link.textContent = name + ' is missing from this report';
+        link.removeAttribute('href');
+      }
+      fileAttachment.style.display = 'block';
+    }
+
+    // Download saves the file however it is clicked: some browsers open the
+    // link in a tab instead when a modifier key or the middle button is used.
+    function saveOnModifiedClick(e) {
+      if (e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey) {
+        e.preventDefault();
+        // Later, because an element ignores `click()` while it is handling the
+        // click a key press gave it.
+        var link = e.currentTarget;
+        setTimeout(function () { link.click(); }, 0);
+      }
+    }
+    fileAttachment.querySelector('a').addEventListener('click', saveOnModifiedClick, false);
+    fileAttachment.querySelector('a').addEventListener('auxclick', saveOnModifiedClick, false);
 
     function closeAttachment() {
       hideAttachmentMedia();
@@ -3345,7 +3376,7 @@ struct HTMLTemplates
   <p class=\"attachment list-item\">
     <span class=\"icon text-icon\" style=\"margin-left: [[PADDING]]px\"></span>
     <span class=\"row-name\">[[NAME]]</span>
-    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"text\" data=\"[[SOURCE]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
+    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"text\" data=\"[[SOURCE]]\" data-extension=\"[[EXTENSION]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
   </p>
   """
 
@@ -3353,7 +3384,7 @@ struct HTMLTemplates
   <p class=\"attachment list-item\">
     <span class=\"icon text-icon\" style=\"margin-left: [[PADDING]]px\"></span>
     <span class=\"row-name\">[[NAME]]</span>
-    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"link\" data=\"[[FILENAME]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
+    <button type=\"button\" class=\"preview-button\" aria-label=\"Preview attachment\" data-kind=\"link\" data=\"[[FILENAME]]\" data-extension=\"[[EXTENSION]]\" onclick=\"openAttachment(this)\"><span class=\"icon preview-icon\" aria-hidden=\"true\"></span></button>
     <a class=\"file-attachment-link\" href=\"[[SOURCE]]\" id=\"file-attachment-[[FILENAME]]\"></a>
   </p>
   """

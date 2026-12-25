@@ -285,9 +285,9 @@ struct Attachment: HTML {
     var source: String? {
         switch content {
         case let .data(data):
-            guard let mimeType = type.mimeType else {
-                return nil
-            }
+            // Any other type is only ever offered as a download, which needs its
+            // bytes but not what they are.
+            let mimeType = type.mimeType ?? "application/octet-stream"
             return "data:\(mimeType);base64,\(data.base64EncodedString())"
         case let .url(url):
             // A `#`, `?` or `%` anywhere in the path would otherwise end or
@@ -310,6 +310,15 @@ struct Attachment: HTML {
         case .some(.internal), .none:
             return fallbackDisplayName
         }
+    }
+
+    /// The extension of the exported file, for the page to save it under the
+    /// name it shows: `filename` itself is the payload's opaque id. Empty for
+    /// an unnamed `XCTAttachment(data:)`, whose file ends in
+    /// `.data_0_<uuid>`.
+    var downloadExtension: String {
+        let fileExtension = (filename as NSString).pathExtension
+        return fileExtension.allSatisfy { $0.isLetter || $0.isNumber } ? fileExtension : ""
     }
 
     var isScreenshot: Bool {
@@ -342,6 +351,7 @@ struct Attachment: HTML {
             "PADDING": String(padding),
             "SOURCE": (source ?? "").stringByEscapingXMLChars,
             "FILENAME": filename.stringByEscapingXMLChars,
+            "EXTENSION": downloadExtension.stringByEscapingXMLChars,
             "NAME": displayName.stringByEscapingXMLChars,
         ]
     }

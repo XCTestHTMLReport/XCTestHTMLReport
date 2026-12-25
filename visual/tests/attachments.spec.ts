@@ -1,0 +1,157 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
+
+// Attached files, opened from a report that is served over HTTP. That is where
+// a file shares the report's origin; from disk a browser may treat every file
+// as an origin of its own, and may ignore `download`.
+//
+// `.log` goes out as `application/octet-stream` and `.dat` with no type at
+// all, as real servers do: the first a browser will not display, and in the
+// second it goes by the contents.
+const fixtures = resolve(__dirname, '../fixtures');
+const types: Record<string, string> = {
+  '.html': 'text/html',
+  '.log': 'application/octet-stream',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain',
+  '.xhtml': 'application/xhtml+xml',
+};
+
+let server: Server;
+let origin: string;
+
+test.beforeAll(async () => {
+  server = createServer((request, response) => {
+    const path = resolve(fixtures, `.${new URL(request.url!, 'http://localhost').pathname}`);
+    if (!existsSync(path)) {
+      response.writeHead(404).end();
+      return;
+    }
+    const type = types[extname(path)];
+    response.writeHead(200, type ? { 'content-type': type } : {}).end(readFileSync(path));
+  });
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+test.afterAll(async () => {
+  await new Promise((done) => { server.close(done); });
+});
+
+const link = (page: Page) => page.locator('#file-attachment a');
+
+// Dispatched rather than clicked: the row sits inside a collapsed activity,
+// and the disclosure is not what is under test.
+async function open(page: Page, report: string, name: string) {
+  await page.goto(`${origin}/${report}.html`);
+  await page.locator('.attachment', { hasText: name })
+    .locator('.preview-button').dispatchEvent('click');
+}
+
+const reports = ['report-attachments', 'report-attachments-inline'];
+
+// `page.dat` only linked: inline it is `application/octet-stream`, which not
+// every browser displays.
+for (const [report, name] of [...reports.map((r) => [r, 'page.html']), [reports[0], 'page.dat']]) {
+  test(`${report}: ${name} runs its scripts in a frame of its own`, async ({ page }) => {
+    await open(page, report, name);
+
+    const frame = page.frameLocator('#text-attachment');
+    await expect(frame.locator('#state'), 'its own scripts must run').toHaveText('script ran');
+    expect(
+      await frame.locator('body').evaluate(() => self.origin),
+      'the page must not share the origin of the report',
+    ).toBe('null');
+    expect(
+      await page.locator('#text-attachment')
+        .evaluate((el: HTMLIFrameElement) => el.contentDocument === null),
+      'the report and the page must not reach each other',
+    ).toBe(true);
+  });
+}
+
+for (const report of reports) {
+  test(`${report}: text is previewed`, async ({ page }) => {
+    await open(page, report, 'note.txt');
+    await expect(page.frameLocator('#text-attachment').locator('body'))
+      .toContainText('synthetic attachment body');
+  });
+
+  // Every kind the sheet shows in its frame or offers as a link. `binary.dat`
+  // and `run.log` are files a browser may not display; the others would open
+  // as a page without `download`.
+  for (const name of [
+    'page.html', 'page.dat', 'binary.dat', 'note.txt', 'run.log', 'drawing.svg', 'page.xhtml',
+  ]) {
+    test(`${report}: Download saves ${name}`, async ({ page, context }) => {
+      await open(page, report, name);
+      await expect(link(page)).toBeVisible();
+      await expect(link(page)).toHaveText(`Download ${name}`);
+
+      const saving = page.waitForEvent('download');
+      await link(page).click();
+      const download = await saving;
+
+      expect(download.suggestedFilename()).toBe(name);
+      expect(readFileSync(await download.path())).toEqual(readFileSync(resolve(fixtures, name)));
+      expect(context.pages(), 'and must not open it').toHaveLength(1);
+    });
+  }
+
+  test(`${report}: a name without an extension gets that of its file`, async ({ page }) => {
+    await open(page, report, 'File');
+    await expect(link(page)).toHaveText('Download File');
+    await expect(link(page)).toHaveAttribute('download', 'File.txt');
+  });
+
+  test(`${report}: a file that is missing is not offered`, async ({ page }) => {
+    await open(page, report, 'missing.bin');
+    await expect(link(page)).toHaveText('missing.bin is missing from this report');
+    await expect(link(page), 'an empty link is the report itself').not.toHaveAttribute('href');
+  });
+
+  test(`${report}: an image has no Download link`, async ({ page }) => {
+    await open(page, report, 'shot.png');
+    await expect(page.locator('#screenshot')).toBeVisible();
+    await expect(link(page), 'nor one left from another attachment').toBeHidden();
+  });
+}
+
+// Browsers differ on what these clicks do to a link that saves, and only some
+// would open the file, so this looks at the event and not only at its outcome.
+for (const [name, type, init] of [
+  ['the command key', 'click', { metaKey: true }],
+  ['the control key', 'click', { ctrlKey: true }],
+  ['the shift key', 'click', { shiftKey: true }],
+  ['the middle button', 'auxclick', { button: 1 }],
+] as const) {
+  test(`Download saves with ${name} too`, async ({ page, context }) => {
+    await open(page, reports[0], 'page.xhtml');
+
+    const saving = page.waitForEvent('download');
+    const handled = await link(page).evaluate((el, [eventType, options]) =>
+      !el.dispatchEvent(new MouseEvent(eventType, {
+        bubbles: true, cancelable: true, ...options,
+      })), [type, init] as const);
+
+    expect(handled, 'the browser must not act on the click itself').toBe(true);
+    expect((await saving).suggestedFilename()).toBe('page.xhtml');
+    expect(context.pages()).toHaveLength(1);
+  });
+}
+
+for (const keys of ['Enter', 'Meta+Enter', 'Control+Enter', 'Shift+Enter']) {
+  test(`Download saves with ${keys} on the keyboard`, async ({ page, context }) => {
+    await open(page, reports[0], 'page.xhtml');
+
+    const saving = page.waitForEvent('download');
+    await link(page).press(keys);
+
+    expect((await saving).suggestedFilename()).toBe('page.xhtml');
+    expect(context.pages()).toHaveLength(1);
+  });
+}
