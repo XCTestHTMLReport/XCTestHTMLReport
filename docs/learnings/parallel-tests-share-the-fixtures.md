@@ -13,7 +13,14 @@ vanishes under it: 170 of 2,761 copies in a 20-second loop against a constant
 rewriter.
 
 **A test whose run writes takes `scratchFixture(_:)`**, or `copyFixture(at:to:)`
-when it needs to choose the place. Both copy only what Xcode wrote.
+when it needs to choose the place. Both leave out what this tool wrote.
+
+Reading in place is not free of writes either. A test run leaves no
+`database.sqlite3`: `xcresulttool` builds it inside the bundle on the first
+read, and when several processes read a new bundle at once, the losers exit 64
+with `"database.sqlite3" couldn't be moved`. `verify_fixtures.sh` hides that by
+reading every fixture first. **Look fixtures up through `Bundle.testBundle`**,
+which builds a missing database once, under a lock.
 
 **Never assert on a listing of `NSTemporaryDirectory()`** without narrowing it
 to what this test made: by process id, or by following the one path the code

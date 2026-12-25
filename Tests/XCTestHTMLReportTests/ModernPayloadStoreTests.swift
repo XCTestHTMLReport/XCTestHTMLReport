@@ -10,17 +10,8 @@ final class ModernPayloadStoreTests: XCTestCase {
         for resource: String,
         collector: FaultCollector = FaultCollector()
     ) throws -> (ModernPayloadStore, URL) {
-        let source = try XCTUnwrap(
-            Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")
-        )
         // Copy: the store writes exported payloads into the bundle directory.
-        let copy = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathComponent(source.lastPathComponent)
-        try FileManager.default.createDirectory(
-            at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try copyFixture(at: source, to: copy)
+        let copy = try scratchFixture(resource)
         return (
             ModernPayloadStore(
                 client: XCResultToolClient(bundleURL: copy),

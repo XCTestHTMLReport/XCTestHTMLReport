@@ -281,16 +281,7 @@ final class ModernReaderRuleTests: XCTestCase {
     /// and `data` attributes must point at files that actually exist next to
     /// the report, or every attachment link in a linking-mode report is dead.
     func testLinkingModeSourcesResolveToExportedFiles() throws {
-        let source = try XCTUnwrap(
-            Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
-        )
-        let copy = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathComponent(source.lastPathComponent)
-        try FileManager.default.createDirectory(
-            at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try copyFixture(at: source, to: copy)
+        let copy = try scratchFixture("TestResults")
 
         let summary = Summary(
             resultPaths: [copy.path],
