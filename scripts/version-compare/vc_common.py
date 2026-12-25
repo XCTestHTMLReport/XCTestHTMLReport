@@ -22,8 +22,17 @@ _LONE_ITERATION = re.compile(r" \(Iteration \d+\)$")
 
 
 def normalize_join_id(raw):
-    """The cross-version identity of a test row."""
+    """A test's name within its target, the same in every version."""
     return _LONE_ITERATION.sub("", raw)
+
+
+def test_id(target, raw):
+    """The cross-version identity of a test row: `Target/Suite/test()`.
+
+    Two targets can each have a `Suite/test()`, so the name alone is not one.
+    """
+    name = normalize_join_id(raw)
+    return f"{target}/{name}" if target else name
 
 
 def fold_statuses(statuses):

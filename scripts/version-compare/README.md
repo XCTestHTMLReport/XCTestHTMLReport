@@ -39,13 +39,20 @@ iframes); the table alone also works from `file://`.
 
 The old lineage's `--json` is the raw legacy xcresulttool graph and is
 deliberately not read; JUnit reflects what those versions *render*, which is
-the regression question.
+the regression question. That JUnit puts every target's tests in one suite, so
+the graph is read for one thing only: which target each test belongs to.
+
+Tests are compared per target: a test's id is `<target>/<suite>/<test>`, such
+as `SampleAppUITests/FirstSuite/testOne()`. If a version's output does not say
+which target a test is from, `extract.py` warns and the id has no target, so
+the test shows up as a difference rather than being matched by guesswork.
 
 ## Knobs
 
 - `--versions`, `--fixtures`, `--baseline`, `--run`: see `--help`.
 - `expected-divergences.json` (this directory): `{"pattern", "reason"}`
-  entries, regex-matched against `<fixture>/<test id>`. This is where known
+  entries, regex-matched against `<fixture>/<test id>`, where the test id starts with
+  the target. This is where known
   4.0 changes go so highlights stay meaningful.
 - `XCHTMLREPORT_VC_CACHE`: binary cache location (default
   `~/.cache/xchtmlreport-version-compare`). Cached binaries are

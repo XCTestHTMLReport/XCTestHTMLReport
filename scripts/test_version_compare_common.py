@@ -44,6 +44,17 @@ class NormalizeJoinIdTests(unittest.TestCase):
         )
 
 
+class TestIdTests(unittest.TestCase):
+    def test_same_name_in_two_targets_is_two_ids(self):
+        self.assertEqual(vc_common.test_id("AppTests", "S/t() (Iteration 1)"),
+                         "AppTests/S/t()")
+        self.assertNotEqual(vc_common.test_id("AppTests", "S/t()"),
+                            vc_common.test_id("KitTests", "S/t()"))
+
+    def test_unknown_target_leaves_the_name_alone(self):
+        self.assertEqual(vc_common.test_id("", "S/t()"), "S/t()")
+
+
 class FoldStatusesTests(unittest.TestCase):
     def test_empty_is_unknown(self):
         self.assertEqual(vc_common.fold_statuses([]), "unknown")

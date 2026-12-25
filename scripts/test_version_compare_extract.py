@@ -10,6 +10,7 @@ rules (status fold, id normalization, aggregation) precisely.
 Run: python3 -m unittest discover -s scripts -p 'test_*.py'
 """
 
+import copy
 import json
 import os
 import shutil
@@ -97,6 +98,42 @@ REPORT_JSON = {
 }
 
 
+# As 3.0.0 writes two targets: one suite, named after the first of them.
+TWO_TARGET_JUNIT = """<?xml version='1.0' encoding='UTF-8'?>
+<testsuites name='All' tests='4' failures='1'>
+  <testsuite name='KitTests' tests='4' failures='1'>
+  <testcase classname='S' name='testOwn()' time='0.10'/>
+  <testcase classname='S' name='testShared()' time='0.10'>
+    <failure message='kit'>
+    </failure>
+  </testcase>
+  <testcase classname='System Failures' name='System Failures' time='0.00'/>
+  <testcase classname='S' name='testShared()' time='0.10'/>
+  </testsuite>
+</testsuites>
+"""
+
+
+def legacy_graph(targets):
+    """The old lineage's report.json, reduced to what names the targets.
+
+    KitTests also gets an empty group, which those versions render as a test.
+    """
+    testables = []
+    for target, identifiers in targets:
+        groups = [{"identifier": "All tests", "subtestGroups": [
+            {"identifier": "S", "subtestGroups": [],
+             "subtests": [{"identifier": i} for i in identifiers]}]}]
+        if target == "KitTests":
+            groups.append({"identifier": "System Failures"})
+        testables.append({"targetName": target, "tests": groups})
+    return [{"actions": [
+        {"actionResult": {}},  # a build action has no tests
+        {"actionResult": {"testsRef": {"referencedObject": {
+            "summaries": [{"testableSummaries": testables}]}}}},
+    ]}]
+
+
 class ExtractTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -167,10 +204,11 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = self.cell_doc("4.0.0rc1", "TestResults")
         by_id = {t["id"]: t for t in doc["tests"]}
-        self.assertEqual(by_id["FirstSuite/testPass()"]["attachmentCount"], 3)
-        self.assertEqual(by_id["FirstSuite/testRetry()"]["status"], "mixed")
-        self.assertIn("x:1: flaked",
-                      by_id["FirstSuite/testRetry()"]["failureMessages"])
+        test_pass = by_id["SampleAppUITests/FirstSuite/testPass()"]
+        self.assertEqual(test_pass["attachmentCount"], 3)
+        retry = by_id["SampleAppUITests/FirstSuite/testRetry()"]
+        self.assertEqual(retry["status"], "mixed")
+        self.assertIn("x:1: flaked", retry["failureMessages"])
         (entry,) = [c for c in self.index() if c["tool"] == "4.0.0rc1"]
         self.assertEqual(entry["source"], "json")
 
@@ -183,6 +221,75 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         (entry,) = [c for c in self.index() if c["tool"] == "3.0.0"]
         self.assertEqual(entry["source"], "junit")
+
+    def test_schema_json_keeps_same_named_tests_of_two_targets_apart(self):
+        report = copy.deepcopy(REPORT_JSON)
+        testables = report["runs"][0]["testables"]
+        other = copy.deepcopy(testables[0])
+        other["targetName"] = "KitTests"
+        other["groups"][0]["children"][0]["iterations"][0]["status"] = "failed"
+        testables.append(other)
+        self.add_cell("4.0.0rc1", "TestResults", report=report)
+        self.assertEqual(self.run_extract().returncode, 0)
+        doc = self.cell_doc("4.0.0rc1", "TestResults")
+        statuses = {t["id"]: t["status"] for t in doc["tests"]}
+        self.assertEqual(statuses, {
+            "KitTests/FirstSuite/testPass()": "failed",
+            "KitTests/FirstSuite/testRetry()": "mixed",
+            "SampleAppUITests/FirstSuite/testPass()": "passed",
+            "SampleAppUITests/FirstSuite/testRetry()": "mixed",
+        })
+
+    def test_schema_json_uses_the_tests_own_status(self):
+        # Since schema 1.1.0. The attempts differ, which alone reads as mixed,
+        # but nothing was retried, so the test failed.
+        report = copy.deepcopy(REPORT_JSON)
+        report["schemaVersion"] = "1.1.0"
+        cases = report["runs"][0]["testables"][0]["groups"][0]["children"]
+        cases[0]["status"], cases[1]["status"] = "passed", "failed"
+        self.add_cell("HEAD", "TestResults", report=report)
+        self.assertEqual(self.run_extract().returncode, 0)
+        doc = self.cell_doc("HEAD", "TestResults")
+        self.assertEqual([t["status"] for t in doc["tests"]],
+                         ["passed", "failed"])
+
+    def test_junit_tests_get_their_target_from_the_legacy_graph(self):
+        # The graph lists KitTests last and the JUnit lists it first: the old
+        # versions sort a run's targets by name. testShared() ran twice in
+        # SampleAppUITests, which is still one <testcase>.
+        self.add_cell("3.0.0", "TestResults", junit=TWO_TARGET_JUNIT,
+                      report=legacy_graph([
+                          ("SampleAppUITests", ["S/testShared()"] * 2),
+                          ("KitTests", ["S/testShared()", "S/testOwn()"]),
+                      ]))
+        result = self.run_extract()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        doc = self.cell_doc("3.0.0", "TestResults")
+        statuses = {t["id"]: t["status"] for t in doc["tests"]}
+        self.assertEqual(statuses, {
+            "KitTests/S/testOwn()": "passed",
+            "KitTests/S/testShared()": "failed",
+            "KitTests/System Failures/System Failures": "passed",
+            "SampleAppUITests/S/testShared()": "passed",
+        })
+
+    def test_junit_test_of_an_uncertain_target_is_not_guessed(self):
+        # Two targets have testShared() but the JUnit has three rows of it.
+        extra = "<testcase classname='S' name='testShared()' time='0.10'/>"
+        junit = TWO_TARGET_JUNIT.replace("</testsuite>",
+                                         extra + "</testsuite>")
+        self.add_cell("3.0.0", "TestResults", junit=junit,
+                      report=legacy_graph([
+                          ("KitTests", ["S/testShared()", "S/testOwn()"]),
+                          ("SampleAppUITests", ["S/testShared()"]),
+                      ]))
+        result = self.run_extract()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("no target known for 3 of 5", result.stderr)
+        ids = {t["id"] for t in self.cell_doc("3.0.0", "TestResults")["tests"]}
+        self.assertEqual(ids, {"S/testShared()", "KitTests/S/testOwn()",
+                               "KitTests/System Failures/System Failures"})
 
     def test_failed_render_and_missing_artifacts_degrade_to_no_data(self):
         self.add_cell("2.5.1", "CrashResults", status="failed")

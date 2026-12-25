@@ -4,8 +4,10 @@
 4.0/HEAD cells are read from their own --json (the documented wire contract,
 recognized by its top-level schemaVersion key). Old-lineage cells are read
 from the JUnit XML their -j flag wrote — deliberately NOT their report.json,
-which is the raw legacy xcresulttool graph. A cell that offers neither
-degrades to "no data"; extraction can never block the site.
+which is the raw legacy xcresulttool graph. That graph is read for one thing
+only: which target each test belongs to, which their JUnit does not say. A
+cell that offers neither degrades to "no data"; extraction can never block the
+site.
 """
 
 import argparse
@@ -15,11 +17,77 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from vc_common import fold_statuses, normalize_join_id, totals_from_tests
+from vc_common import (fold_statuses, normalize_join_id, test_id,
+                       totals_from_tests)
+
+
+def _junit_name(identifier):
+    """An identifier as the old JUnit spells it: first and last component."""
+    parts = identifier.split("/")
+    return f"{parts[0]}/{parts[-1]}"
+
+
+def _legacy_group_names(group):
+    """The JUnit rows one group of the raw graph becomes in the old lineage."""
+    subtests = group.get("subtests") or []
+    subgroups = group.get("subtestGroups") or []
+    if not subtests and not subgroups:
+        # An empty group is rendered as if it were a test ("System Failures").
+        return [_junit_name(group.get("identifier") or "")]
+    # The repetitions of a test share its identifier and one <testcase>.
+    names = [_junit_name(identifier) for identifier in
+             dict.fromkeys(t.get("identifier") or "" for t in subtests)]
+    for subgroup in subgroups:
+        names.extend(_legacy_group_names(subgroup))
+    return names
+
+
+def legacy_targets(doc):
+    """{JUnit name: [target of each of its rows]} from the raw legacy graph.
+
+    The old lineage writes one <testsuite> per run, named after the run's
+    first target whatever the others are, so the suite cannot tell two targets
+    apart. Its rows are ordered by target name within a run, though, so listing
+    the graph's targets in that order gives each of a name's rows its own.
+    """
+    targets = {}
+    for bundle in doc:
+        for action in bundle.get("actions") or []:
+            ref = action["actionResult"].get("testsRef") or {}
+            plan = ref.get("referencedObject") or {}
+            testables = [testable for summary in plan.get("summaries") or []
+                         for testable in summary.get("testableSummaries") or []]
+            testables.sort(key=lambda t: t.get("targetName") or "")
+            for testable in testables:
+                for group in testable.get("tests") or []:
+                    for name in _legacy_group_names(group):
+                        targets.setdefault(name, []).append(
+                            testable.get("targetName") or "")
+    return targets
+
+
+def assign_targets(rows, targets):
+    """Sets each JUnit row's target; returns how many could not be told."""
+    by_name = {}
+    for row in rows:
+        by_name.setdefault(normalize_join_id(row["raw"]), []).append(row)
+    unknown = 0
+    for name, same_named in by_name.items():
+        candidates = targets.get(name, [])
+        if len(set(candidates)) == 1:
+            candidates = candidates[:1] * len(same_named)
+        elif len(candidates) != len(same_named):
+            # Never guess: a wrong target hides a difference, no target shows
+            # the test as missing.
+            candidates = [""] * len(same_named)
+        for row, target in zip(same_named, candidates):
+            row["target"] = target
+            unknown += not target
+    return unknown
 
 
 def read_junit(path):
-    """Rows from a report.junit, one dict per <testcase>."""
+    """Rows from a report.junit, one dict per <testcase>, without a target."""
     rows = []
     root = ET.parse(path).getroot()
     for suite in root.iter("testsuite"):
@@ -34,6 +102,7 @@ def read_junit(path):
                 status = "passed"
             rows.append({
                 "raw": raw,
+                "target": "",
                 "statuses": [status],
                 "duration": float(case.get("time", "0")),
                 "attachmentCount": None,
@@ -67,13 +136,19 @@ def _failure_titles(activities):
     return titles
 
 
-def read_schema_json(path):
-    """Rows from a 4.0-schema report.json; None if it is not that schema."""
+def load_json(path):
+    """The parsed file; None if it is absent or not JSON."""
+    if not os.path.isfile(path):
+        return None
     with open(path, encoding="utf-8") as handle:
         try:
-            doc = json.load(handle)
+            return json.load(handle)
         except ValueError:
             return None
+
+
+def read_schema_json(doc):
+    """Rows from a 4.0-schema report.json; None if it is not that schema."""
     if not isinstance(doc, dict) or "schemaVersion" not in doc:
         return None  # the old lineage's raw legacy graph, or junk
     rows = []
@@ -89,8 +164,13 @@ def read_schema_json(path):
                             iteration["activities"])
                         failures.extend(
                             _failure_titles(iteration["activities"]))
+                    # Since schema 1.1.0 a test has its own outcome, which its
+                    # attempts alone do not determine (docs/json-schema.md).
+                    if case.get("status") is not None:
+                        statuses = [case["status"]]
                     rows.append({
                         "raw": case["identifier"],
+                        "target": testable["targetName"],
                         "statuses": statuses,
                         "duration": duration,
                         "attachmentCount": attachments,
@@ -100,10 +180,10 @@ def read_schema_json(path):
 
 
 def aggregate(rows):
-    """Rows sharing a normalized id merge into one canonical test."""
+    """Rows sharing a target and a normalized id merge into one test."""
     merged = {}
     for row in rows:
-        key = normalize_join_id(row["raw"])
+        key = test_id(row["target"], row["raw"])
         slot = merged.setdefault(key, {
             "id": key, "rawNames": set(), "statuses": [],
             "duration": 0.0, "attachmentCount": None, "failureMessages": [],
@@ -138,14 +218,13 @@ def extract_cell(cell, render_root):
 
     cell_dir = os.path.join(render_root, cell["dir"])
     rows, source = None, None
-    json_path = os.path.join(cell_dir, "report.json")
-    if os.path.isfile(json_path):
-        try:
-            rows = read_schema_json(json_path)
-            source = "json" if rows is not None else None
-        except Exception as error:
-            entry["reason"] = f"json unparseable: {error.__class__.__name__}: {error}"
-            return entry, None
+    try:
+        report = load_json(os.path.join(cell_dir, "report.json"))
+        rows = read_schema_json(report)
+        source = "json" if rows is not None else None
+    except Exception as error:
+        entry["reason"] = f"json unparseable: {error.__class__.__name__}: {error}"
+        return entry, None
     if rows is None:
         junit_path = os.path.join(cell_dir, "report.junit")
         if os.path.isfile(junit_path):
@@ -154,6 +233,15 @@ def extract_cell(cell, render_root):
             except Exception as error:
                 entry["reason"] = f"junit unparseable: {error}"
                 return entry, None
+            try:
+                targets = legacy_targets(report or [])
+            except Exception:  # not the graph's shape: no target is known
+                targets = {}
+            unknown = assign_targets(rows, targets)
+            if unknown:
+                print(f"warning: {cell['tool']}/{cell['fixture']}: no target "
+                      f"known for {unknown} of {len(rows)} test(s); they will "
+                      "not match other versions", file=sys.stderr)
     if rows is None:
         entry["reason"] = "no machine-readable artifact"
         return entry, None
