@@ -133,8 +133,15 @@ final class JUnitKnownIssueTests: XCTestCase {
             ("refused", nil),
             ("empty", [:]),
             ("a message less", Self.document([knownIssue("known")])),
+            ("a message more", Self.document(messages + [message("more")])),
             ("another order", Self.document(messages.reversed())),
             ("another type", Self.document([message("real", line: 7), node("Other", "known", [])])),
+            ("another URL", Self.document([
+                messages[0], messages[1].merging(["nodeIdentifierURL": "test://other"]) { $1 },
+            ])),
+            ("another result", Self.document([
+                messages[0], messages[1].merging(["result": "Passed"]) { $1 },
+            ])),
         ]
         for (name, answer) in answers {
             let client = CraftedClient(
@@ -149,6 +156,39 @@ final class JUnitKnownIssueTests: XCTestCase {
             XCTAssertEqual(testCase.iterations[0].activities.map(\.isFailure), [true, true], name)
             XCTAssertEqual(faults.faults.count, 0, name)
         }
+    }
+
+    /// Only the location tells these two messages apart. In another order the
+    /// real failure would be taken for the known issue.
+    func testMessagesWithTheSameTextAreToldApartByLocation() throws {
+        let messages = [message("same", line: 7), knownIssue("same")]
+        let answers: [(String, JSON, [Bool])] = [
+            ("same order", Self.document(messages), [false, true]),
+            ("another order", Self.document(messages.reversed()), [false, false]),
+            (
+                "another line",
+                Self.document([message("same", line: 8), messages[1]]),
+                [false, false]
+            ),
+        ]
+        for (name, answer, expected) in answers {
+            let testCase = try testCase(CraftedClient(
+                tests: Self.document(messages), newer: answer,
+                activities: ["testRuns": [run([])]]
+            ))
+            let rows = testCase.iterations[0].activities
+            XCTAssertEqual(rows.map(\.title), ["F.swift:7: same", "same"], name)
+            XCTAssertEqual(rows.map(\.isKnownIssue), expected, name)
+        }
+    }
+
+    /// Whatever the second document says: a known issue never has a location.
+    func testAMessageWithALocationIsNeverAKnownIssue() throws {
+        let located = message("real", line: 7).merging([Self.newerType: "Expected Failure"]) { $1 }
+        let testCase = try testCase([located, knownIssue("known")], [run([])])
+        XCTAssertEqual(
+            testCase.iterations[0].activities.map(\.isKnownIssue), [false, true]
+        )
     }
 
     /// It is one more call for the bundle, so it is made only if a run that

@@ -78,13 +78,16 @@ extension ModernResultReader {
                 node.name == other.name,
                 node.nodeIdentifierURL == other.nodeIdentifierURL,
                 node.result == other.result,
+                node.sourceLocation == other.sourceLocation,
                 let children = markingKnownIssues(
                     in: node.children ?? [], from: other.children ?? []
                 )
             else {
                 return nil
             }
-            marked[index].isKnownIssue = isMessage && other.nodeType == "Expected Failure"
+            // A located message is a real failure, whatever the newer type says.
+            marked[index].isKnownIssue = isMessage && node.sourceLocation == nil
+                && other.nodeType == "Expected Failure"
             marked[index].children = node.children == nil ? nil : children
         }
         return marked

@@ -65,7 +65,7 @@ struct TestNode: Decodable {
     /// `--schema-version 0.1.0` as well, so the pin does not shield a reader
     /// from it. Present on assertion failures only: skip reasons and expected
     /// failures carried no prefix before and carry no location now.
-    struct SourceLocation: Decodable {
+    struct SourceLocation: Decodable, Equatable {
         /// Absolute, as recorded on the machine that ran the tests.
         let filePath: String?
         let lineNumber: Int?
