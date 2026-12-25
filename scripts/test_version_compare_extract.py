@@ -185,7 +185,9 @@ class ExtractTests(unittest.TestCase):
         result = self.run_extract()
         self.assertEqual(result.returncode, 0, result.stderr)
         doc = self.cell_doc("2.5.1", "TestResults")
-        by_id = {t["id"]: t for t in doc["tests"]}
+        # There is no graph here to name a target.
+        by_id = {t["id"].removeprefix("unknown target in 2.5.1/"): t
+                 for t in doc["tests"]}
         self.assertEqual(by_id["FirstSuite/testPass()"]["status"], "passed")
         self.assertEqual(by_id["FirstSuite/testFail()"]["status"], "failed")
         self.assertIn("is not equal to",
@@ -276,20 +278,26 @@ class ExtractTests(unittest.TestCase):
 
     def test_junit_test_of_an_uncertain_target_is_not_guessed(self):
         # Two targets have testShared() but the JUnit has three rows of it.
+        # Both versions are unsure, and must not match each other either.
         extra = "<testcase classname='S' name='testShared()' time='0.10'/>"
         junit = TWO_TARGET_JUNIT.replace("</testsuite>",
                                          extra + "</testsuite>")
-        self.add_cell("3.0.0", "TestResults", junit=junit,
-                      report=legacy_graph([
-                          ("KitTests", ["S/testShared()", "S/testOwn()"]),
-                          ("SampleAppUITests", ["S/testShared()"]),
-                      ]))
+        graph = legacy_graph([
+            ("KitTests", ["S/testShared()", "S/testOwn()"]),
+            ("SampleAppUITests", ["S/testShared()"]),
+        ])
+        for tool in ("2.5.1", "3.0.0"):
+            self.add_cell(tool, "TestResults", junit=junit, report=graph)
         result = self.run_extract()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("no target known for 3 of 5", result.stderr)
-        ids = {t["id"] for t in self.cell_doc("3.0.0", "TestResults")["tests"]}
-        self.assertEqual(ids, {"S/testShared()", "KitTests/S/testOwn()",
-                               "KitTests/System Failures/System Failures"})
+        for tool in ("2.5.1", "3.0.0"):
+            doc = self.cell_doc(tool, "TestResults")
+            self.assertEqual({t["id"] for t in doc["tests"]}, {
+                f"unknown target in {tool}/S/testShared()",
+                "KitTests/S/testOwn()",
+                "KitTests/System Failures/System Failures",
+            })
 
     def test_failed_render_and_missing_artifacts_degrade_to_no_data(self):
         self.add_cell("2.5.1", "CrashResults", status="failed")

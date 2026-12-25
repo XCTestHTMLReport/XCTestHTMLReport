@@ -44,7 +44,8 @@ the graph is read for one thing only: which target each test belongs to.
 
 Tests are compared per target: a test's id is `<target>/<suite>/<test>`, such
 as `SampleAppUITests/FirstSuite/testOne()`. If a version's output does not say
-which target a test is from, `extract.py` warns and the id has no target, so
+which target a test is from, `extract.py` warns and the id starts with
+`unknown target in <version>` instead. It then matches no other version, and
 the test shows up as a difference rather than being matched by guesswork.
 
 ## Knobs

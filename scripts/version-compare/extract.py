@@ -179,11 +179,16 @@ def read_schema_json(doc):
     return rows
 
 
-def aggregate(rows):
-    """Rows sharing a target and a normalized id merge into one test."""
+def aggregate(rows, tool):
+    """Rows sharing a target and a normalized id merge into one test.
+
+    A row without a target gets an id only this tool has: two versions that
+    both cannot tell a test's target may not mean the same test.
+    """
     merged = {}
     for row in rows:
-        key = test_id(row["target"], row["raw"])
+        key = test_id(row["target"] or f"unknown target in {tool}",
+                      row["raw"])
         slot = merged.setdefault(key, {
             "id": key, "rawNames": set(), "statuses": [],
             "duration": 0.0, "attachmentCount": None, "failureMessages": [],
@@ -246,7 +251,7 @@ def extract_cell(cell, render_root):
         entry["reason"] = "no machine-readable artifact"
         return entry, None
 
-    tests = aggregate(rows)
+    tests = aggregate(rows, cell["tool"])
     doc = {"tool": cell["tool"], "fixture": cell["fixture"],
            "totals": totals_from_tests(tests), "tests": tests}
     entry.update(extracted=True, source=source,

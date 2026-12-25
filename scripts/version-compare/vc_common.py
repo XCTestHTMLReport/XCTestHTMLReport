@@ -31,8 +31,7 @@ def test_id(target, raw):
 
     Two targets can each have a `Suite/test()`, so the name alone is not one.
     """
-    name = normalize_join_id(raw)
-    return f"{target}/{name}" if target else name
+    return f"{target}/{normalize_join_id(raw)}"
 
 
 def fold_statuses(statuses):
