@@ -256,7 +256,7 @@ extension OutputDirectoryLinkTests {
         )
         // A copy: linking mode exports into the bundle, and `-z` replaces
         // images in it, which must not leak into the shared fixture.
-        try FileManager.default.copyItem(at: source, to: bundle)
+        try copyFixture(at: source, to: bundle)
         let outputPath = try output(root)
 
         let (status, stdOut, stdErr) = try xchtmlreportCmd(

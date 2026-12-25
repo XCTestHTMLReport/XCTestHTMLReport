@@ -290,7 +290,7 @@ final class ModernReaderRuleTests: XCTestCase {
         try FileManager.default.createDirectory(
             at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
         )
-        try FileManager.default.copyItem(at: source, to: copy)
+        try copyFixture(at: source, to: copy)
 
         let summary = Summary(
             resultPaths: [copy.path],

@@ -334,7 +334,7 @@ final class ModernResultReaderTests: XCTestCase {
             try FileManager.default.createDirectory(
                 at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try FileManager.default.copyItem(at: source, to: copy)
+            try copyFixture(at: source, to: copy)
 
             let collector = FaultCollector()
             let client = XCResultToolClient(bundleURL: copy)

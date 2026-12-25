@@ -82,7 +82,44 @@ extension Bundle {
     }()
 }
 
+/// Copies a fixture bundle, taking only what Xcode wrote.
+///
+/// The fixtures are shared by every test, and `swift test --parallel` runs each
+/// test in a process of its own. Tests that render a fixture in place leave
+/// payloads and logs at the top of the bundle, and replace them as they go: a
+/// plain `copyItem` fails when one vanishes under it, and otherwise hands the
+/// copy exports its own run never made.
+func copyFixture(at source: URL, to destination: URL) throws {
+    let fileManager = FileManager.default
+    try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+    for name in ["Info.plist", "Data", "database.sqlite3"] {
+        let item = source.appendingPathComponent(name)
+        // Not every Xcode writes the database.
+        if name == "database.sqlite3", !fileManager.fileExists(atPath: item.path) {
+            continue
+        }
+        try fileManager.copyItem(at: item, to: destination.appendingPathComponent(name))
+    }
+}
+
 extension XCTestCase {
+    /// A copy of a fixture bundle in a directory of its own, removed when the
+    /// test ends. Use it for any run that writes: without `-o` the tool puts
+    /// `index.html` beside the bundle, and `-z` replaces images inside it, so
+    /// two tests doing that to the shared fixture break each other (#580).
+    func scratchFixture(_ resource: String) throws -> URL {
+        let source = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: resource, withExtension: "xcresult"),
+            "\(resource).xcresult not found; run ./prepareTestResults.sh"
+        )
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-fixture-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let copy = root.appendingPathComponent(source.lastPathComponent)
+        try copyFixture(at: source, to: copy)
+        return copy
+    }
+
     /// Returns path to the built products directory.
     var productsDirectory: URL {
         #if os(macOS)

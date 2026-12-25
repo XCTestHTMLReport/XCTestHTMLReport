@@ -23,7 +23,7 @@ final class DeleteUnattachedFilesTests: XCTestCase {
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let copy = root.appendingPathComponent("TestResults.xcresult")
-        try fileManager.copyItem(at: fixture, to: copy)
+        try copyFixture(at: fixture, to: copy)
         return copy
     }
 

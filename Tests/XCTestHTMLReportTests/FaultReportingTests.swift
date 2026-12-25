@@ -68,7 +68,7 @@ final class FaultReportingTests: XCTestCase {
         let bundle = scratch.appendingPathComponent("SanityResults.xcresult")
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: scratch, withIntermediateDirectories: true)
-        try fileManager.copyItem(at: source, to: bundle)
+        try copyFixture(at: source, to: bundle)
         defer {
             try? fileManager.setAttributes(
                 [.posixPermissions: 0o755], ofItemAtPath: bundle.path
