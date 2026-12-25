@@ -214,7 +214,7 @@ not draw those levels, and this document keeps them):
 | Rule | Where it shows in this schema |
 | --- | --- |
 | `attachmentDisplayNames` | `attachment.name` is a string on legacy, `null` on modern. |
-| `failureTitlePrefix` | Failure-row `title` is `<issueType> at <file>:<line>:<message>` on legacy, the pre-joined `<file>:<line>: <message>` on modern. |
+| `failureTitlePrefix` | Failure-row `title` is `<issueType> at <file>:<line>:<message>` on legacy, the pre-joined `<file>:<line>: <message>` on modern. A failure recorded without a file, such as a crash, has no location on either: `<issueType>: <message>` and `<message>`. |
 | `wrapperGroups` | Legacy nests two extra group levels (`"All tests"` / `"Selected tests"`, then `"<target>.xctest"`) that modern omits. Same keys, more depth. |
 
 **Class 2 — a model-level capability difference:** `testCase.arguments` is
