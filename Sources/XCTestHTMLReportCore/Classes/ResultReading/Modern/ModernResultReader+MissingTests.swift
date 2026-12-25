@@ -20,23 +20,25 @@ extension ModernResultReader {
     /// devices or configurations it ran with. The tree is therefore counted as
     /// it is, not as the walk visits it, which is once per device.
     func recordMissingTests(from tests: TestResultsTests) {
-        let summary: TestResultsSummary
+        var total: Int?
         do {
-            summary = try client.json(
+            total = try client.json(
                 ["get", "test-results", "summary"], as: TestResultsSummary.self
-            )
+            ).totalTestCount
         } catch {
             Logger.warning(
                 "Can't check \(client.bundleDescription) for missing tests: "
                     + error.localizedDescription
             )
+        }
+        guard let total else {
             faultCollector.record(
                 .missingTests, "Can't tell whether \(client.bundleDescription) has more tests"
             )
             return
         }
         let listed = (tests.testNodes ?? []).reduce(0) { $0 + Self.testCaseCount(in: $1) }
-        guard let total = summary.totalTestCount, listed < total else {
+        guard listed < total else {
             return
         }
         faultCollector.record(

@@ -33,6 +33,10 @@ final class MissingTestsTests: XCTestCase {
 
     func testAnUnreadableCountIsAFault() throws {
         XCTAssertEqual(try read(listing: 2, total: nil).map(\.kind), [.missingTests])
+        XCTAssertEqual(
+            try read(listing: 2, total: nil, answersSummary: true).map(\.kind), [.missingTests],
+            "A summary without a count says as little as none"
+        )
     }
 
     /// Real bundles, on every Xcode the suite runs on: repeated, parameterized,
@@ -86,6 +90,7 @@ final class MissingTestsTests: XCTestCase {
         let listed: Int
         let total: Int?
         let devices: Int
+        let answersSummary: Bool
         let bundleDescription = "Merged.xcresult"
 
         func run(_: [String]) throws -> Data {
@@ -95,7 +100,7 @@ final class MissingTestsTests: XCTestCase {
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
             var document: [String: Any] = [:]
             if arguments.contains("summary") {
-                guard let total else {
+                guard answersSummary || total != nil else {
                     throw Unreadable()
                 }
                 document["totalTestCount"] = total
@@ -119,9 +124,13 @@ final class MissingTestsTests: XCTestCase {
         }
     }
 
-    private func read(listing listed: Int, total: Int?, devices: Int = 1) throws -> [Fault] {
+    private func read(
+        listing listed: Int, total: Int?, devices: Int = 1, answersSummary: Bool = false
+    ) throws -> [Fault] {
         let collector = FaultCollector()
-        let client = Client(listed: listed, total: total, devices: devices)
+        let client = Client(
+            listed: listed, total: total, devices: devices, answersSummary: answersSummary
+        )
         _ = try XCTUnwrap(ModernResultReader(
             client: client, payloadStore: nil, faultCollector: collector
         ).read())

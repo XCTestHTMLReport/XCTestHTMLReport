@@ -153,6 +153,9 @@ final class SameNameInTwoTargetsTests: XCTestCase {
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            if arguments.contains("summary") {
+                return try decode(["totalTestCount": 4 * targets.count], as: type)
+            }
             guard arguments.contains("activities") else {
                 return try decode(testsDocument, as: type)
             }
