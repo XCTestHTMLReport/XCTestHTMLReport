@@ -147,7 +147,7 @@ final class PayloadExportFaultTests: XCTestCase {
         let bundle = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("xchr-relink-\(UUID().uuidString).xcresult")
         addTeardownBlock { try? FileManager.default.removeItem(at: bundle) }
-        try FileManager.default.copyItem(at: source, to: bundle)
+        try copyFixture(at: source, to: bundle)
 
         let collector = FaultCollector()
         let providers = (0 ..< 4).map { _ in ResultFile(url: bundle, faultCollector: collector) }
@@ -187,7 +187,7 @@ final class PayloadExportFaultTests: XCTestCase {
         let bundle = scratch.appendingPathComponent("TestResults.xcresult")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.copyItem(at: source, to: bundle)
+        try copyFixture(at: source, to: bundle)
 
         for mode in ["linking", "inline"] {
             let run = try legacyRun(over: bundle, renderingMode: mode)

@@ -10,17 +10,8 @@ final class ModernPayloadStoreTests: XCTestCase {
         for resource: String,
         collector: FaultCollector = FaultCollector()
     ) throws -> (ModernPayloadStore, URL) {
-        let source = try XCTUnwrap(
-            Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")
-        )
         // Copy: the store writes exported payloads into the bundle directory.
-        let copy = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathComponent(source.lastPathComponent)
-        try FileManager.default.createDirectory(
-            at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try FileManager.default.copyItem(at: source, to: copy)
+        let copy = try scratchFixture(resource)
         return (
             ModernPayloadStore(
                 client: XCResultToolClient(bundleURL: copy),
@@ -118,12 +109,26 @@ final class ModernPayloadStoreTests: XCTestCase {
     /// `FaultCollector` rather than aborting, and this is the only way to
     /// prove the degradation is recorded — a real bundle cannot be made to
     /// fail on demand. The protocol seam exists for exactly this test.
-    private struct FailingClient: XCResultToolInvoking {
+    ///
+    /// It keeps the output directory it was handed, and whether that existed at
+    /// the time, so a test can follow that one directory instead of listing a
+    /// temporary directory other processes are using too.
+    private final class FailingClient: XCResultToolInvoking {
+        private(set) var outputDirectory: String?
+        private(set) var outputDirectoryExisted = false
+
         var bundleDescription: String {
             "Failing.xcresult"
         }
 
         func run(_ arguments: [String]) throws -> Data {
+            if let flag = arguments.firstIndex(of: "--output-path"),
+               arguments.indices.contains(flag + 1)
+            {
+                let path = arguments[flag + 1]
+                outputDirectory = path
+                outputDirectoryExisted = FileManager.default.fileExists(atPath: path)
+            }
             throw XCResultToolError.executionFailed(
                 arguments: arguments, status: 1, stderr: "injected failure"
             )
@@ -135,20 +140,10 @@ final class ModernPayloadStoreTests: XCTestCase {
     }
 
     func testFailedExportRecordsAFaultAndLeaksNoTempDirectory() throws {
-        /// The export directory's name is internal, so hold the whole family
-        /// of names still across the call: any new survivor is the leak.
-        func exportDirectories() throws -> Set<String> {
-            try Set(
-                FileManager.default
-                    .contentsOfDirectory(atPath: NSTemporaryDirectory())
-                    .filter { $0.hasPrefix("xchtmlreport-attachments-") }
-            )
-        }
-        let before = try exportDirectories()
-
         let collector = FaultCollector()
+        let client = FailingClient()
         let store = ModernPayloadStore(
-            client: FailingClient(),
+            client: client,
             bundleURL: URL(fileURLWithPath: NSTemporaryDirectory()),
             faultCollector: collector
         )
@@ -157,8 +152,13 @@ final class ModernPayloadStoreTests: XCTestCase {
             collector.faults.contains { $0.kind == .payloadExportFailed },
             "A failed one-shot export must reach the degradation path"
         )
-        XCTAssertEqual(
-            try exportDirectories(), before,
+        let directory = try XCTUnwrap(client.outputDirectory, "No export was attempted")
+        XCTAssertTrue(
+            client.outputDirectoryExisted,
+            "The store made no directory for the export, so there was none to leak"
+        )
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: directory),
             "The failed export left its temp directory behind"
         )
     }

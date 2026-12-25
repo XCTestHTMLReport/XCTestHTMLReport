@@ -323,18 +323,9 @@ final class ModernResultReaderTests: XCTestCase {
     /// every modern run exits 3.
     func testModernRenderOfEveryFixtureRecordsNoFaults() throws {
         for resource in ["TestResults", "SanityResults", "RetryResults"] {
-            let source = try XCTUnwrap(
-                Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")
-            )
             // Copy: rendering in linking mode writes payloads and logs into
             // the bundle directory.
-            let copy = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent(UUID().uuidString)
-                .appendingPathComponent(source.lastPathComponent)
-            try FileManager.default.createDirectory(
-                at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
-            )
-            try FileManager.default.copyItem(at: source, to: copy)
+            let copy = try scratchFixture(resource)
 
             let collector = FaultCollector()
             let client = XCResultToolClient(bundleURL: copy)
