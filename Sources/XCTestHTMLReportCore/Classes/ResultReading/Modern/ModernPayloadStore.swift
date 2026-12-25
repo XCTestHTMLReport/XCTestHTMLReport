@@ -176,10 +176,8 @@ final class ModernPayloadStore: PayloadProviding {
             Logger.endPhase("Exporting \(count) attachment\(count == 1 ? "" : "s")")
         }
 
-        // The process id says whose directory it is; the UUID makes it unique.
-        let processID = ProcessInfo.processInfo.processIdentifier
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("xchtmlreport-attachments-\(processID)-\(UUID().uuidString)")
+            .appendingPathComponent("xchtmlreport-attachments-\(UUID().uuidString)")
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true
