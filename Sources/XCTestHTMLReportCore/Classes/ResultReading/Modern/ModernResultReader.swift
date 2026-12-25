@@ -95,6 +95,8 @@ struct ModernResultReader: ResultReader {
                 return nil
             }
 
+            recordMissingTests(from: tests)
+
             // Two passes over the same walk, so the per-test reads can
             // overlap (#162). Each test case costs one `activities`
             // subprocess, and those are independent; issued one at a time
