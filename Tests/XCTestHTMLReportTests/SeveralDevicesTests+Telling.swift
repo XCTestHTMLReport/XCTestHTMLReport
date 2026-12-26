@@ -154,6 +154,40 @@ extension SeveralDevicesTests {
         )
     }
 
+    /// Xcode writes a reason at any level: on the device, on a configuration, on
+    /// an argument or on an attempt.
+    func testReasonsOfEveryLevelAreShownOnDevicesThatCannotBeToldApart() throws {
+        let read = try read([test([
+            device("M", result: "Passed", duration: 1),
+            device("M", [
+                message("on device"),
+                node("Test Plan Configuration", "A", [
+                    message("on configuration"),
+                    node("Arguments", "1", [message("on argument")], result: "Failed"),
+                    node("Arguments", "2", [
+                        node("Repetition", "First Run", [message("rescued")], result: "Failed"),
+                        node("Repetition", "Retry 1", result: "Passed"),
+                    ], result: "Passed"),
+                    node("Arguments", "3", [
+                        node(
+                            "Repetition",
+                            "Repetition 1",
+                            [message("on attempt")],
+                            result: "Failed"
+                        ),
+                        node("Repetition", "Repetition 2", result: "Passed"),
+                    ], result: "Passed"),
+                ], result: "Failed"),
+            ], result: "Failed"),
+        ], result: "Failed")], runs: [], devices: mac)
+        XCTAssertEqual(read.rows, ["arm64", "x86_64"].map {
+            "M/\($0) t() failed 9.0: ! on device, ! on configuration, ! on argument, ! on attempt"
+        })
+        XCTAssertEqual(
+            read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+        )
+    }
+
     /// The activities of a skipped run look like those of a passed one. The test
     /// as a whole passed, and its row must not have the reason as a failure.
     func testASkipThatFitsAnyDeviceIsNoFailure() throws {

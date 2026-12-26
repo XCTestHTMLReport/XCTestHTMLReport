@@ -233,27 +233,23 @@ extension ModernResultReader {
                 + "(\(scope.device.architecture ?? "unknown architecture")), because another "
                 + "device in the bundle has the same ID"
         )
-        let failures = scope.nodes.flatMap(standingFailures)
+        let failures = scope.nodes.compactMap(standingFailure)
         let result = failures.isEmpty ? node.result : "Failed"
-        func reasons(in other: TestNode) -> [TestNode] {
-            (other.children ?? []).flatMap { child in
-                child.nodeType != "Failure Message" ? reasons(in: child)
-                    : other.result == result ? [child] : []
-            }
-        }
         var shown = node
         shown.result = result
         shown.children = (node.children ?? []).filter { $0.nodeType != "Device" }
-            + (failures.isEmpty ? scope.nodes : failures).flatMap(reasons)
+            + (failures.isEmpty ? scope.nodes.map { Self.reasons(result, in: $0) } : failures)
+            .flatMap { $0 }
         return (shown, own.isEmpty ? nil : [TestActivities.TestRun(
             device: scope.device, testPlanConfiguration: nil, arguments: nil,
             activities: own.flatMap { $0.activities ?? [] }
         )])
     }
 
-    /// The runs below a `Device` node that make the test a failure. Its own
-    /// result does not say: see `ParsedTestCase.standingFailures`.
-    private func standingFailures(of node: TestNode) -> [TestNode] {
+    /// The messages, of every level, of what makes this node a failure, or nil
+    /// if it is none. Its own result does not say: see
+    /// `ParsedTestCase.standingFailures`.
+    private func standingFailure(of node: TestNode) -> [TestNode]? {
         let children = node.children ?? []
         let attempts = children.filter { $0.nodeType == "Repetition" }
         let standing = ParsedTestCase(
@@ -262,11 +258,25 @@ extension ModernResultReader {
                 let number = attempt.nodeIdentifier.flatMap(Int.init) ?? (index + 1)
                 return parseIteration(attempt, number: number, nodes: [])
             }
-        ).standingFailures.sorted().map { attempts[$0] }
-        let failures = standing + children
-            .filter { ["Arguments", "Test Plan Configuration"].contains($0.nodeType) }
-            .flatMap(standingFailures)
-        return failures.isEmpty && node.result == "Failed" ? [node] : failures
+        ).standingFailures.sorted().map { Self.reasons("Failed", in: attempts[$0]) }
+        let nested = children
+            .filter { !["Repetition", "Failure Message"].contains($0.nodeType) }
+            .compactMap(standingFailure)
+        let hasFailed = node.result == "Failed"
+        guard hasFailed || !standing.isEmpty || !nested.isEmpty else {
+            return nil
+        }
+        let own = hasFailed ? children.filter { $0.nodeType == "Failure Message" } : []
+        let messages = own + (standing + nested).flatMap { $0 }
+        return messages.isEmpty ? Self.reasons("Failed", in: node) : messages
+    }
+
+    /// The messages below a node of what has this result.
+    private static func reasons(_ result: String?, in node: TestNode) -> [TestNode] {
+        (node.children ?? []).flatMap { child in
+            child.nodeType != "Failure Message" ? reasons(result, in: child)
+                : node.result == result ? [child] : []
+        }
     }
 
     /// Whether two nodes differ in nothing but durations.
