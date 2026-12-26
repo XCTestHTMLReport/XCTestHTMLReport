@@ -54,6 +54,9 @@ enum XCResultToolError: Error, CustomStringConvertible, LocalizedError {
 protocol XCResultToolInvoking {
     func run(_ arguments: [String]) throws -> Data
     func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T
+    /// As `run`, with another version than the pinned one. An Xcode that does
+    /// not have it answers with an error.
+    func run(_ arguments: [String], schemaVersion: String) throws -> Data
     /// As `run`, minus the pinned `--schema-version`.
     ///
     /// `get --legacy` does not advertise that flag: the legacy document
@@ -71,6 +74,16 @@ extension XCResultToolInvoking {
     /// each restating it.
     func runUnversioned(_ arguments: [String]) throws -> Data {
         try run(arguments)
+    }
+
+    func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
+        try run(arguments)
+    }
+
+    func json<T: Decodable>(
+        _ arguments: [String], schemaVersion: String, as type: T.Type
+    ) throws -> T {
+        try decoded(run(arguments, schemaVersion: schemaVersion), reporting: arguments, as: type)
     }
 
     func jsonUnversioned<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
@@ -206,8 +219,12 @@ struct XCResultToolClient: XCResultToolInvoking {
     }
 
     func run(_ arguments: [String]) throws -> Data {
+        try run(arguments, schemaVersion: Self.schemaVersion)
+    }
+
+    func run(_ arguments: [String], schemaVersion: String) throws -> Data {
         try execute(
-            arguments + ["--path", bundleURL.path, "--schema-version", Self.schemaVersion],
+            arguments + ["--path", bundleURL.path, "--schema-version", schemaVersion],
             reporting: arguments
         )
     }

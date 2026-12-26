@@ -1,0 +1,27 @@
+# The pinned schema writes a known issue as a `Failure Message`
+
+`XCTExpectFailure` and `withKnownIssue` leave a node in
+`get test-results tests`. From schema 0.2.0 on its type is `Expected Failure`.
+Under the pinned `--schema-version 0.1.0` it is a `Failure Message`, the same as
+a real failure's (#598). `xcresulttool` without the pin shows a document the
+reader does not parse, so **pass the pinned version when you inspect a bundle by
+hand**.
+
+**Do not work it out from the 0.1.0 documents.** A known issue's message has no
+location, but neither has that of a crash, a skip or an `XCTIssue` recorded
+without one. Its row in the activities can be missing, can have the text of a
+real failure, or can be another run's. Rules built on these left known issues as
+failures in real bundles and hid a real failure in a crafted one.
+
+`ModernResultReader.markingKnownIssues(in:)` asks for the tests document once
+more, under 0.2.0, and takes only the type of these messages. In 24 bundles from
+Xcode 27.1 the two documents differed in nothing else.
+
+| Xcode | `xcresulttool version` says | Has 0.2.0 |
+| --- | --- | --- |
+| 26.6 | schema version 0.1.0 | no |
+| 27.1 | schema version 0.4.0 | yes |
+
+A tool without it answers `Unknown schema version provided` within 20 ms, and
+every message then stays a failure. The legacy format lists known issues apart,
+in `expectedFailures`.

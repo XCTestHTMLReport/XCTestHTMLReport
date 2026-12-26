@@ -55,14 +55,14 @@ extension ModernResultReader {
     /// Failure messages, and the activities they may be about.
     private struct ArgumentPart {
         let status: ParsedStatus
-        let messages: [String]
+        let messages: [FailureMessage]
         let activities: [ActivityNode]
     }
 
     /// One run as the tests document has it.
     private struct Execution {
         let status: ParsedStatus
-        let messages: [String]
+        let messages: [FailureMessage]
         /// The texts of the messages with a location of their own. From Xcode
         /// 27.1 on those are the real failures, and a known issue has none.
         /// Empty with an older Xcode.
@@ -193,7 +193,7 @@ extension ModernResultReader {
         }
         guard rule != .partial else {
             return failures.allSatisfy { title in
-                execution.messages.contains { $0.hasSuffix(title) }
+                execution.messages.contains { $0.text.hasSuffix(title) }
             }
         }
         let named = knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
@@ -201,7 +201,7 @@ extension ModernResultReader {
             return false
         }
         let titles = failures + named
-        var texts = execution.messages.map(Self.removingLocation)
+        var texts = execution.messages.map { Self.removingLocation($0.text) }
         for title in titles {
             guard let index = texts.firstIndex(of: title) else {
                 return false
@@ -251,12 +251,6 @@ extension ModernResultReader {
             return 0
         }
         return Int(url[key.upperBound...]) ?? 0
-    }
-
-    private func failureMessages(of node: TestNode) -> [String] {
-        (node.children ?? [])
-            .filter { $0.nodeType == "Failure Message" }
-            .compactMap(Self.failureText)
     }
 
     /// The titles of the failure rows, which are the innermost flagged ones.
