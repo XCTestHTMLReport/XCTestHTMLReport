@@ -232,11 +232,9 @@ struct LegacyLosses {
         )
         for attachment in attachments {
             check("name", of: attachment, as: String.self, "name of an attachment")
-            // The reader takes the extension from it, or else from the type.
-            let type = Self.string("uniformTypeIdentifier", of: attachment)
-            if LegacyResultReader.filenameExtension(forUTI: type, filename: nil) == nil {
-                check("filename", of: attachment, as: String.self, "file type of an attachment")
-            }
+            // The attachment's type otherwise gives the extension, and it may
+            // be another one.
+            check("filename", of: attachment, as: String.self, "file name of an attachment")
             check("payloadRef", of: attachment, as: AnyReference.self, "content of an attachment")
         }
     }
