@@ -198,6 +198,19 @@ final class LegacyLossesTests: XCTestCase {
         }
     }
 
+    /// The report has no log of an action without tests.
+    func testTheLogOfABuildIsNotMissed() throws {
+        let read = try readTwoRuns { second in
+            var result = second["actionResult"] as? JSON ?? [:]
+            result["testsRef"] = nil
+            result["metrics"] = ["_type": ["_name": "ResultMetrics"]]
+            result["logRef"] = Self.unreadable
+            second["actionResult"] = result
+        }
+        XCTAssertEqual(read.result?.runs.count, 1)
+        XCTAssertEqual(read.faults, [])
+    }
+
     // MARK: - Documents Xcode does not write into the fixtures
 
     /// Xcode stores the row of a crash as a whole summary, which XCResultKit
@@ -227,13 +240,19 @@ final class LegacyLossesTests: XCTestCase {
     }
 
     /// The format lets a policy leave out the numbers XCResultKit insists on.
-    func testAPolicyWithoutANumberHasNoneToLose() {
-        let policy: JSON = [
-            "_type": ["_name": "ActionTestRepetitionPolicySummary"],
-            "repetitionMode": string("RunUntilFailure"),
-        ]
-        let summary = ["repetitionPolicySummary": policy as AnyObject]
-        XCTAssertTrue(LegacyLosses.inSummary(summary).isEmpty)
+    /// Only the mode of a retry run then changes what the report says.
+    func testAPolicyWithoutANumberLosesOnlyTheRetryMode() {
+        for (mode, expected) in [
+            ("RunUntilFailure", ""), ("FixedIterations", ""),
+            ("RunRetryOnFailure", "repetition mode"),
+        ] {
+            let policy: JSON = [
+                "_type": ["_name": "ActionTestRepetitionPolicySummary"],
+                "repetitionMode": string(mode),
+            ]
+            let summary = ["repetitionPolicySummary": policy as AnyObject]
+            XCTAssertEqual(LegacyLosses.inSummary(summary).description, expected, mode)
+        }
     }
 
     func testTheArgumentSetCountsOnlyForATestWithArguments() {

@@ -62,16 +62,16 @@ struct LegacyLosses {
             }
             var losses = LegacyLosses()
             let result = action["actionResult"] as? Object ?? [:]
-            // With tests counted, this is already a `missingTestPlan`.
-            if !LegacyResultReader.lostItsPlan(decoded.actionResult) {
+            if LegacyResultReader.lostItsPlan(decoded.actionResult) {
+                // Without tests an action still has a log, which the report
+                // does not use.
+                losses.check("logRef", of: result, as: AnyReference.self, "reference to the log")
+            } else {
+                // With tests counted, this is already a `missingTestPlan`.
                 losses.check(
-                    "testsRef",
-                    of: result,
-                    as: AnyReference.self,
-                    "reference to the tests"
+                    "testsRef", of: result, as: AnyReference.self, "reference to the tests"
                 )
             }
-            losses.check("logRef", of: result, as: AnyReference.self, "reference to the log")
             if !losses.isEmpty {
                 other.append("\(losses.description), \(position)")
             }
@@ -180,6 +180,14 @@ struct LegacyLosses {
         ) { _ in true }
         if let policy = summary["repetitionPolicySummary"] as? Object {
             losses.check("repetitionMode", of: policy, as: String.self, "repetition mode")
+            // Only a retry run rescues a failure. The other modes make no
+            // difference to the report.
+            if policy["iteration"] == nil,
+               ActionTestRepetitionPolicySummary(policy) == nil,
+               string("repetitionMode", of: policy) == RepetitionMode.runRetryOnFailure.rawValue
+            {
+                losses.note("repetition mode")
+            }
         }
         return losses
     }
