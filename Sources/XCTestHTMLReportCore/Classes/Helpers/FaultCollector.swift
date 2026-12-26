@@ -19,6 +19,12 @@ public struct Fault: Equatable {
         /// not in the report while the bundle's other runs are (#606). A bundle
         /// with no readable run at all is a `missingInvocationRecord`.
         case missingTestPlan
+        /// Something the bundle stores could not be decoded, so the report
+        /// lacks it: a run, a test, or a part of one such as an activity, a
+        /// failure or an attachment (#569). Recorded by the legacy reader, whose
+        /// decoder leaves such things out without saying so. Data the report
+        /// would not show is never flagged.
+        case undecodableData
         /// An attachment survived parsing but resolved to no content, so the
         /// report references it with nothing behind it. Found by
         /// `Summary.validate()` after the model is assembled, which catches

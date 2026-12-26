@@ -17,10 +17,34 @@ extension LegacyResultReader {
     /// faults are listed in tree order, not completion order.
     func recordUnreadable(_ entries: [ActionTestMetadata]) {
         for metadata in entries where Self.lostItsSummary(metadata) {
-            let identifier = metadata.identifier ?? metadata.name ?? "unnamed test"
-            Logger.warning("Can't read the summary of an attempt of \(identifier)")
-            file.faultCollector.record(.missingActivities, identifier)
+            let name = Self.name(of: metadata)
+            Logger.warning("Can't read the summary of an attempt of \(name)")
+            file.faultCollector.record(.missingActivities, name)
         }
+    }
+
+    /// Reports what could not be decoded of the bundle (#569), one fault for
+    /// each kind of loss: something a newer Xcode stores differently would
+    /// otherwise be a line for every attempt.
+    ///
+    /// Called only once some run was read: see `recordUnreadablePlans`.
+    func recordUndecodable(_ losses: LegacyLosses) {
+        // A newer Xcode may be the cause of something unexpected, and the modern
+        // reader the way out. That is asked first, since it costs a call.
+        var advice = ""
+        if losses.hasUnexpected {
+            advice = ". A newer Xcode may have written it"
+            if file.modernReaderHasTests() {
+                advice += "; try --result-reader modern"
+            }
+        }
+        for line in losses.descriptions(advice: advice) {
+            file.faultCollector.record(.undecodableData, line)
+        }
+    }
+
+    static func name(of metadata: ActionTestMetadata) -> String {
+        metadata.identifier ?? metadata.name ?? "unnamed test"
     }
 
     /// Whether an entry with no readable summary is missing something. One that
