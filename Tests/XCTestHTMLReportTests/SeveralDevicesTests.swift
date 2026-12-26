@@ -171,6 +171,7 @@ final class SeveralDevicesTests: XCTestCase {
     private struct CraftedClient: XCResultToolInvoking {
         let tests: Data
         let activities: Data
+        let summary: Data
         let bundleDescription = "Crafted.xcresult"
 
         func run(_: [String]) throws -> Data {
@@ -178,9 +179,9 @@ final class SeveralDevicesTests: XCTestCase {
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
-            try JSONDecoder().decode(
-                type, from: arguments.contains("activities") ? activities : tests
-            )
+            let document = arguments.contains("activities") ? activities
+                : arguments.contains("summary") ? summary : tests
+            return try JSONDecoder().decode(type, from: document)
         }
     }
 
@@ -263,7 +264,10 @@ final class SeveralDevicesTests: XCTestCase {
                     "devices": devices.map { ["deviceId": $0, "deviceName": $0] },
                     "testNodes": [plan],
                 ]),
-                activities: JSONSerialization.data(withJSONObject: ["testRuns": runs])
+                activities: JSONSerialization.data(withJSONObject: ["testRuns": runs]),
+                summary: JSONSerialization.data(withJSONObject: [
+                    "totalTestCount": suites.flatMap { $0["children"] as? [JSON] ?? [] }.count,
+                ])
             ),
             payloadStore: nil,
             faultCollector: collector
