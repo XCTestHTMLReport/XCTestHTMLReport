@@ -350,7 +350,10 @@ struct ModernResultReader: ResultReader {
     private func activitiesDocument(for node: TestNode, testID: String) -> TestActivities? {
         let identifier = node.nodeIdentifier ?? ""
         do {
-            return try queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
+            return try removingLeftOutAttachments(
+                from: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL),
+                of: node
+            )
         } catch {
             // A failed activities query is a genuine read failure, not a
             // format limitation: the test renders with no activities at all.
