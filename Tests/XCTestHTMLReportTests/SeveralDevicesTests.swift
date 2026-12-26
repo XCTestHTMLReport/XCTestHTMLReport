@@ -176,9 +176,11 @@ final class SeveralDevicesTests: XCTestCase {
         XCTAssertEqual(read.faults, [Fault(kind: .missingActivities, detail: "S/t()")])
     }
 
-    // MARK: Private
+    // MARK: Internal
 
-    private typealias JSON = [String: Any]
+    typealias JSON = [String: Any]
+
+    // MARK: Private
 
     private struct CraftedClient: XCResultToolInvoking {
         let tests: Data
@@ -197,7 +199,7 @@ final class SeveralDevicesTests: XCTestCase {
         }
     }
 
-    private struct Read {
+    struct Read {
         /// One per attempt: device, test, status, duration and activities.
         let rows: [String]
         let executionCounts: [Int]
@@ -206,7 +208,7 @@ final class SeveralDevicesTests: XCTestCase {
         let faults: [Fault]
     }
 
-    private func node(
+    func node(
         _ type: String, _ name: String, _ children: [JSON] = [], result: String? = nil
     ) -> JSON {
         var node: JSON = ["nodeType": type, "name": name, "children": children]
@@ -214,7 +216,7 @@ final class SeveralDevicesTests: XCTestCase {
         return node
     }
 
-    private func test(
+    func test(
         named name: String = "t()", _ devices: [JSON], result: String, duration: Double = 9
     ) -> JSON {
         node("Test Case", name, devices, result: result)
@@ -222,7 +224,7 @@ final class SeveralDevicesTests: XCTestCase {
     }
 
     /// Named after the model, so only the identifier tells two apart.
-    private func device(
+    func device(
         _ id: String, _ children: [JSON] = [], result: String, duration: Double? = nil
     ) -> JSON {
         var device = node("Device", "iPhone 17e", children, result: result)
@@ -231,29 +233,39 @@ final class SeveralDevicesTests: XCTestCase {
         return device
     }
 
-    private func message(_ text: String, line: Int? = nil) -> JSON {
+    func message(_ text: String, line: Int? = nil) -> JSON {
         var message = node("Failure Message", text)
         message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
         return message
     }
 
-    private func run(
-        _ device: String, _ activities: [JSON] = [], arguments: [String]? = nil,
+    /// - Parameter device: Its ID, with a `/` before the architecture if that is
+    ///   needed to tell it apart. `nil` if the run does not say.
+    func run(
+        _ device: String?, _ activities: [JSON] = [], arguments: [String]? = nil,
         configuration: String = "1"
     ) -> JSON {
         var run: JSON = [
-            "device": ["deviceId": device], "activities": activities,
+            "activities": activities,
             "testPlanConfiguration": ["configurationId": configuration],
         ]
+        run["device"] = device.map(description)
         run["arguments"] = arguments.map { $0.map { ["value": $0] } }
         return run
     }
 
-    private func step(_ title: String, _ start: Int) -> JSON {
+    private func description(of device: String) -> JSON {
+        let parts = device.split(separator: "/").map(String.init)
+        var description: JSON = ["deviceId": parts[0], "deviceName": device]
+        description["architecture"] = parts.count > 1 ? parts[1] : nil
+        return description
+    }
+
+    func step(_ title: String, _ start: Int) -> JSON {
         ["title": title, "startTime": start]
     }
 
-    private func failure(_ title: String, _ start: Int) -> JSON {
+    func failure(_ title: String, _ start: Int) -> JSON {
         known(title, start).merging(["isAssociatedWithFailure": true]) { $1 }
     }
 
@@ -263,7 +275,7 @@ final class SeveralDevicesTests: XCTestCase {
     }
 
     /// Reads a bundle with these tests in suite `S`, and these suites beside it.
-    private func read(
+    func read(
         _ nodes: [JSON], runs: [JSON], devices: [String] = ["A", "B"]
     ) throws -> Read {
         let isTest = { (node: JSON) in node["nodeType"] as? String == "Test Case" }
@@ -273,7 +285,7 @@ final class SeveralDevicesTests: XCTestCase {
         let reader = try ModernResultReader(
             client: CraftedClient(
                 tests: JSONSerialization.data(withJSONObject: [
-                    "devices": devices.map { ["deviceId": $0, "deviceName": $0] },
+                    "devices": devices.map(description),
                     "testNodes": [plan],
                 ]),
                 activities: JSONSerialization.data(withJSONObject: ["testRuns": runs]),

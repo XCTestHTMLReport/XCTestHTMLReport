@@ -1,0 +1,167 @@
+//
+//  SeveralDevicesTests+Telling.swift
+//
+//  Bundles that do not say outright which device a result is of (#618). The
+//  activities do, because they name the device of each run in full.
+//
+
+import XCTest
+@testable import XCTestHTMLReportCore
+
+// MARK: - Devices with the same ID
+
+/// One Mac tested as arm64 and as x86_64 is two devices with one ID, and a
+/// `Device` node does not say which of the two it is of.
+extension SeveralDevicesTests {
+    private var mac: [String] {
+        ["M/arm64", "M/x86_64"]
+    }
+
+    /// The order of the nodes proves nothing, so it must not matter.
+    func testAFailureOfOneOfTwoDevicesWithTheSameIDIsShownThere() throws {
+        let nodes = [
+            device("M", result: "Passed", duration: 1),
+            device("M", [message("boom", line: 7)], result: "Failed", duration: 3),
+        ]
+        for nodes in [nodes, nodes.reversed()] {
+            let read = try read([test(nodes, result: "Failed")], runs: [
+                run("M/arm64", [step("on arm64", 1)]),
+                run("M/x86_64", [step("on x86_64", 1), failure("boom", 2)]),
+            ], devices: mac)
+
+            XCTAssertEqual(read.rows, [
+                "M/arm64 t() passed 1.0: on arm64",
+                "M/x86_64 t() failed 3.0: on x86_64, ! F.swift:7: boom",
+            ])
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
+    /// Whose duration is whose is not known.
+    func testEqualResultsNeedNotBeToldApart() throws {
+        let read = try read([test([
+            device("M", result: "Passed", duration: 1),
+            device("M", result: "Passed", duration: 3),
+        ], result: "Passed")], runs: [
+            run("M/arm64", [step("on arm64", 1)]), run("M/x86_64", [step("on x86_64", 1)]),
+        ], devices: mac)
+
+        XCTAssertEqual(read.rows, [
+            "M/arm64 t() passed 2.0: on arm64", "M/x86_64 t() passed 2.0: on x86_64",
+        ])
+        XCTAssertEqual(read.faults, [])
+    }
+
+    func testAttemptsAndArgumentsTellDevicesApartToo() throws {
+        func attempts(_ results: [String]) -> [JSON] {
+            results.enumerated().map { index, result in
+                node(
+                    "Repetition", "Repetition \(index + 1)",
+                    result == "Failed" ? [message("boom", line: 7)] : [], result: result
+                )
+            }
+        }
+        func arguments(_ results: [String]) -> [JSON] {
+            attempts(results).enumerated().map { index, attempt in
+                attempt.merging(["nodeType": "Arguments", "name": "\(index)"]) { $1 }
+            }
+        }
+        let passed = run("M/arm64")
+        XCTAssertEqual(try read([test([
+            device("M", attempts(["Failed", "Passed"]), result: "Failed"),
+            device("M", attempts(["Passed", "Passed"]), result: "Passed"),
+        ], result: "Failed", duration: 0)], runs: [
+            passed, run("M/x86_64", [failure("boom", 1)]), passed, run("M/x86_64"),
+        ], devices: mac).rows, [
+            "M/arm64 t() passed 0.0: ", "M/arm64 t() passed 0.0: ",
+            "M/x86_64 t() failed 0.0: ! F.swift:7: boom", "M/x86_64 t() passed 0.0: ",
+        ])
+
+        // The same failure, but of another argument.
+        XCTAssertEqual(try read([test([
+            device("M", arguments(["Failed", "Passed"]), result: "Failed"),
+            device("M", arguments(["Passed", "Failed"]), result: "Failed"),
+        ], result: "Failed", duration: 0)], runs: [
+            run("M/arm64", [step("arm64", 1)], arguments: ["0"]),
+            run("M/arm64", [failure("boom", 2)], arguments: ["1"]),
+            run("M/x86_64", [failure("boom", 1)], arguments: ["0"]),
+            run("M/x86_64", [step("x86_64", 2)], arguments: ["1"]),
+        ], devices: mac).rows, [
+            "M/arm64 t() failed 0.0: arm64, ! F.swift:7: boom",
+            "M/x86_64 t() failed 0.0: ! F.swift:7: boom, x86_64",
+        ])
+    }
+
+    func testATestOfOnlyOneOfTheDevicesIsShownThere() throws {
+        let read = try read([test([
+            device("M", result: "Passed", duration: 1),
+        ], result: "Passed")], runs: [run("M/x86_64")], devices: mac)
+
+        XCTAssertEqual(read.rows, ["M/x86_64 t() passed 1.0: "])
+        XCTAssertEqual(read.groupNames, [[], ["S"]])
+        XCTAssertEqual(read.faults, [])
+    }
+
+    /// A crash is a failure without a row in the activities. It must not be lost,
+    /// and neither must the doubt.
+    func testAFailureThatFitsNoDeviceIsShownOnAll() throws {
+        let nodes = [
+            device("M", result: "Passed", duration: 1),
+            device("M", [message("Crash: xctest")], result: "Failed", duration: 1),
+        ]
+        for runs in [[run("M/arm64"), run("M/x86_64")], [run("M/arm64")], [run("M")], []] {
+            let read = try read([test(nodes, result: "Failed")], runs: runs, devices: mac)
+
+            XCTAssertEqual(read.rows, [
+                "M/arm64 t() failed 9.0: ! Crash: xctest",
+                "M/x86_64 t() failed 9.0: ! Crash: xctest",
+            ])
+            XCTAssertEqual(
+                read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+            )
+        }
+    }
+
+    /// The activities of a skipped run look like those of a passed one. The test
+    /// as a whole passed, and its row must not have the reason as a failure.
+    func testASkipThatFitsAnyDeviceIsNoFailure() throws {
+        let read = try read([test([
+            device("M", result: "Passed", duration: 1),
+            device("M", [message("Test skipped - why")], result: "Skipped", duration: 1),
+        ], result: "Passed")], runs: [run("M/arm64"), run("M/x86_64")], devices: mac)
+
+        XCTAssertEqual(read.rows, ["M/arm64 t() passed 9.0: ", "M/x86_64 t() passed 9.0: "])
+        XCTAssertEqual(
+            read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+        )
+    }
+}
+
+// MARK: - Tests without a Device node
+
+/// If only one device ran tests, as in a test run merged with a build for
+/// another device, no test has a `Device` node.
+extension SeveralDevicesTests {
+    func testADeviceThatOnlyBuiltListsNoTests() throws {
+        let failed = test([message("boom", line: 7)], result: "Failed")
+        let read = try read(
+            [failed], runs: [run("B", [step("on B", 1), failure("boom", 2)])]
+        )
+
+        XCTAssertEqual(read.rows, ["B t() failed 9.0: on B, ! F.swift:7: boom"])
+        XCTAssertEqual(read.groupNames, [[], ["S"]])
+        XCTAssertEqual(read.faults, [])
+    }
+
+    func testATestWhoseDeviceIsUnknownStaysVisible() throws {
+        let failed = test([message("boom", line: 7)], result: "Failed")
+        let rows = ["A t() failed 9.0: ! F.swift:7: boom", "B t() failed 9.0: ! F.swift:7: boom"]
+
+        XCTAssertEqual(try read([failed], runs: []).rows, rows)
+        XCTAssertEqual(try read([failed], runs: [run(nil, [failure("boom", 1)])]).rows, rows)
+
+        let elsewhere = try read([failed], runs: [run("X", [failure("boom", 1)])])
+        XCTAssertEqual(elsewhere.rows, rows)
+        XCTAssertEqual(elsewhere.faults.map(\.kind), [.missingActivities, .missingActivities])
+    }
+}

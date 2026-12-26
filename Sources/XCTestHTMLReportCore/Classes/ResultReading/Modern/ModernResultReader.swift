@@ -195,7 +195,7 @@ struct ModernResultReader: ResultReader {
     /// the shared collector they would be listed in completion order, which
     /// changes from run to run. The payload store keeps its own collector; it
     /// records at most once per bundle, for the bulk export.
-    private func readIsolated(_ node: TestNode, testID: String) -> (ParsedTestCase, [Fault]) {
+    private func readIsolated(_ node: TestNode, testID: String) -> (ParsedTestCase?, [Fault]) {
         let faults = FaultCollector()
         let reader = ModernResultReader(
             client: client, payloadStore: payloadStore, faultCollector: faults
@@ -205,11 +205,8 @@ struct ModernResultReader: ResultReader {
 
     /// - Parameter testID: What to ask `xcresulttool` for this test by; see
     ///   `testID(of:sharedIdentifiers:)`.
-    private func parseTestCase(_ node: TestNode, testID: String) -> ParsedTestCase {
-        let repetitions = (node.children ?? []).filter { $0.nodeType == "Repetition" }
-        let identifier = node.nodeIdentifier ?? ""
-        let argumentSets = Self.arguments(of: node)
-
+    /// - Returns: `nil` if the test did not run on the device it is read for.
+    private func parseTestCase(_ node: TestNode, testID: String) -> ParsedTestCase? {
         // Queried once for the whole test, however many times it ran: the
         // document already carries every repetition in `testRuns`, and
         // `iteration` only selects which one to read. Held as a local rather
@@ -219,8 +216,13 @@ struct ModernResultReader: ResultReader {
         let document = testID.isEmpty
             ? nil : activitiesDocument(for: node, testID: testID)
 
-        // Only those of this node's device, if the bundle has several.
-        let runs = runs(in: document, of: node)
+        guard let (node, runs) = results(of: node, in: document) else {
+            return nil
+        }
+        let repetitions = (node.children ?? []).filter { $0.nodeType == "Repetition" }
+        let identifier = node.nodeIdentifier ?? ""
+        let argumentSets = Self.arguments(of: node)
+
         let iterations: [ParsedIteration]
         if repetitions.isEmpty, !argumentSets.isEmpty || !Self.configurations(of: node).isEmpty {
             iterations = [addingRuns(
