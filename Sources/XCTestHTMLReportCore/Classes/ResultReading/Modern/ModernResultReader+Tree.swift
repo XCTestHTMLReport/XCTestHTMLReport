@@ -19,34 +19,28 @@ extension ModernResultReader {
     /// The test tree as it ran on one destination.
     ///
     /// With a single destination — every fixture in this suite — this is the
-    /// whole tree. With several, the tree must be filtered to the device,
-    /// because `ParsedRun` is per-destination and duplicating the full tree
-    /// under each run doubles every header total.
-    ///
-    /// `Device` is itself a `TestNodeType`, so a multi-destination document
-    /// nests device nodes inside the tree. **Verify the shape against a real
-    /// two-destination bundle before implementing this** — no fixture here
-    /// produces one, and the single-destination case (no `Device` nodes,
-    /// return the tree as-is) is the only shape confirmed on Xcode 26.2.
+    /// whole tree. With several, it is what that device ran, with its own
+    /// results; see `ModernResultReader+Devices.swift`.
     func testables(
-        on _: TestResultsDevice,
+        on device: TestResultsDevice,
+        of devices: [TestResultsDevice],
         from tests: TestResultsTests,
-        testCase: (TestNode) -> ParsedTestCase
+        testCase: (TestNode) -> ParsedTestCase?
     ) -> [ParsedTestable] {
         (tests.testNodes ?? [])
             .flatMap { $0.children ?? [] }
             .filter { Self.bundleNodeTypes.contains($0.nodeType ?? "") }
-            .map { bundle in
-                ParsedTestable(
-                    targetName: bundle.name ?? "",
-                    nodes: (bundle.children ?? []).map { child in
-                        // A Swift Testing test declared outside any suite
-                        // hangs straight off the bundle (#586).
-                        child.nodeType == "Test Case"
-                            ? .testCase(testCase(child))
-                            : .group(parseGroup(child, testCase: testCase))
-                    }
-                )
+            .compactMap { Self.restricting($0, to: device, of: devices) }
+            .compactMap { bundle in
+                let nodes = (bundle.children ?? []).compactMap { child -> ParsedNode? in
+                    // A Swift Testing test declared outside any suite hangs
+                    // straight off the bundle (#586).
+                    child.nodeType == "Test Case"
+                        ? testCase(child).map { .testCase($0) }
+                        : parseGroup(child, testCase: testCase).map { .group($0) }
+                }
+                return nodes.isEmpty && bundle.children?.isEmpty == false
+                    ? nil : ParsedTestable(targetName: bundle.name ?? "", nodes: nodes)
             }
     }
 
@@ -54,11 +48,12 @@ extension ModernResultReader {
     ///
     /// `testCase` turns each test case node into its row; `read()` walks this
     /// twice with different closures, once to learn which nodes to read and
-    /// once to place what was read.
+    /// once to place what was read. It is `nil` for a test that, once read,
+    /// turns out not to have run on the device.
     func runs(
         on devices: [TestResultsDevice],
         from tests: TestResultsTests,
-        testCase: (TestNode) -> ParsedTestCase
+        testCase: (TestNode) -> ParsedTestCase?
     ) -> [ParsedRun] {
         devices.map { device in
             ParsedRun(
@@ -71,21 +66,27 @@ extension ModernResultReader {
                 // The action log has no reference id in the new format;
                 // the payload store forwards this to `get log --type`.
                 logReference: "action",
-                testables: testables(on: device, from: tests, testCase: testCase)
+                testables: testables(
+                    on: device, of: devices, from: tests, testCase: testCase
+                )
             )
         }
     }
 
     func parseGroup(
         _ node: TestNode,
-        testCase: (TestNode) -> ParsedTestCase
-    ) -> ParsedGroup {
-        let children: [ParsedNode] = (node.children ?? []).compactMap { child in
-            switch child.nodeType {
-            case "Test Case": return .testCase(testCase(child))
-            case "Test Suite": return .group(parseGroup(child, testCase: testCase))
-            default: return nil
-            }
+        testCase: (TestNode) -> ParsedTestCase?
+    ) -> ParsedGroup? {
+        let rows = (node.children ?? []).filter {
+            ["Test Case", "Test Suite"].contains($0.nodeType)
+        }
+        let children: [ParsedNode] = rows.compactMap { child in
+            child.nodeType == "Test Case"
+                ? testCase(child).map { .testCase($0) }
+                : parseGroup(child, testCase: testCase).map { .group($0) }
+        }
+        guard rows.isEmpty || !children.isEmpty else {
+            return nil
         }
         return ParsedGroup(
             name: node.name ?? "---group-name-not-found---",

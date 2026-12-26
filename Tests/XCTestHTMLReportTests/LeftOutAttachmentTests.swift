@@ -1,0 +1,273 @@
+//
+//  LeftOutAttachmentTests.swift
+//
+//  `xcresulttool export attachments` leaves out the attachments of an expected
+//  failure, while the activities still list them. That is no fault (#614). An
+//  attachment that is missing for any other reason still is one.
+//
+//  The crafted documents have the shape Xcode 27.1 gave a macOS unit test that
+//  recorded an `XCTIssue` with an attachment inside `XCTExpectFailure`.
+//
+
+import XCTest
+@testable import XCTestHTMLReportCore
+
+final class LeftOutAttachmentTests: XCTestCase {
+    func testAnExpectedFailureWithoutAReasonIsNoFault() throws {
+        let read = try read(
+            [message("F.swift:9: boom")], [run([known("Expected failure", "x")])],
+            result: "Expected Failure"
+        )
+
+        XCTAssertEqual(read.faults, [])
+        // That the row itself shows is #581.
+        XCTAssertEqual(read.rows, ["Expected failure"])
+    }
+
+    /// Without its attachment, the row is known for that of the expected
+    /// failure, and the report hides it as the legacy reader does.
+    func testAnExpectedFailureBesideARealOneIsNoFault() throws {
+        let read = try read(
+            [message("real", line: 7), message("known")],
+            [run([known("known", "x"), failure("real", "real")])],
+            exported: ["real"]
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["F.swift:7: real [real]"])
+    }
+
+    func testAnExpectedFailureInAStepIsNoFault() throws {
+        let step: JSON = [
+            "title": "step", "startTime": 1, "activityType": "userCreated",
+            "attachments": [attachment("own").merging(["timestamp": 0]) { $1 }],
+            "childActivities": [known("Expected failure", "x", "y")],
+        ]
+        let read = try read(
+            [message("F.swift:9: boom")], [run([step])],
+            result: "Expected Failure", exported: ["own"]
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["step [own]", "Expected failure"])
+    }
+
+    func testAnExpectedFailureInSeveralConfigurationsIsNoFault() throws {
+        let children = ["1", "2"].map { id in
+            node("Test Plan Configuration", [message("real", line: 7), message("known")])
+                .merging(["nodeIdentifier": id]) { $1 }
+        }
+        let runs = ["1", "2"].map { id in
+            run([known("known", "x\(id)"), failure("real", "real\(id)")])
+                .merging(["testPlanConfiguration": ["configurationId": id]]) { $1 }
+        }
+        let read = try read(children, runs, exported: ["real1", "real2"])
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["F.swift:7: real [real1]", "F.swift:7: real [real2]"])
+    }
+
+    /// Should a later Xcode export them, they are shown.
+    func testAnExportedAttachmentOfAnExpectedFailureStays() throws {
+        let read = try read(
+            [message("F.swift:9: boom")], [run([known("Expected failure", "x")])],
+            result: "Expected Failure", exported: ["x"]
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["Expected failure [x]"])
+    }
+
+    // MARK: Still a fault
+
+    /// Each has an expected failure in the same test, which must not excuse it.
+    func testAnyOtherMissingAttachmentIsAFault() throws {
+        let messages = [message("known"), message("real", line: 7)]
+        let step = known("known", "x").merging(["activityType": "userCreated"]) { $1 }
+        let rows: [String: JSON] = [
+            "a real failure": failure("real", "x"),
+            "a real failure with the same text": failure("known", "x"),
+            "a step with the same name": step,
+            "a step with the same name and no type": known("known", "x")
+                .merging(["childActivities": []]) { $1 },
+            "a row no message names": known("other", "x"),
+            "one of two is there": known("known", "x", "there"),
+        ]
+        for (name, row) in rows {
+            let read = try read(messages, [run([row])], exported: ["there"])
+            XCTAssertEqual(read.faults, ["attachment x"], name)
+        }
+    }
+
+    func testAMissingAttachmentOfATestWithoutExpectedFailuresIsAFault() throws {
+        let read = try read(
+            [message("real", line: 7)], [run([known("Expected failure", "x")])]
+        )
+
+        XCTAssertEqual(read.faults, ["attachment x"])
+    }
+
+    /// Then nothing says what Xcode left out.
+    func testAFailedExportIsAFault() throws {
+        let read = try read(
+            [message("F.swift:9: boom")], [run([known("Expected failure", "x")])],
+            result: "Expected Failure", exported: nil
+        )
+
+        XCTAssertEqual(read.faults, ["attachment export", "attachment x"])
+    }
+
+    /// A real bundle, whose tests include expected failures, without one of its
+    /// payloads. The export says nothing of it and exits 0.
+    func testAPayloadMissingFromTheBundleExitsThree() throws {
+        let bundle = try scratchFixture("TestResults")
+        let client = XCResultToolClient(bundleURL: bundle)
+        let name = "testAttachScreenshot"
+        let document = try client.json(["get", "test-results", "tests"], as: TestResultsTests.self)
+        func tests(in nodes: [TestNode]) -> [TestNode] {
+            nodes.flatMap { $0.nodeType == "Test Case" ? [$0] : tests(in: $0.children ?? []) }
+        }
+        let test = try XCTUnwrap(tests(in: document.testNodes ?? []).first {
+            $0.nodeIdentifier?.contains(name) == true
+        }?.nodeIdentifier)
+        let activities = try client.json(
+            ["get", "test-results", "activities", "--test-id", test], as: TestActivities.self
+        )
+        func attachments(in nodes: [ActivityNode]) -> [ActivityAttachment] {
+            nodes.flatMap { ($0.attachments ?? []) + attachments(in: $0.childActivities ?? []) }
+        }
+        let payload = try XCTUnwrap(
+            attachments(in: activities.testRuns?.first?.activities ?? [])
+                .compactMap(\.payloadId).first
+        )
+        try FileManager.default.removeItem(
+            at: bundle.appendingPathComponent("Data/data.\(payload)")
+        )
+
+        let (status, _, output) = try xchtmlreportCmd(
+            args: ["--result-reader", "modern", bundle.path]
+        )
+
+        XCTAssertEqual(status, 3)
+        try XCTAssertContains(XCTUnwrap(output), "payloadExportFailed")
+    }
+}
+
+// MARK: - Crafted documents
+
+private extension LeftOutAttachmentTests {
+    typealias JSON = [String: Any]
+
+    struct CraftedClient: XCResultToolInvoking {
+        let tests: JSON
+        let activities: JSON
+        /// The ids of the exported attachments, `nil` if the export fails.
+        let exported: [String]?
+
+        var bundleDescription: String {
+            "Crafted.xcresult"
+        }
+
+        func run(_ arguments: [String]) throws -> Data {
+            if arguments.contains("summary") {
+                return Data(#"{"totalTestCount": 1}"#.utf8)
+            }
+            guard arguments.first == "export" else {
+                return try JSONSerialization.data(
+                    withJSONObject: arguments.contains("activities") ? activities : tests
+                )
+            }
+            guard let exported, let path = arguments.last else {
+                throw XCResultToolError.executionFailed(
+                    arguments: arguments, status: 1, stderr: "crafted"
+                )
+            }
+            let directory = URL(fileURLWithPath: path)
+            for id in exported {
+                try Data(id.utf8).write(to: directory.appendingPathComponent("\(id).txt"))
+            }
+            let manifest = [["attachments": exported.map { ["exportedFileName": "\($0).txt"] }]]
+            try JSONSerialization.data(withJSONObject: manifest)
+                .write(to: directory.appendingPathComponent("manifest.json"))
+            return Data()
+        }
+
+        func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
+            try run(arguments)
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try JSONDecoder().decode(type, from: run(arguments))
+        }
+    }
+
+    func node(_ type: String, _ children: [JSON], _ result: String = "Failed") -> JSON {
+        ["nodeType": type, "name": type, "children": children, "result": result]
+    }
+
+    func message(_ text: String, line: Int? = nil) -> JSON {
+        var message: JSON = ["nodeType": "Failure Message", "name": text]
+        message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
+        return message
+    }
+
+    func run(_ rows: [JSON]) -> JSON {
+        ["activities": rows]
+    }
+
+    func attachment(_ id: String) -> JSON {
+        ["uuid": id, "payloadId": id, "name": "\(id).txt", "timestamp": 1]
+    }
+
+    /// The row of an expected failure. Below it are its frame and a row for
+    /// each attachment.
+    func known(_ title: String, _ attachments: String...) -> JSON {
+        [
+            "title": title, "startTime": 1,
+            "attachments": attachments.map(attachment),
+            "childActivities": attachments.map { ["title": $0, "startTime": 1] }
+                + [["title": ""]],
+        ]
+    }
+
+    func failure(_ title: String, _ attachment: String) -> JSON {
+        known(title, attachment).merging(["isAssociatedWithFailure": true]) { $1 }
+    }
+
+    /// What the report draws of the bundle's one test, each row with its
+    /// attachments, and what was wrong with these.
+    func read(
+        _ children: [JSON], _ runs: [JSON], result: String = "Failed", exported: [String]? = []
+    ) throws -> (rows: [String], faults: [String]) {
+        let test = node("Test Case", children, result)
+            .merging(["nodeIdentifier": "S/t()"]) { $1 }
+        let bundle = node("Unit test bundle", [node("Test Suite", [test])])
+        let client = CraftedClient(
+            tests: ["devices": [["deviceId": "D"]], "testNodes": [node("Test Plan", [bundle])]],
+            activities: ["testRuns": runs],
+            exported: exported
+        )
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-left-out-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+
+        let faults = FaultCollector()
+        let store = ModernPayloadStore(client: client, bundleURL: directory, faultCollector: faults)
+        defer { store.removeTemporaryFiles() }
+        let reader = ModernResultReader(client: client, payloadStore: store, faultCollector: faults)
+        let suite = try XCTUnwrap(reader.read()?.runs.first?.testables.first?.groups.first)
+        let steps = try XCTUnwrap(suite.allTestCases.first).iterations.flatMap(\.steps)
+
+        func rows(_ steps: [ParsedActivity]) -> [String] {
+            steps.flatMap { step -> [String] in
+                let names = step.attachments.compactMap(\.payloadReference)
+                // As the report does for each attachment it draws.
+                names.forEach { _ = store.exportPayloadData(reference: $0) }
+                let list = names.isEmpty ? "" : " [\(names.joined(separator: ", "))]"
+                return [step.title + list] + rows(step.subActivities)
+            }
+        }
+        return (rows(steps), faults.faults.map(\.detail))
+    }
+}

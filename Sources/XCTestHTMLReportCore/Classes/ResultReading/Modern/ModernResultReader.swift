@@ -89,7 +89,7 @@ struct ModernResultReader: ResultReader {
             // The general rule, which every reader follows: a structurally
             // empty but successfully decoded read is a failure. Decoding
             // succeeding is not evidence that the bundle had content.
-            let devices = tests.devices ?? []
+            let devices = Self.devices(of: tests)
             guard !devices.isEmpty else {
                 Logger.warning("No destinations reported for \(client.bundleDescription)")
                 return nil
@@ -195,7 +195,7 @@ struct ModernResultReader: ResultReader {
     /// the shared collector they would be listed in completion order, which
     /// changes from run to run. The payload store keeps its own collector; it
     /// records at most once per bundle, for the bulk export.
-    private func readIsolated(_ node: TestNode, testID: String) -> (ParsedTestCase, [Fault]) {
+    private func readIsolated(_ node: TestNode, testID: String) -> (ParsedTestCase?, [Fault]) {
         let faults = FaultCollector()
         let reader = ModernResultReader(
             client: client, payloadStore: payloadStore, faultCollector: faults
@@ -205,11 +205,8 @@ struct ModernResultReader: ResultReader {
 
     /// - Parameter testID: What to ask `xcresulttool` for this test by; see
     ///   `testID(of:sharedIdentifiers:)`.
-    private func parseTestCase(_ node: TestNode, testID: String) -> ParsedTestCase {
-        let repetitions = (node.children ?? []).filter { $0.nodeType == "Repetition" }
-        let identifier = node.nodeIdentifier ?? ""
-        let argumentSets = Self.arguments(of: node)
-
+    /// - Returns: `nil` if the test did not run on the device it is read for.
+    private func parseTestCase(_ node: TestNode, testID: String) -> ParsedTestCase? {
         // Queried once for the whole test, however many times it ran: the
         // document already carries every repetition in `testRuns`, and
         // `iteration` only selects which one to read. Held as a local rather
@@ -219,10 +216,17 @@ struct ModernResultReader: ResultReader {
         let document = testID.isEmpty
             ? nil : activitiesDocument(for: node, testID: testID)
 
+        guard let (node, runs) = results(of: node, in: document) else {
+            return nil
+        }
+        let repetitions = (node.children ?? []).filter { $0.nodeType == "Repetition" }
+        let identifier = node.nodeIdentifier ?? ""
+        let argumentSets = Self.arguments(of: node)
+
         let iterations: [ParsedIteration]
         if repetitions.isEmpty, !argumentSets.isEmpty || !Self.configurations(of: node).isEmpty {
             iterations = [addingRuns(
-                document?.testRuns ?? [],
+                runs ?? [],
                 of: node,
                 to: parseIteration(node, number: nil, nodes: [])
             )]
@@ -230,7 +234,7 @@ struct ModernResultReader: ResultReader {
             iterations = [parseIteration(
                 node,
                 number: nil,
-                nodes: activities(in: document, for: identifier, iteration: nil)
+                nodes: activities(in: runs, for: identifier, iteration: nil)
             )]
         } else {
             // The parent node's own `result` summarises the retries and is not
@@ -240,7 +244,7 @@ struct ModernResultReader: ResultReader {
                 parseIteration(
                     repetition,
                     number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
-                    nodes: activities(in: document, for: identifier, iteration: index)
+                    nodes: activities(in: runs, for: identifier, iteration: index)
                 )
             }
         }
@@ -271,7 +275,7 @@ struct ModernResultReader: ResultReader {
     }
 
     /// One execution of a test: the test node itself, or one `Repetition`.
-    private func parseIteration(
+    func parseIteration(
         _ node: TestNode, number: Int?, nodes: [ActivityNode]
     ) -> ParsedIteration {
         let status = Self.status(node.result)
@@ -305,14 +309,13 @@ struct ModernResultReader: ResultReader {
     /// `identifier` is carried only so a malformed document can name itself in
     /// the warning and the fault.
     private func activities(
-        in document: TestActivities?,
+        in runs: [TestActivities.TestRun]?,
         for identifier: String,
         iteration: Int?
     ) -> [ActivityNode] {
-        guard let document else {
+        guard let runs else {
             return []
         }
-        let runs = document.testRuns ?? []
         let run: TestActivities.TestRun?
         if let index = iteration {
             // The document carries one testRun per repetition, in order.
@@ -347,7 +350,10 @@ struct ModernResultReader: ResultReader {
     private func activitiesDocument(for node: TestNode, testID: String) -> TestActivities? {
         let identifier = node.nodeIdentifier ?? ""
         do {
-            return try queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
+            return try removingLeftOutAttachments(
+                from: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL),
+                of: node
+            )
         } catch {
             // A failed activities query is a genuine read failure, not a
             // format limitation: the test renders with no activities at all.

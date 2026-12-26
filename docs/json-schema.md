@@ -229,8 +229,10 @@ millisecond per run of the test but is **not** byte-identical, because the two
 formats report it from different documents. On both, a parameterized Swift
 Testing test lasts as long as all its argument runs together. A group's
 `duration` inherits whatever its tests differ by. These limits do
-not hold for a bundle with results from several devices, where modern reports
-the average of all the test's runs on all devices
+not hold for a bundle with several test plan configurations, where modern reports
+the average of all the test's runs, on all devices if there are several, nor for
+one Mac tested as both arm64 and x86_64, where modern reports the average of the
+two if their results are the same
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
 `duration` as a per-backend measurement, not a comparison key.
 
