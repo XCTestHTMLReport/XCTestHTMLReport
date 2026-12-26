@@ -92,3 +92,9 @@ Two things follow for matching a run to its result:
 - The row of a known issue without a reason is `Expected failure`, not its text.
   A row that does have the text is a warning's. From Xcode 27.1 on, the message
   of such a known issue opens with a location and one with a reason does not.
+
+**When asking whether results and runs belong together, look for a complete
+assignment, not for the first that fits.** A result can fit several runs, so an
+early run can take the one a later run needs. Two devices with the same ID were
+swapped without a fault that way: each one's own results were refused, and the
+other's then looked certain.

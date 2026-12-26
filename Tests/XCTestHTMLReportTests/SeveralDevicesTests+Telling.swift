@@ -317,6 +317,50 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// Both devices did the same: of each argument one attempt with two warnings,
+    /// and one with a known issue as well. A result with several warnings fits
+    /// both. Taking the first that fits refused a device its own node in some
+    /// orders, and so gave it the other's.
+    func testTheOrderOfAttemptsDoesNotTellDevicesApart() throws {
+        func attempt(_ hasKnownIssue: Bool, line: Int) -> JSON {
+            node("Repetition", "Repetition 1", [
+                message("boom", line: line), node("Runtime Warning", "Multiple Runtime Warnings"),
+            ] + (hasKnownIssue ? [node("Expected Failure", "why")] : []), result: "Failed")
+                .merging(["nodeIdentifier": "1"]) { $1 }
+        }
+        func activities(_ hasKnownIssue: Bool) -> [JSON] {
+            (hasKnownIssue ? [known("why", 1)] : [])
+                + [known("soft", 2), known("soft", 3), failure("boom", 4)]
+        }
+        // For each argument of each device, one bit is the order in the tests
+        // document and one that in the activities.
+        for orders in 0 ..< 256 {
+            func order(_ bit: Int) -> [Bool] {
+                orders >> bit & 1 == 0 ? [false, true] : [true, false]
+            }
+            let slots = [0, 1].map { device in [0, 1].map { (device * 4 + $0 * 2, "\($0)") } }
+            let nodes = slots.enumerated().map { index, arguments in
+                device("M", arguments.map { bit, name in
+                    node("Arguments", name, order(bit).map {
+                        attempt($0, line: index + 1)
+                    }, result: "Failed")
+                }, result: "Failed", duration: 1)
+            }
+            let runs = zip(mac, slots).flatMap { device, arguments in
+                arguments.flatMap { bit, name in
+                    order(bit + 1).map { run(device, activities($0), arguments: [name]) }
+                }
+            }
+            let read = try read(
+                [test(nodes, result: "Failed")], runs: runs, devices: mac, hasNewerSchema: true
+            )
+            XCTAssertEqual(
+                read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices],
+                "orders \(orders)"
+            )
+        }
+    }
+
     /// A crash can have a row, but it never has a location.
     func testACrashWithARowIsShownOnItsDevice() throws {
         let nodes = [

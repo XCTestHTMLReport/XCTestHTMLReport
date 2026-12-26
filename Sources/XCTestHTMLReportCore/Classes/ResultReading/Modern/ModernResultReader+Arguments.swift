@@ -198,8 +198,7 @@ extension ModernResultReader {
             return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
                 && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
         }
-        var unmatched = runs.map(run)
-        let runsByName = Dictionary(grouping: unmatched, by: \.name)
+        let runsByName = Dictionary(grouping: runs.map(run), by: \.name)
         // The activities do not show a skip, so its message has no row to fit.
         var pending: [String?: [Execution]] = [:]
         for (name, executions) in executionsByArgument(of: node).executions {
@@ -211,13 +210,36 @@ extension ModernResultReader {
             }
             pending[name] = Self.droppingWarningsWithoutRow(told, of: runsByName[name] ?? [])
         }
-        for rule in [MatchRule.exactTexts, .exactCount, .severalWarnings] {
-            unmatched.removeAll { run in
-                let match = pending[run.name]?.firstIndex { matches($0, run, by: rule) }
-                return match.map { pending[run.name]?.remove(at: $0) } != nil
+        return Set(runsByName.keys) == Set(pending.keys)
+            && runsByName.allSatisfy { canAssign($1, to: pending[$0] ?? []) }
+    }
+
+    /// Whether each run can be another execution, with none left over.
+    ///
+    /// Giving each run the first that fits can miss this, because one with several
+    /// warnings fits many runs. Then a device's own node would seem not to be its
+    /// own, and another's could look certain.
+    private func canAssign(_ runs: [Run], to executions: [Execution]) -> Bool {
+        let rules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
+        var runOfExecution = [Int?](repeating: nil, count: executions.count)
+        // Takes an execution from another run if that one can have another.
+        func assign(_ run: Int, _ tried: inout Set<Int>) -> Bool {
+            for index in executions.indices where !tried.contains(index)
+                && rules.contains(where: { matches(executions[index], runs[run], by: $0) })
+            {
+                tried.insert(index)
+                if let other = runOfExecution[index], !assign(other, &tried) {
+                    continue
+                }
+                runOfExecution[index] = run
+                return true
             }
+            return false
         }
-        return unmatched.isEmpty && pending.values.allSatisfy(\.isEmpty)
+        return runs.count == executions.count && runs.indices.allSatisfy { run in
+            var tried: Set<Int> = []
+            return assign(run, &tried)
+        }
     }
 
     /// Whether a row of these runs has the text of a known issue. Without one,
