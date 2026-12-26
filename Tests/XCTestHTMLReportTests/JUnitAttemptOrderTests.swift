@@ -437,6 +437,8 @@ private extension JUnitAttemptOrderTests {
         let message = "argument \(entry.argument ?? "-"), attempt \(entry.iteration)"
         let failure = object("ActionTestFailureSummary", [
             "message": value("String", message),
+            "fileName": value("String", "/x/F.swift"),
+            "lineNumber": value("Int", "1"),
             "uuid": value("String", message),
             "issueType": value("String", "Assertion Failure"),
         ])
