@@ -437,6 +437,98 @@ test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await expect(row, 'the jump must reveal it anyway').toBeVisible();
 });
 
+// The row's tail screenshots are siblings in front of it, so revealing the row
+// does not reach them (#585). The jump brings back that test's own and nobody
+// else's, and the next filter change decides about them again.
+test('a digest jump brings back the screenshots of the row it reveals', async ({ page }) => {
+  await page.goto(reportURL);
+
+  const scope = '#view-tests .run-view.active';
+  const pill = (label: RegExp) => page.locator('.pill', { hasText: label });
+  // For every tail on screen, the name of the test it stands in front of.
+  const ownersOnScreen = () =>
+    page.locator(`${scope} img.screenshot-tail:visible`).evaluateAll((tails) =>
+      tails.map((tail) => {
+        let row = tail.nextElementSibling;
+        while (row?.classList.contains('screenshot-tail')) row = row.nextElementSibling;
+        return row?.querySelector('.row-name')?.textContent?.trim();
+      }));
+
+  const jump = page.locator('.digest-jump').first();
+  const name = (await jump.textContent())!.trim();
+  const all = await ownersOnScreen();
+  const own = all.filter((owner) => owner === name);
+  expect(own.length, 'the failing test must have several tails').toBeGreaterThan(1);
+  expect(all.length, 'and other tests some of their own').toBeGreaterThan(own.length);
+
+  // "Skipped" hides every row that owns a screenshot.
+  await pill(/^Skipped \(\d+\)$/).click();
+  expect(await ownersOnScreen()).toEqual([]);
+
+  await jump.click();
+  expect(await ownersOnScreen(), 'the revealed test has its screenshots').toEqual(own);
+
+  await pill(/^Passed \(\d+\)$/).click();
+  const passed = await ownersOnScreen();
+  expect(passed.length, 'passing tests have screenshots too').toBeGreaterThan(0);
+  expect(passed, 'the next filter takes them away with the row').not.toContain(name);
+
+  await pill(/^All \(\d+\)$/).click();
+  expect(await ownersOnScreen()).toEqual(all);
+});
+
+// Those screenshots can still be loading when the jump scrolls, and under a
+// filter that leaves little after the row it is not at the top of the pane, so
+// scroll anchoring does not hold it: each image pushed it further down. The
+// jump follows its row until the reader does something of their own.
+for (const readerScrolls of [false, true]) {
+  const title = readerScrolls
+    ? 'screenshots that load after the reader scrolled do not move the page'
+    : 'a digest jump keeps its row on screen while screenshots load above it';
+  test(title, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    let release = () => {};
+    const released = new Promise<void>((done) => { release = done; });
+    await page.route('**/screenshot.png', async (route) => {
+      await released;
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844"/>',
+      });
+    });
+    // Not `load`, which waits for the images this test is holding back.
+    await page.goto(reportURL, { waitUntil: 'domcontentloaded' });
+
+    const scope = '#view-tests .run-view.active';
+    const tree = page.locator(`${scope} .tests`);
+    const scrollTop = () => tree.evaluate((el) => el.scrollTop);
+    await page.locator('.pill', { hasText: /^Skipped \(\d+\)$/ }).click();
+    await page.locator('.digest-jump').first().click();
+    const row = page.locator(`${scope} .test-summary.failed > p.list-item`);
+    await expect(row).toBeInViewport();
+
+    if (readerScrolls) {
+      expect(await scrollTop(), 'there must be somewhere to scroll back to').toBeGreaterThan(0);
+      await tree.hover();
+      await page.mouse.wheel(0, -2000);
+      await expect.poll(scrollTop).toBe(0);
+    }
+
+    release();
+    const tails = page.locator(`${scope} img.screenshot-tail:visible`);
+    await expect.poll(
+      () => tails.evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight > 100)),
+      'both screenshots must have loaded, and taken up room',
+    ).toEqual([true, true]);
+
+    if (readerScrolls) {
+      expect(await scrollTop(), 'the page stays where the reader put it').toBe(0);
+    } else {
+      await expect(row, 'the row the reader asked for is still there').toBeInViewport();
+    }
+  });
+}
+
 // …and the toolbar has to say so. Revealing the row is half the answer: the
 // count beside the pills is `aria-live`, so it is the whole of the notice a
 // screen-reader user gets that the pane changed. Left at the figure the filter
