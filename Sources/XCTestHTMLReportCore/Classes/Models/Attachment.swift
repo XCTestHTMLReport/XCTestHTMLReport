@@ -154,6 +154,9 @@ struct Attachment: HTML {
     /// original is kept as `content`, but most browsers cannot display it, so
     /// it renders as a download and `Summary.validate()` records a fault.
     let imageConversionFailed: Bool
+    /// Whether `-z` made this report link a smaller copy in place of the
+    /// exported original, so that nothing in the report needs the original.
+    let replacesOriginal: Bool
 
     init(
         attachment: ParsedAttachment,
@@ -205,6 +208,11 @@ struct Attachment: HTML {
         self.type = type
         self.content = content
         self.imageConversionFailed = imageConversionFailed
+        if downsizeImagesEnabled, type.isImage, case let .url(link) = content {
+            replacesOriginal = link.lastPathComponent != filename
+        } else {
+            replacesOriginal = false
+        }
     }
 
     /// Whether this attachment represents a failure to resolve its payload.

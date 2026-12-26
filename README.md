@@ -35,10 +35,18 @@ Xcode-like HTML report for Unit and UI Tests
 -   `-d` is deprecated and will be removed in a later release. It used to shrink
     the bundle by deleting files Xcode needs, which left the `.xcresult`
     unreadable ([#220](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/220)).
-    It now deletes only files this tool exported that the report does not link or
-    name, so the bundle stays about its original size
+    It now deletes only files this tool exported that the report does not need,
+    so the bundle stays about its original size. The original of a converted
+    .heic image is kept, because `report.json` names it. With `-z`, originals
+    are deleted even though `report.json` names them
 -   Render as a single html file with inline attachments (`-i` flag) or as a bundle
--   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`)
+-   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`).
+    When linking, the report links smaller `.jpeg` copies in the bundle.
+    Full-size originals that were exported there before the run are kept, so an
+    earlier report's images still load. A `.jpeg` already there, either an
+    original or one converted from .heic, is replaced by the smaller copy, and
+    an earlier report then shows that one.
+    Adding `-d` deletes the kept originals, so that report loses its images
 -   Convert .heic images to full-size JPEG, because most browsers cannot display
     .heic. An image that cannot be converted is kept as a download, and the run
     exits 3

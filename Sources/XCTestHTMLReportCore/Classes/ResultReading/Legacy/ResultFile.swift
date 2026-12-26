@@ -29,6 +29,7 @@ class ResultFile {
 
     private let payloadLockTable = DispatchQueue(label: "com.xchtmlreport.payload-lock-table")
     private var payloadLocks: [String: NSLock] = [:]
+    private let bundleExports = BundleExports()
 
     /// Decoded run logs by reference. The reader reads each action's log for
     /// its span (#541) and the run renders the same log afterwards; without
@@ -213,6 +214,7 @@ extension ResultFile: PayloadProviding {
     ) -> URL? {
         let fileManager = FileManager.default
         let destination = url.appendingPathComponent(resolvedName)
+        bundleExports.willExport(to: destination)
 
         guard Self.exportProducedPayload(at: stagedURL) else {
             // The same belt and braces the move's catch applies below.
@@ -251,6 +253,10 @@ extension ResultFile: PayloadProviding {
             faultCollector.record(.payloadExportFailed, "payload id \(reference) (\(resolvedName))")
             return nil
         }
+    }
+
+    func createdExport(named fileName: String) -> Bool {
+        bundleExports.created(fileName)
     }
 
     func exportPayloadData(reference: String) -> Data? {

@@ -61,7 +61,13 @@ struct SummaryOptions: ParsableArguments {
         results + resultBundlePath
     }
 
-    @Flag(name: .customShort("z"), help: ArgumentHelp("Downsize image screenshots"))
+    @Flag(
+        name: .customShort("z"),
+        help: ArgumentHelp(
+            "Downsize image screenshots. When linking, originals already in the bundle are "
+                + "kept, except .jpeg files, which the smaller copies replace. -d deletes them."
+        )
+    )
     var downsizeImages = false
 
     @Option(
