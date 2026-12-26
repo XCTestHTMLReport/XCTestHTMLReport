@@ -76,10 +76,24 @@ extension ModernResultReader {
     private struct Execution {
         let status: ParsedStatus
         let messages: [FailureMessage]
+        /// The texts of all messages, without a location.
+        let texts: [String]
         /// The texts of the messages with a location of their own. From Xcode
         /// 27.1 on those are the real failures, and a known issue has none.
         /// Empty with an older Xcode.
         let locatedTexts: [String]
+        /// Those, and the ones without a location that are known to be no known
+        /// issue, such as a crash or an exceeded time limit.
+        let realTexts: [String]
+        /// The texts of its known issues that were given no reason. Their message
+        /// opens with a location, and their row does not have the text. `nil` if
+        /// it is not known which messages are known issues.
+        let textsWithoutReason: [String]?
+        /// Its warnings and runtime issues. Their rows look like a known
+        /// issue's. Two or more are the one text `severalWarnings`.
+        var warnings: [String]
+        /// Its number in its own test run, from 1, or 0 if it was not repeated.
+        let number: Int?
     }
 
     /// One run as the activities document has it.
@@ -184,21 +198,48 @@ extension ModernResultReader {
             return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
                 && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
         }
+        let runsByName = Dictionary(grouping: runs.map(run), by: \.name)
         // The activities do not show a skip, so its message has no row to fit.
-        var pending = executionsByArgument(of: node).executions.mapValues { executions in
-            executions.map {
-                $0.status == .skipped
-                    ? Execution(status: .skipped, messages: [], locatedTexts: []) : $0
+        var pending: [String?: [Execution]] = [:]
+        for (name, executions) in executionsByArgument(of: node).executions {
+            let told = executions.map {
+                $0.status != .skipped ? $0 : Execution(
+                    status: .skipped, messages: [], texts: [], locatedTexts: [], realTexts: [],
+                    textsWithoutReason: [], warnings: $0.warnings, number: $0.number
+                )
             }
+            pending[name] = Self.droppingWarningsWithoutRow(told, of: runsByName[name] ?? [])
         }
-        var unmatched = runs.map(run)
-        for rule in [MatchRule.exactTexts, .exactCount] {
-            unmatched.removeAll { run in
-                let match = pending[run.name]?.firstIndex { matches($0, run, by: rule) }
-                return match.map { pending[run.name]?.remove(at: $0) } != nil
+        return Set(runsByName.keys) == Set(pending.keys)
+            && runsByName.allSatisfy { canAssign($1, to: pending[$0] ?? []) }
+    }
+
+    /// Whether each run can be another execution, with none left over.
+    ///
+    /// Giving each run the first that fits can miss this, because one with several
+    /// warnings fits many runs. Then a device's own node would seem not to be its
+    /// own, and another's could look certain.
+    private func canAssign(_ runs: [Run], to executions: [Execution]) -> Bool {
+        let rules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
+        var runOfExecution = [Int?](repeating: nil, count: executions.count)
+        // Takes an execution from another run if that one can have another.
+        func assign(_ run: Int, _ tried: inout Set<Int>) -> Bool {
+            for index in executions.indices where !tried.contains(index)
+                && rules.contains(where: { matches(executions[index], runs[run], by: $0) })
+            {
+                tried.insert(index)
+                if let other = runOfExecution[index], !assign(other, &tried) {
+                    continue
+                }
+                runOfExecution[index] = run
+                return true
             }
+            return false
         }
-        return unmatched.isEmpty && pending.values.allSatisfy(\.isEmpty)
+        return runs.count == executions.count && runs.indices.allSatisfy { run in
+            var tried: Set<Int> = []
+            return assign(run, &tried)
+        }
     }
 
     /// Whether a row of these runs has the text of a known issue. Without one,
@@ -252,10 +293,11 @@ extension ModernResultReader {
 
     /// Finds the execution each run is, among those of its argument.
     ///
-    /// By what happened in it before position: the two documents list the runs
-    /// of a merged bundle in different orders. Position decides between
-    /// executions that fit equally well. Runs that match nothing are taken in
-    /// order, and only if there is an execution for each.
+    /// By position where the two documents list them in the same order, else by
+    /// what happened in it: a merged bundle can have them in different orders.
+    /// There, position only decides between executions that fit equally well.
+    /// Runs that match nothing are taken in order, and only if there is an
+    /// execution for each.
     private func pair(
         _ runs: [TestActivities.TestRun],
         with pending: inout [String?: [Execution]],
@@ -263,9 +305,18 @@ extension ModernResultReader {
     ) {
         let runs = runs.map(run)
         var unmatched = Array(runs.indices)
+        func place(_ index: Int, _ execution: Execution) {
+            parts[index] = ArgumentPart(
+                status: execution.status,
+                messages: execution.messages,
+                activities: runs[index].activities
+            )
+        }
+        pairByPosition(runs, with: &pending, place)
+        unmatched.removeAll { parts[$0] != nil }
         // The surest matches first, so that no run takes the messages of
         // another that fits them better.
-        for rule in MatchRule.allCases {
+        for rule in MatchRule.byText {
             unmatched.removeAll { index in
                 let run = runs[index]
                 guard
@@ -275,48 +326,112 @@ extension ModernResultReader {
                 else {
                     return false
                 }
-                parts[index] = ArgumentPart(
-                    status: execution.status,
-                    messages: execution.messages,
-                    activities: run.activities
-                )
+                place(index, execution)
                 return true
             }
         }
         let leftOver = Dictionary(grouping: unmatched) { runs[$0].name }
         for (name, indices) in leftOver where pending[name]?.count == indices.count {
-            for (index, execution) in zip(indices, pending.removeValue(forKey: name) ?? []) {
-                parts[index] = ArgumentPart(
-                    status: execution.status,
-                    messages: execution.messages,
-                    activities: runs[index].activities
-                )
-            }
+            zip(indices, pending.removeValue(forKey: name) ?? []).forEach(place)
         }
     }
 
-    /// How closely a run has to fit an execution, the closest first.
-    private enum MatchRule: CaseIterable {
+    /// Places the runs of each argument whose executions are certain to be in the
+    /// same order. The other executions lose each warning that no run of the
+    /// argument has a row of, because it tells none of them apart.
+    private func pairByPosition(
+        _ runs: [Run],
+        with pending: inout [String?: [Execution]],
+        _ place: (Int, Execution) -> Void
+    ) {
+        for (name, indices) in Dictionary(grouping: runs.indices, by: { runs[$0].name }) {
+            guard let executions = pending[name] else {
+                continue
+            }
+            if executions.count == indices.count, Self.isRunOrder(executions),
+               zip(indices, executions).allSatisfy({ matches($1, runs[$0], by: .position) })
+            {
+                zip(indices, executions).forEach(place)
+                pending[name] = nil
+                continue
+            }
+            pending[name] = Self.droppingWarningsWithoutRow(
+                executions, of: indices.map { runs[$0] }
+            )
+        }
+    }
+
+    /// The executions of one argument without each warning that none of its runs
+    /// has a row of.
+    private static func droppingWarningsWithoutRow(
+        _ executions: [Execution], of runs: [Run]
+    ) -> [Execution] {
+        var rows = Set(runs.flatMap(\.knownIssues))
+        if runs.contains(where: { $0.knownIssues.count > 1 }) {
+            rows.insert(severalWarnings)
+        }
+        return executions.map { execution in
+            var execution = execution
+            execution.warnings.removeAll { !rows.contains($0) }
+            return execution
+        }
+    }
+
+    /// Whether the activities document has just as many runs in this very order.
+    ///
+    /// It has them as they ended. The tests document takes that list and sorts
+    /// it by the number a run has in its own test run: from 1, or 0 for one that
+    /// was not repeated. So the order is the same if all numbers are 0, also in
+    /// a merged bundle, and if one argument was repeated in one test run.
+    private static func isRunOrder(_ executions: [Execution]) -> Bool {
+        let numbers = executions.map(\.number)
+        return numbers.allSatisfy { $0 == 0 } || numbers == Array(1 ... numbers.count)
+    }
+
+    /// How closely a run has to fit an execution.
+    private enum MatchRule {
+        /// Enough for two that are at the same position: a row for each located
+        /// message, and a message for each failure row.
+        case position
         /// The same texts and no others.
         case exactTexts
         /// The same, except that a known issue given no reason is only counted:
         /// its row does not say which it is.
         case exactCount
+        /// The same, but the warnings are only known to be two or more. That
+        /// fits many runs, so it comes after all that say what they had.
+        case severalWarnings
         /// A message for each failure, whatever else there is. A crash is a
         /// message without a row.
         case partial
+
+        /// The rules that need no position, the closest first.
+        static let byText: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings, .partial]
     }
 
     /// Whether a run can be this execution: the same result, and a message for
     /// each failure row.
     private func matches(_ execution: Execution, _ run: Run, by rule: MatchRule) -> Bool {
         let failures = run.failures
-        let knownIssues = run.knownIssues
+        guard rule != .position else {
+            return (failures.isEmpty || execution.status == .failed)
+                && Self.removing(execution.locatedTexts, from: failures) != nil
+                && Self.removing(failures, from: execution.texts) != nil
+        }
+        let hasSeveralWarnings = execution.warnings.contains(Self.severalWarnings)
+        guard rule == .partial || hasSeveralWarnings == (rule == .severalWarnings) else {
+            return false
+        }
+        let withoutWarnings = hasSeveralWarnings
+            ? run.knownIssues : Self.removing(execution.warnings, from: run.knownIssues)
+        let isExpected = failures.isEmpty && !(withoutWarnings ?? run.knownIssues).isEmpty
         guard
             (execution.status == .failed) == !failures.isEmpty,
-            (execution.status == .expectedFailure) == (failures.isEmpty && !knownIssues.isEmpty),
+            hasSeveralWarnings || (execution.status == .expectedFailure) == isExpected,
             // Else a known issue here could pass for a real failure of the run.
-            execution.locatedTexts.isEmpty || execution.locatedTexts.sorted() == failures.sorted()
+            execution.locatedTexts.isEmpty
+            || [execution.locatedTexts, execution.realTexts]
+            .contains(where: { $0.sorted() == failures.sorted() })
         else {
             return false
         }
@@ -325,19 +440,56 @@ extension ModernResultReader {
                 execution.messages.contains { $0.text.hasSuffix(title) }
             }
         }
-        let named = knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
-        guard rule == .exactCount || named.count == knownIssues.count else {
+        guard let rows = withoutWarnings,
+              let knownIssues = Self.removing(failures, from: execution.texts),
+              let others = Self.rowsLeft(of: rows, by: knownIssues, in: execution)
+        else {
             return false
         }
-        let titles = failures + named
-        var texts = execution.messages.map { Self.removingLocation($0.text) }
-        for title in titles {
-            guard let index = texts.firstIndex(of: title) else {
-                return false
+        return (rule != .exactTexts || !rows.contains(Self.expectedFailureWithoutReason))
+            && (hasSeveralWarnings ? others > 1 : others == 0)
+    }
+
+    /// How many of the rows are not a known issue's, or `nil` if the known
+    /// issues do not fit them. One without a reason has a row that does not say
+    /// which it is, and a warning's row can have the same text.
+    private static func rowsLeft(
+        of rows: [String], by knownIssues: [String], in execution: Execution
+    ) -> Int? {
+        let named = rows.filter { $0 != expectedFailureWithoutReason }
+        let unnamedCount = rows.count - named.count
+        if let withoutReason = execution.textsWithoutReason {
+            guard withoutReason.count == unnamedCount else {
+                return nil
+            }
+            return removing(withoutReason, from: knownIssues)
+                .flatMap { removing($0, from: named) }?.count
+        }
+        let namedCount = knownIssues.count - unnamedCount
+        var unclaimed = named
+        for text in knownIssues {
+            unclaimed.firstIndex(of: text).map { _ = unclaimed.remove(at: $0) }
+        }
+        guard namedCount >= 0, named.count - unclaimed.count >= namedCount else {
+            return nil
+        }
+        return named.count - namedCount
+    }
+
+    /// The name of the one node Xcode writes for two or more warnings of a run.
+    /// It has none of their texts.
+    private static let severalWarnings = "Multiple Runtime Warnings"
+
+    /// `texts` without one of each of `others`, or `nil` if one is not there.
+    private static func removing(_ others: [String], from texts: [String]) -> [String]? {
+        var texts = texts
+        for other in others {
+            guard let index = texts.firstIndex(of: other) else {
+                return nil
             }
             texts.remove(at: index)
         }
-        return texts.count == failures.count + knownIssues.count - titles.count
+        return texts
     }
 
     /// A failure message without the `File.swift:12: ` it opens with.
@@ -349,37 +501,28 @@ extension ModernResultReader {
 
     /// The runs of one argument or configuration: its repetitions, or the node
     /// itself if it has none.
-    ///
-    /// Arguments with the same description share a node. It lists them by
-    /// repetition, but the activities document has all runs of the first, then
-    /// all of the second, so the repetitions are put in that order.
     private func executions(of argument: TestNode) -> [Execution] {
         let repetitions = (argument.children ?? []).filter { $0.nodeType == "Repetition" }
-        let ordered = Dictionary(grouping: repetitions, by: Self.duplicateNumber)
-            .sorted { $0.key < $1.key }
-            .flatMap(\.value)
+        let ordered = Self.inRunOrder(repetitions)
         return (ordered.isEmpty ? [argument] : ordered).map { node in
-            Execution(
+            let children = node.children ?? []
+            let nodes = children.filter { $0.nodeType == "Failure Message" }
+            let messages = failureMessages(of: node)
+            return Execution(
                 status: Self.status(node.result),
-                messages: failureMessages(of: node),
-                locatedTexts: (node.children ?? [])
-                    .filter { $0.nodeType == "Failure Message" && $0.sourceLocation != nil }
-                    .compactMap(\.name)
+                messages: messages,
+                texts: messages.map { Self.removingLocation($0.text) },
+                locatedTexts: nodes.filter { $0.sourceLocation != nil }.compactMap(\.name),
+                realTexts: nodes
+                    .filter { $0.sourceLocation != nil || ($0.isKindCertain && !$0.isKnownIssue) }
+                    .compactMap(\.name),
+                textsWithoutReason: nodes.contains(where: \.isKindCertain)
+                    ? messages.filter(\.isKnownIssue).map(\.text)
+                    .filter { Self.removingLocation($0) != $0 }.map(Self.removingLocation) : nil,
+                warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name),
+                number: Self.repetitionNumber(of: node)
             )
         }
-    }
-
-    /// Which of the arguments with the same description a repetition is of, from
-    /// the `&disc=1` its URL ends in. The first has none, and neither does a
-    /// bundle that does not say, whose repetitions so stay in their order.
-    private static func duplicateNumber(of repetition: TestNode) -> Int {
-        guard
-            let url = repetition.nodeIdentifierURL,
-            let key = url.range(of: "&disc=", options: .backwards)
-        else {
-            return 0
-        }
-        return Int(url[key.upperBound...]) ?? 0
     }
 
     /// The titles of the failure rows, which are the innermost flagged ones.

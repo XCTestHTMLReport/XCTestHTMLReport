@@ -186,10 +186,17 @@ final class SeveralDevicesTests: XCTestCase {
         let tests: Data
         let activities: Data
         let summary: Data
+        /// The tests document of the newer schema, which tells known issues from
+        /// failures.
+        var newer = Data()
         let bundleDescription = "Crafted.xcresult"
 
         func run(_: [String]) throws -> Data {
             Data()
+        }
+
+        func run(_: [String], schemaVersion _: String) throws -> Data {
+            newer
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
@@ -275,23 +282,34 @@ final class SeveralDevicesTests: XCTestCase {
     }
 
     /// Reads a bundle with these tests in suite `S`, and these suites beside it.
+    ///
+    /// - Parameter hasNewerSchema: Whether the tool can say which messages are a
+    ///   known issue's: the nodes of the type `Expected Failure`.
     func read(
-        _ nodes: [JSON], runs: [JSON], devices: [String] = ["A", "B"]
+        _ nodes: [JSON], runs: [JSON], devices: [String] = ["A", "B"],
+        hasNewerSchema: Bool = false
     ) throws -> Read {
         let isTest = { (node: JSON) in node["nodeType"] as? String == "Test Case" }
         let suites = [node("Test Suite", "S", nodes.filter(isTest))] + nodes.filter { !isTest($0) }
         let plan = node("Test Plan", "P", [node("Unit test bundle", "B", suites)])
         let collector = FaultCollector()
+        let newer = try JSONSerialization.data(withJSONObject: [
+            "devices": devices.map(description),
+            "testNodes": [plan],
+        ])
+        let tests = try Data(
+            XCTUnwrap(String(bytes: newer, encoding: .utf8)).replacingOccurrences(
+                of: #""nodeType":"Expected Failure""#, with: #""nodeType":"Failure Message""#
+            ).utf8
+        )
         let reader = try ModernResultReader(
             client: CraftedClient(
-                tests: JSONSerialization.data(withJSONObject: [
-                    "devices": devices.map(description),
-                    "testNodes": [plan],
-                ]),
+                tests: tests,
                 activities: JSONSerialization.data(withJSONObject: ["testRuns": runs]),
                 summary: JSONSerialization.data(withJSONObject: [
                     "totalTestCount": suites.flatMap { $0["children"] as? [JSON] ?? [] }.count,
-                ])
+                ]),
+                newer: hasNewerSchema ? newer : Data()
             ),
             payloadStore: nil,
             faultCollector: collector

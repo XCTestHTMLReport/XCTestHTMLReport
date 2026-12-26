@@ -81,6 +81,8 @@ struct TestNode: Decodable {
     var durationInSeconds: Double?
     let details: String?
     let sourceLocation: SourceLocation?
+    /// Not in the document: whether `isKnownIssue` is known for this message.
+    var isKindCertain = false
     var children: [TestNode]?
     /// Not in the document: set by `markingKnownIssues(in:)`.
     var isKnownIssue = false
