@@ -14,14 +14,13 @@ struct LegacyResultReader: ResultReader {
     let file: ResultFile
 
     func read() -> ParsedResult? {
-        var recordLosses: (lostRuns: [String], other: [String]) = ([], [])
-        let record = file.getInvocationRecord { recordLosses = LegacyLosses.inRecord($0) }
+        var losses = LegacyLosses()
+        let record = file.getInvocationRecord { losses = .inRecord($0, of: file.url.relativePath) }
         guard let record else {
             return nil
         }
-        var planLosses: [LegacyLosses] = []
         let plansByAction = record.actions.map { action in
-            readPlan(of: action) { planLosses.append($0) }
+            readPlan(of: action) { losses.add($0) }
         }
         let plans = zip(record.actions, plansByAction).compactMap { action, plan in
             plan.map { (action, $0) }
@@ -42,7 +41,10 @@ struct LegacyResultReader: ResultReader {
                 return nil
             }
         }
-        let attempts = visited.concurrentMap(parseIteration)
+        let failed = Set(visited.filter { Self.status($0.testStatus) == .failed }.map(\.identifier))
+        let attempts = visited.concurrentMap { metadata in
+            parseIteration(metadata, testHasFailed: failed.contains(metadata.identifier))
+        }
         var cursor = attempts.map(\.iteration).makeIterator()
         let runs = plans.map { action, plan in
             parseRun(action, plan: plan) { _ in
@@ -61,12 +63,13 @@ struct LegacyResultReader: ResultReader {
             Logger.warning("No runs parsed from \(file.url.lastPathComponent)")
             return nil
         }
-        recordUndecodable(record: recordLosses, plans: planLosses)
-        recordUnreadable(zip(visited, attempts))
+        recordUnreadable(zip(visited, attempts).filter { $0.1.iteration == nil }.map(\.0))
+        attempts.forEach { losses.add($0.losses) }
+        recordUndecodable(losses)
         // A run left out makes a Duration over the others too short, the same
         // rule `Summary.init` applies to a bundle it cannot read (#541).
         let lacksPlans = recordUnreadablePlans(of: record.actions, read: plansByAction)
-        guard !lacksPlans, recordLosses.lostRuns.isEmpty else {
+        guard !lacksPlans, !losses.lacksRun else {
             return ParsedResult(runs: runs, actionSpans: nil)
         }
         let logReferences = plans.map(\.0.actionResult.logRef?.id)
@@ -221,16 +224,18 @@ struct LegacyResultReader: ResultReader {
 
     /// One attempt, or `nil` when its summary cannot be read, and what could
     /// not be decoded of it. Called concurrently, so it records no fault
-    /// itself: see `recordUnreadable`.
+    /// itself: see `recordUnreadable` and `recordUndecodable`.
     private func parseIteration(
-        _ metadata: ActionTestMetadata
+        _ metadata: ActionTestMetadata, testHasFailed: Bool
     ) -> (iteration: ParsedIteration?, losses: LegacyLosses) {
         var losses = LegacyLosses()
         guard
             let id = metadata.summaryRef?.id,
-            let summary = file.getActionTestSummary(
-                id: id, inspect: { losses = LegacyLosses.inSummary($0) }
-            )
+            let summary = file.getActionTestSummary(id: id, inspect: { stored in
+                losses = LegacyLosses.inSummary(
+                    stored, of: Self.name(of: metadata), testHasFailed: testHasFailed
+                )
+            })
         else {
             return (nil, losses)
         }

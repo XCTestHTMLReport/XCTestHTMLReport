@@ -4,6 +4,9 @@ An array entry that lacks a field XCResultKit requires, or has a type it does
 not expect, is left out of the array. An optional field it cannot decode is
 `nil`. The message about it is inside `#if DEBUG`, so a release build says
 nothing, and a report without a test, or without a whole run, exited 0 (#569).
+A number is worse: any text becomes one, so a damaged duration reads as 0. A
+repetition mode it does not know is `nil`, and it does not look at the type of a
+single object, such as a skip notice.
 
 `LegacyLosses.swift` compares the stored JSON with what XCResultKit keeps, for
 the data the report uses. **When the legacy reader starts to use another field,

@@ -89,69 +89,224 @@ final class LegacyLossesTests: XCTestCase {
     /// Each of these makes XCResultKit drop the whole object.
     func testADroppedObjectIsAFault() throws {
         for (type, key, expected) in [
-            ("ActionTestActivitySummary", "title", ": activity"),
-            ("ActionTestActivitySummary", "activityType", ": activity"),
-            ("ActionTestActivitySummary", "uuid", ": activity"),
-            ("ActionTestAttachment", "uniformTypeIdentifier", ": attachment"),
-            ("ActionTestAttachment", "lifetime", ": attachment"),
-            ("ActionTestFailureSummary", "uuid", ": failure"),
-            ("ActionTestNoticeSummary", "fileName", ": skip reason"),
-            ("ActionTestNoticeSummary", "lineNumber", ": skip reason"),
-            ("ActionTestMetadata", "testStatus", "test "),
+            ("ActionTestActivitySummary", "title", "activity"),
+            ("ActionTestActivitySummary", "activityType", "activity"),
+            ("ActionTestActivitySummary", "uuid", "activity"),
+            ("ActionTestAttachment", "uniformTypeIdentifier", "attachment"),
+            ("ActionTestAttachment", "lifetime", "attachment"),
+            ("ActionTestFailureSummary", "uuid", "failure"),
+            ("ActionTestNoticeSummary", "fileName", "skip reason"),
+            ("ActionTestNoticeSummary", "lineNumber", "skip reason"),
+            ("ActionTestMetadata", "testStatus", "test"),
         ] {
-            try assertFault("TestResults", type, key, contains: expected)
+            try assertFault("TestResults", type, key, expected)
         }
         try assertFault(
             "RetryResults", "ActionTestRepetitionPolicySummary", "totalIterations",
-            contains: ": repetition number"
+            "repetition number"
         )
     }
 
     /// Each of these leaves the object in the report without the field.
     func testADroppedFieldIsAFault() throws {
         for (type, key, expected) in [
-            ("ActionTestActivitySummary", "start", ": start of an activity"),
-            ("ActionTestActivitySummary", "attachments", ": attachment"),
-            ("ActionTestAttachment", "name", ": name of an attachment"),
-            ("ActionTestAttachment", "filename", ": file name of an attachment"),
-            ("ActionTestAttachment", "payloadRef", ": content of an attachment"),
-            ("ActionTestFailureSummary", "message", ": message of a failure"),
-            ("ActionTestFailureSummary", "issueType", ": type of a failure"),
-            ("ActionTestFailureSummary", "fileName", ": file of a failure"),
-            ("ActionTestFailureSummary", "lineNumber", ": line of a failure"),
-            ("ActionTestFailureSummary", "timestamp", ": time of a failure"),
-            ("ActionTestNoticeSummary", "message", ": skip reason"),
-            ("ActionTestSummary", "activitySummaries", ": activity"),
-            ("ActionTestMetadata", "name", "name of "),
-            ("ActionTestMetadata", "identifier", "identifier of "),
-            ("ActionTestMetadata", "duration", "duration of "),
-            ("ActionTestSummaryGroup", "name", "name of "),
-            ("ActionTestSummaryGroup", "duration", "duration of "),
-            ("ActionTestSummaryGroup", "subtests", "tests of "),
+            ("ActionTestActivitySummary", "start", "start of an activity"),
+            ("ActionTestActivitySummary", "attachments", "attachment"),
+            ("ActionTestFailureSummary", "attachments", "attachment"),
+            ("ActionTestAttachment", "name", "name of an attachment"),
+            ("ActionTestAttachment", "filename", "file name of an attachment"),
+            ("ActionTestAttachment", "payloadRef", "content of an attachment"),
+            ("ActionTestFailureSummary", "message", "message of a failure"),
+            ("ActionTestFailureSummary", "issueType", "type of a failure"),
+            ("ActionTestFailureSummary", "fileName", "file of a failure"),
+            ("ActionTestFailureSummary", "lineNumber", "line of a failure"),
+            ("ActionTestFailureSummary", "timestamp", "time of a failure"),
+            ("ActionTestNoticeSummary", "message", "skip reason"),
+            ("ActionTestSummary", "activitySummaries", "activity"),
+            ("ActionTestMetadata", "name", "name of a test"),
+            ("ActionTestMetadata", "identifier", "identifier of a test"),
+            ("ActionTestMetadata", "duration", "duration of a test"),
+            ("ActionTestSummaryGroup", "name", "name of a group"),
+            ("ActionTestSummaryGroup", "identifier", "identifier of a group"),
+            ("ActionTestSummaryGroup", "duration", "duration of a group"),
+            ("ActionTestSummaryGroup", "subtests", "tests of a group or target"),
             ("ActionTestableSummary", "targetName", "name of a test target"),
-            ("ActionTestableSummary", "tests", "tests of "),
+            ("ActionTestableSummary", "tests", "tests of a group or target"),
             ("ActionResult", "logRef", "reference to the log, action 1 of 1 in "),
         ] {
-            try assertFault("TestResults", type, key, contains: expected)
+            try assertFault("TestResults", type, key, expected)
         }
         try assertFault(
             "RetryResults", "ActionTestRepetitionPolicySummary", "repetitionMode",
-            contains: ": repetition mode"
+            "repetition mode"
         )
     }
 
     func testAnEntryOfAnotherTypeIsAFault() throws {
         for (type, expected) in [
-            ("ActionTestActivitySummary", ": activity"),
-            ("ActionTestFailureSummary", ": failure"),
-            ("ActionTestMetadata", "test in "),
+            ("ActionTestActivitySummary", "activity"),
+            ("ActionTestFailureSummary", "failure"),
+            ("ActionTestMetadata", "test"),
             ("ActionTestableSummary", "test target"),
         ] {
             let read = try read("TestResults", damaging: type) {
                 $0["_type"] = ["_name": "Unheard"]
             }
-            assertOnlyUndecodable(read, contains: expected, type)
+            assertOnlyUndecodable(read, startingWith: expected, type)
+            let details = read.faults.map(\.detail)
+            XCTAssertTrue(details.contains { $0.contains(" of unexpected type Unheard") }, type)
         }
+    }
+
+    /// An action, a test and a step each point to something else.
+    func testADroppedReferenceIsAFault() throws {
+        // With tests counted, the first is already a `missingTestPlan`.
+        let action = try readTwoRuns { second in
+            var result = second["actionResult"] as? JSON ?? [:]
+            result["testsRef"] = Self.unreadable
+            result["metrics"] = ["_type": ["_name": "ResultMetrics"]]
+            second["actionResult"] = result
+        }
+        assertOnlyUndecodable(action, startingWith: "reference to the tests, action 2 of 2", "")
+
+        // With activities counted, this one is already a `missingActivities`.
+        let test = try read("SanityResults", damaging: "ActionTestMetadata") {
+            $0["summaryRef"] = Self.unreadable
+            $0["activitySummariesCount"] = nil
+            $0["failureSummariesCount"] = nil
+        }
+        assertOnlyUndecodable(test, startingWith: "reference to a test", "")
+
+        XCTAssertEqual(
+            losses(["activitySummaries": array([activity(["failureSummaryIDs": array([
+                Self.unreadable,
+            ])])])]),
+            ["place of a failure of unexpected type Unheard: T"]
+        )
+    }
+
+    // MARK: - Numbers
+
+    /// XCResultKit makes 0 of each, or of the digits it starts with.
+    func testADamagedNumberIsAFault() throws {
+        for (fixture, type, key, expected) in [
+            ("SanityResults", "ActionTestMetadata", "duration", "duration of a test"),
+            ("SanityResults", "ActionTestSummaryGroup", "duration", "duration of a group"),
+            ("TestResults", "ActionTestFailureSummary", "lineNumber", "line of a failure"),
+            (
+                "RetryResults", "ActionTestRepetitionPolicySummary", "iteration",
+                "repetition number"
+            ),
+        ] {
+            for text in ["x", "x.08", "1x", "0.0x8", "1,5"] {
+                let damaged = try read(fixture, damaging: type) { object in
+                    var number = object[key] as? JSON ?? [:]
+                    number["_value"] = text
+                    object[key] = number
+                }
+                assertOnlyUndecodable(damaged, startingWith: expected, "\(type).\(key) \(text)")
+            }
+        }
+    }
+
+    /// Xcode 26 and 27.1 write the first three. The rest is what else may stand
+    /// for a number, or for none.
+    func testWhateverCanBeANumberIsNoFault() {
+        for text in [
+            "86", "0.003403902053833008", "1.5020370483398438e-05",
+            "0", "0.0", "-0.0", "-1", "-2.5e-07", "1E+16", "1e16", "5e-324", "1e-400", "1e400",
+            "9223372036854775807", "18446744073709551615", "nan", "inf", "-inf", "", " ", " 3 ",
+        ] {
+            XCTAssertFalse(LegacyLosses.isDamagedNumber(["_value": text as AnyObject]), text)
+        }
+        XCTAssertFalse(LegacyLosses.isDamagedNumber([:]))
+    }
+
+    // MARK: - Repetition mode
+
+    func testAnUnknownRepetitionModeIsAFaultWhereAFailureDependsOnIt() throws {
+        let read = try read("RetryResults", damaging: "ActionTestRepetitionPolicySummary") {
+            $0["repetitionMode"] = self.string("RunSomehow")
+        }
+        XCTAssertEqual(read.faults.map(\.kind), [.undecodableData])
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(
+            detail.hasPrefix("repetition mode (4) of unexpected value RunSomehow: RetryTests/"),
+            detail
+        )
+        XCTAssertTrue(detail.contains(" and 1 more"), "only the two tests that failed: \(detail)")
+    }
+
+    func testEveryModeXcodeWritesIsKnown() {
+        for mode in ["RunRetryOnFailure", "RunUntilFailure", "FixedIterations"] {
+            XCTAssertEqual(losses(["repetitionPolicySummary": policy([
+                "repetitionMode": string(mode),
+                "iteration": int("1"), "totalIterations": int("2"),
+            ])]), [], mode)
+        }
+    }
+
+    func testAPolicyOrSkipNoticeOfAnotherTypeIsAFault() throws {
+        for (fixture, type, key, expected) in [
+            (
+                "RetryResults", "ActionTestSummary", "repetitionPolicySummary",
+                "repetition number"
+            ),
+            ("TestResults", "ActionTestSummary", "skipNoticeSummary", "skip reason"),
+        ] {
+            let read = try read(fixture, damaging: type) { object in
+                if object[key] != nil {
+                    object[key] = ["_type": ["_name": "Unheard"], "text": self.string("why")]
+                }
+            }
+            assertOnlyUndecodable(
+                read, startingWith: "\(expected)", "\(key)"
+            )
+            XCTAssertTrue(try XCTUnwrap(read.faults.first).detail.contains("type Unheard"))
+        }
+        // XCResultKit does not look at the type, so this one loses nothing.
+        XCTAssertEqual(losses(["skipNoticeSummary": [
+            "_type": ["_name": "Unheard"], "message": string("why"),
+            "fileName": string(""), "lineNumber": int("0"),
+        ] as AnyObject]), [])
+    }
+
+    // MARK: - What a newer Xcode may have written
+
+    func testSomethingUnexpectedIsOneLineWithTheWayOut() throws {
+        let tool = try EditingTool(bundle: fixture("TestResults"))
+        tool.edit = { document in
+            document = Self.editing("ActionTestActivitySummary", in: document) {
+                $0["_type"] = ["_name": "Unheard"]
+            }
+        }
+        let faults = read(with: tool).faults
+        XCTAssertEqual(faults.count, 1, "\(faults)")
+        let detail = try XCTUnwrap(faults.first?.detail)
+        XCTAssertTrue(detail.hasPrefix("activity ("), detail)
+        XCTAssertTrue(detail.hasSuffix(
+            " more. A newer Xcode may have written it; try --result-reader modern"
+        ), detail)
+        XCTAssertEqual(tool.requests.filter { $0.contains("test-results") }.count, 1)
+
+        // The way out is the modern reader, which has to be able to read it.
+        tool.failsModernReader = true
+        let other = try XCTUnwrap(read(with: tool).faults.first?.detail)
+        XCTAssertTrue(other.hasSuffix(" more. A newer Xcode may have written it"), other)
+    }
+
+    /// Damage is not the work of a newer Xcode, and is not worth a call.
+    func testDamageHasNoSuchAdvice() throws {
+        let tool = try EditingTool(bundle: fixture("SanityResults"))
+        tool.edit = { document in
+            document = Self.editing("ActionTestActivitySummary", in: document) {
+                $0["title"] = nil
+            }
+        }
+        let faults = read(with: tool).faults
+        XCTAssertEqual(faults.count, 1)
+        XCTAssertFalse(try XCTUnwrap(faults.first).detail.contains("Xcode"))
+        XCTAssertFalse(tool.requests.contains { $0.contains("test-results") })
     }
 
     /// Already reported as what it is, so not a second time.
@@ -210,62 +365,82 @@ final class LegacyLossesTests: XCTestCase {
         XCTAssertEqual(read.result?.runs.count, 1)
         XCTAssertEqual(read.faults, [])
     }
+}
 
-    // MARK: - Documents Xcode does not write into the fixtures
+// MARK: - Documents Xcode does not write into the fixtures
 
+extension LegacyLossesTests {
     /// Xcode stores the row of a crash as a whole summary, which XCResultKit
     /// does not read. The group around it already makes the tool exit 3.
     func testOnlyTheRowOfACrashMayBeAnInlineSummary() {
         let row: JSON = ["_type": ["_name": "ActionTestSummary"]]
-        XCTAssertEqual(planLosses(group: "System Failures", holding: row), "")
-        XCTAssertEqual(planLosses(group: "Suite", holding: row), "test in Suite")
+        XCTAssertEqual(planLosses(group: "System Failures", holding: row), [])
+        XCTAssertEqual(
+            planLosses(group: "Suite", holding: row),
+            ["test of unexpected type ActionTestSummary: Suite"]
+        )
     }
 
     /// Before xcresulttool 3.39 a failure was an activity, and the reader does
     /// not use the failure summaries of such a bundle.
     func testFailuresThatAreAlsoActivitiesAreNotMissed() {
-        let failure: JSON = ["_type": ["_name": "ActionTestFailureSummary"]]
-        func losses(activityType: String) -> String {
-            LegacyLosses.inSummary([
-                "failureSummaries": array([failure]),
-                "activitySummaries": array([[
-                    "_type": ["_name": "ActionTestActivitySummary"],
-                    "title": string("step"), "uuid": string("1"),
-                    "activityType": string(activityType),
-                ]]),
-            ]).description
+        let failures = array([["_type": ["_name": "ActionTestFailureSummary"]]])
+        for (type, expected) in [
+            (LegacyResultReader.failureActivityType, []), ("other", ["failure: T"]),
+        ] {
+            XCTAssertEqual(losses([
+                "failureSummaries": failures,
+                "activitySummaries": array([activity(["activityType": string(type)])]),
+            ]), expected)
         }
-        XCTAssertEqual(losses(activityType: LegacyResultReader.failureActivityType), "")
-        XCTAssertEqual(losses(activityType: "other"), "failure")
     }
 
     /// The format lets a policy leave out the numbers XCResultKit insists on.
-    /// Only the mode of a retry run then changes what the report says.
+    /// Only the mode of a retry run then changes what the report says, and only
+    /// for a test that failed.
     func testAPolicyWithoutANumberLosesOnlyTheRetryMode() {
         for (mode, expected) in [
-            ("RunUntilFailure", ""), ("FixedIterations", ""),
-            ("RunRetryOnFailure", "repetition mode"),
+            ("RunUntilFailure", []), ("FixedIterations", []),
+            ("RunRetryOnFailure", ["repetition mode: T"]),
         ] {
-            let policy: JSON = [
-                "_type": ["_name": "ActionTestRepetitionPolicySummary"],
-                "repetitionMode": string(mode),
-            ]
-            let summary = ["repetitionPolicySummary": policy as AnyObject]
-            XCTAssertEqual(LegacyLosses.inSummary(summary).description, expected, mode)
+            let summary = ["repetitionPolicySummary": policy(["repetitionMode": string(mode)])]
+            XCTAssertEqual(losses(summary), expected, mode)
+            XCTAssertEqual(losses(summary, testHasFailed: false), [], mode)
         }
     }
 
     func testTheArgumentSetCountsOnlyForATestWithArguments() {
-        var summary: LegacyLosses.Object = ["identifierURL": Self.unreadable as AnyObject]
-        XCTAssertTrue(LegacyLosses.inSummary(summary).isEmpty)
+        var summary: LegacyLosses.Object = ["identifierURL": string("test://a") as AnyObject]
         summary["arguments"] = array([["_type": ["_name": "TestArgument"]]])
-        XCTAssertEqual(LegacyLosses.inSummary(summary).description, "argument set")
+        XCTAssertEqual(losses(summary), [])
+        summary["identifierURL"] = Self.unreadable as AnyObject
+        XCTAssertEqual(losses(summary), ["argument set of unexpected type Unheard: T"])
+        summary["arguments"] = array([])
+        XCTAssertEqual(losses(summary), [])
     }
 
-    func testEqualLossesAreCounted() {
-        let activity: JSON = ["_type": ["_name": "ActionTestActivitySummary"]]
-        let summary = ["activitySummaries": array([activity, activity])]
-        XCTAssertEqual(LegacyLosses.inSummary(summary).description, "activity (2)")
+    /// The report never shows the arguments.
+    func testHowArgumentsAreStoredIsNoFault() throws {
+        for stored in [Self.unreadable, "text", [
+            "_type": ["_name": "Array"],
+            "_values": 1,
+        ]] as [Any] {
+            let read = try read("TestResults", damaging: "ActionTestSummary") {
+                $0["arguments"] = stored
+            }
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
+    func testEqualLossesAreOneLine() {
+        let broken: JSON = ["_type": ["_name": "ActionTestActivitySummary"]]
+        var all = LegacyLosses()
+        for test in ["A", "B", "A", "C"] {
+            all.add(LegacyLosses.inSummary(
+                ["activitySummaries": array([broken, broken])], of: test, testHasFailed: false
+            ))
+        }
+        XCTAssertEqual(all.descriptions(advice: "!"), ["activity (8): A and 2 more"])
     }
 }
 
@@ -338,16 +513,16 @@ private extension LegacyLossesTests {
     }
 
     func assertFault(
-        _ fixture: String, _ type: String, _ key: String, contains expected: String
+        _ fixture: String, _ type: String, _ key: String, _ expected: String
     ) throws {
         let read = try read(fixture, damaging: type) { $0[key] = Self.unreadable }
-        assertOnlyUndecodable(read, contains: expected, "\(type).\(key)")
+        assertOnlyUndecodable(read, startingWith: expected, "\(type).\(key)")
     }
 
-    func assertOnlyUndecodable(_ read: Read, contains expected: String, _ message: String) {
+    func assertOnlyUndecodable(_ read: Read, startingWith expected: String, _ message: String) {
         XCTAssertEqual(Set(read.faults.map(\.kind)), [.undecodableData], message)
         XCTAssertTrue(
-            read.faults.contains { $0.detail.contains(expected) }, "\(message): \(read.faults)"
+            read.faults.contains { $0.detail.hasPrefix(expected) }, "\(message): \(read.faults)"
         )
     }
 
@@ -369,7 +544,7 @@ private extension LegacyLossesTests {
         return object
     }
 
-    func planLosses(group: String, holding entry: JSON) -> String {
+    func planLosses(group: String, holding entry: JSON) -> [String] {
         LegacyLosses.inPlan(["summaries": array([[
             "_type": ["_name": "ActionTestPlanRunSummary"],
             "testableSummaries": array([[
@@ -379,7 +554,28 @@ private extension LegacyLossesTests {
                     "name": string(group), "subtests": array([entry]),
                 ]]),
             ]]),
-        ]])]).description
+        ]])]).descriptions()
+    }
+
+    /// What one attempt of the test `T` lacks.
+    func losses(_ summary: LegacyLosses.Object, testHasFailed: Bool = true) -> [String] {
+        LegacyLosses.inSummary(summary, of: "T", testHasFailed: testHasFailed).descriptions()
+    }
+
+    func activity(_ fields: JSON) -> JSON {
+        [
+            "_type": ["_name": "ActionTestActivitySummary"], "title": string("step"),
+            "uuid": string("1"), "activityType": string("other"),
+        ].merging(fields) { $1 }
+    }
+
+    func policy(_ fields: JSON) -> AnyObject {
+        fields
+            .merging(["_type": ["_name": "ActionTestRepetitionPolicySummary"]]) { $1 } as AnyObject
+    }
+
+    func int(_ value: String) -> JSON {
+        ["_type": ["_name": "Int"], "_value": value]
     }
 
     func array(_ values: [JSON]) -> AnyObject {
@@ -396,6 +592,7 @@ private extension LegacyLossesTests {
 private final class EditingTool: XCResultToolInvoking {
     let bundle: URL
     var edit: (inout Any) -> Void = { _ in }
+    var failsModernReader = false
 
     init(bundle: URL) {
         self.bundle = bundle
@@ -423,8 +620,15 @@ private final class EditingTool: XCResultToolInvoking {
         return try JSONSerialization.data(withJSONObject: document)
     }
 
+    /// The modern reader's commands, which are not edited.
     func run(_ arguments: [String]) throws -> Data {
-        try runUnversioned(arguments)
+        lock.lock()
+        asked.append(arguments)
+        lock.unlock()
+        guard !failsModernReader else {
+            throw XCResultToolError.executionFailed(arguments: arguments, status: 1, stderr: "")
+        }
+        return try XCResultToolClient(bundleURL: bundle).run(arguments)
     }
 
     func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {

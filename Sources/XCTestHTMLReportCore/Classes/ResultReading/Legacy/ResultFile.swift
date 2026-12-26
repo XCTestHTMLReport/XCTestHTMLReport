@@ -80,6 +80,15 @@ class ResultFile {
         storedObject(id: id, inspect: inspect)
     }
 
+    /// Whether the modern reader finds tests in this bundle. One call, the first
+    /// that reader makes.
+    func modernReaderHasTests() -> Bool {
+        let tests = try? toolClient.json(
+            ["get", "test-results", "tests"], as: TestResultsTests.self
+        )
+        return tests.map { !ModernResultReader.devices(of: $0).isEmpty } ?? false
+    }
+
     /// One span per action that produced a run, each from that action's run
     /// log (#541).
     ///

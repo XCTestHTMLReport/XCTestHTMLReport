@@ -22,61 +22,110 @@ import XCResultKit
 /// for. XCResultKit fails on some of those in every healthy bundle with test
 /// tags or test arguments (`TestTag.anchors`, `TestValue.children`).
 ///
-/// Whether something decodes is always for XCResultKit to say, so its rules are
-/// not repeated here.
+/// Whether something decodes is for XCResultKit to say, so its rules are not
+/// repeated here. The exception is a number: XCResultKit makes 0 of any text.
 struct LegacyLosses {
     typealias Object = [String: AnyObject]
     private typealias AnyReference = Reference<GenericReferencedObject>
 
-    private var order: [String] = []
-    private var counts: [String: Int] = [:]
+    /// What was lost, and what was stored in its place if that is something this
+    /// reader does not know.
+    private struct Kind: Hashable {
+        let what: String
+        let unexpected: String?
+    }
+
+    private struct Tally {
+        var count = 0
+        var firstPlace: String?
+        var places: Set<String> = []
+    }
+
+    private var order: [Kind] = []
+    private var tallies: [Kind: Tally] = [:]
+    /// The test, group or target that is being looked at.
+    private var place: String?
+    /// Whether a run is missing from the report altogether.
+    private(set) var lacksRun = false
 
     var isEmpty: Bool {
         order.isEmpty
     }
 
-    /// `activity (2), start of an activity`
-    var description: String {
-        order.map { what in
-            let count = counts[what] ?? 1
-            return count == 1 ? what : "\(what) (\(count))"
-        }.joined(separator: ", ")
+    /// Whether something of a type or with a value this reader does not know was
+    /// stored, as a newer Xcode may do.
+    var hasUnexpected: Bool {
+        order.contains { $0.unexpected != nil }
+    }
+
+    /// One line for each kind of loss, however often it occurred, such as
+    /// `activity (7) of unexpected type Foo: Suite/testOne() and 2 more`.
+    /// `advice` ends the lines about something unexpected.
+    func descriptions(advice: String = "") -> [String] {
+        order.map { kind in
+            let tally = tallies[kind] ?? Tally()
+            var line = kind.what
+            if tally.count > 1 {
+                line += " (\(tally.count))"
+            }
+            if let unexpected = kind.unexpected {
+                line += " of unexpected \(unexpected)"
+            }
+            if let first = tally.firstPlace {
+                line += ": \(first)"
+            }
+            if tally.places.count > 1 {
+                line += " and \(tally.places.count - 1) more"
+            }
+            return kind.unexpected == nil ? line : line + advice
+        }
+    }
+
+    mutating func add(_ other: LegacyLosses) {
+        for kind in other.order {
+            record(kind, other.tallies[kind] ?? Tally())
+        }
+        lacksRun = lacksRun || other.lacksRun
     }
 
     // MARK: - The invocation record
 
     /// The runs that are not among the record's actions, and the references
-    /// that are missing from those that are, each named with its position.
-    static func inRecord(_ record: Object) -> (lostRuns: [String], other: [String]) {
+    /// that are missing from those that are, each on a line of its own that says
+    /// which action of `bundle` it is.
+    static func inRecord(_ record: Object, of bundle: String) -> LegacyLosses {
         let actions = (record["actions"] as? Object)?["_values"] as? [Object] ?? []
-        var lostRuns: [String] = []
-        var other: [String] = []
+        var losses = LegacyLosses()
         for (index, action) in actions.enumerated() {
-            let position = "action \(index + 1) of \(actions.count)"
+            let position = "action \(index + 1) of \(actions.count) in \(bundle)"
             guard typeName(of: action) == "ActionRecord", let decoded = ActionRecord(action) else {
                 if mayHaveHadTests(action) {
                     let name = string("testPlanName", of: action) ?? string("title", of: action)
-                    lostRuns.append("run of \(name ?? "unnamed test plan"), \(position)")
+                    losses.note(
+                        "run of \(name ?? "unnamed test plan"), \(position)",
+                        unexpected: unexpectedType(of: action, not: "ActionRecord")
+                    )
+                    losses.lacksRun = true
                 }
                 continue
             }
-            var losses = LegacyLosses()
             let result = action["actionResult"] as? Object ?? [:]
             if LegacyResultReader.lostItsPlan(decoded.actionResult) {
                 // Without tests an action still has a log, which the report
                 // does not use.
-                losses.check("logRef", of: result, as: AnyReference.self, "reference to the log")
+                losses.check(
+                    "logRef", of: result, as: AnyReference.self,
+                    "reference to the log, \(position)"
+                )
             } else {
                 // With tests counted, this is already a `missingTestPlan`.
                 losses.check(
-                    "testsRef", of: result, as: AnyReference.self, "reference to the tests"
+                    "testsRef", of: result, as: AnyReference.self,
+                    "reference to the tests, \(position)"
                 )
             }
-            if !losses.isEmpty {
-                other.append("\(losses.description), \(position)")
-            }
         }
-        return (lostRuns, other)
+        return losses
     }
 
     /// Whether an action XCResultKit dropped would have been a run in the
@@ -106,27 +155,41 @@ struct LegacyLosses {
                 ignoring: ["tests", "failureSummaries"], "test target"
             )
             for target in targets {
+                losses.place = string("targetName", of: target)
                 losses.check("targetName", of: target, as: String.self, "name of a test target")
-                let name = string("targetName", of: target) ?? "a test target"
-                losses.checkTests("tests", of: target, in: name)
+                losses.checkTests("tests", of: target)
+                losses.place = nil
             }
         }
         return losses
     }
 
     /// The groups and tests in a target or a group.
-    private mutating func checkTests(_ key: String, of parent: Object, in place: String) {
-        for entry in values(key, of: parent, "tests of \(place)") {
+    private mutating func checkTests(_ key: String, of parent: Object) {
+        let parentPlace = place
+        for entry in values(key, of: parent, "tests of a group or target") {
+            let isTest = Self.typeName(of: entry) == "ActionTestMetadata"
+            place = Self.string("identifier", of: entry) ?? Self.string("name", of: entry)
+                ?? parentPlace
+            defer { place = parentPlace }
             switch Self.typeName(of: entry) {
-            case "ActionTestSummaryGroup":
-                let name = Self.string("identifier", of: entry)
-                    ?? Self.string("name", of: entry) ?? "a group"
-                check("name", of: entry, as: String.self, "name of \(name)")
-                check("identifier", of: entry, as: String.self, "identifier of \(name)")
-                check("duration", of: entry, as: Double.self, "duration of \(name)")
-                checkTests("subtests", of: entry, in: name)
-            case "ActionTestMetadata":
-                checkTest(entry, in: place)
+            case "ActionTestSummaryGroup", "ActionTestMetadata":
+                let what = isTest ? "test" : "group"
+                let metadata = isTest ? ActionTestMetadata(entry) : nil
+                guard !isTest || metadata != nil else {
+                    note(what)
+                    continue
+                }
+                check("name", of: entry, as: String.self, "name of a \(what)")
+                check("identifier", of: entry, as: String.self, "identifier of a \(what)")
+                check("duration", of: entry, as: Double.self, "duration of a \(what)")
+                // Otherwise this is already a `missingActivities`.
+                if let metadata, !LegacyResultReader.lostItsSummary(metadata) {
+                    check("summaryRef", of: entry, as: AnyReference.self, "reference to a test")
+                }
+                if !isTest {
+                    checkTests("subtests", of: entry)
+                }
             case "ActionTestSummary"
                 where Self.string("name", of: parent) == ParsedGroup.systemFailureName:
                 // How Xcode stores the row of a run that crashed or was
@@ -134,33 +197,24 @@ struct LegacyLosses {
                 // is already a `systemFailure`.
                 break
             default:
-                note("test in \(place)")
+                note("test", unexpected: Self.unexpectedType(of: entry, not: "ActionTestMetadata"))
             }
-        }
-    }
-
-    private mutating func checkTest(_ entry: Object, in place: String) {
-        guard let metadata = ActionTestMetadata(entry) else {
-            let name = Self.string("identifier", of: entry) ?? Self.string("name", of: entry)
-            note(name.map { "test \($0)" } ?? "test in \(place)")
-            return
-        }
-        let name = metadata.identifier ?? metadata.name ?? "a test in \(place)"
-        check("name", of: entry, as: String.self, "name of \(name)")
-        check("identifier", of: entry, as: String.self, "identifier of \(name)")
-        check("duration", of: entry, as: Double.self, "duration of \(name)")
-        // Otherwise this is already a `missingActivities`.
-        if !LegacyResultReader.lostItsSummary(metadata) {
-            check("summaryRef", of: entry, as: AnyReference.self, "reference to \(name)")
         }
     }
 
     // MARK: - One attempt of a test
 
-    static func inSummary(_ summary: Object) -> LegacyLosses {
+    /// `test` names the test in the losses. `testHasFailed` says whether any of
+    /// its attempts failed: see `checkRepetitionMode`.
+    static func inSummary(
+        _ summary: Object, of test: String, testHasFailed: Bool
+    ) -> LegacyLosses {
         var losses = LegacyLosses()
-        // The reader takes the argument set from it, and nothing else.
-        if !losses.values("arguments", of: summary, "arguments").isEmpty {
+        losses.place = test
+        // The reader takes the argument set from the URL, and nothing else. The
+        // arguments themselves are not in the report.
+        let arguments = (summary["arguments"] as? Object)?["_values"] as? [Any] ?? []
+        if !arguments.isEmpty {
             losses.check("identifierURL", of: summary, as: String.self, "argument set")
         }
         let hasFailedActivity = losses.checkActivities("activitySummaries", of: summary)
@@ -178,18 +232,31 @@ struct LegacyLosses {
             "iteration", inside: "repetitionPolicySummary", of: summary,
             as: ActionTestRepetitionPolicySummary.self, "repetition number"
         ) { _ in true }
-        if let policy = summary["repetitionPolicySummary"] as? Object {
-            losses.check("repetitionMode", of: policy, as: String.self, "repetition mode")
-            // Only a retry run rescues a failure. The other modes make no
-            // difference to the report.
-            if policy["iteration"] == nil,
-               ActionTestRepetitionPolicySummary(policy) == nil,
-               string("repetitionMode", of: policy) == RepetitionMode.runRetryOnFailure.rawValue
-            {
-                losses.note("repetition mode")
-            }
+        if testHasFailed, let policy = summary["repetitionPolicySummary"] as? Object {
+            losses.checkRepetitionMode(of: policy)
         }
         return losses
+    }
+
+    /// The mode only decides whether a later attempt makes up for a failure, so
+    /// it makes no difference to a test without one. Of the modes, only that of
+    /// a retry run does.
+    private mutating func checkRepetitionMode(of policy: Object) {
+        let what = "repetition mode"
+        check("repetitionMode", of: policy, as: String.self, what)
+        guard let stored = Self.string("repetitionMode", of: policy), !stored.isEmpty else {
+            return
+        }
+        guard let mode = RepetitionMode(rawValue: stored) else {
+            note(what, unexpected: "value \(stored)")
+            return
+        }
+        // The format lets a policy leave out the numbers XCResultKit insists on.
+        if mode == .runRetryOnFailure, policy["iteration"] == nil,
+           ActionTestRepetitionPolicySummary(policy) == nil
+        {
+            note(what)
+        }
     }
 
     /// Returns whether one of the activities that remain is itself a failure.
@@ -241,37 +308,68 @@ struct LegacyLosses {
 
     // MARK: - Decoding
 
-    private mutating func note(_ what: String) {
-        if counts[what] == nil {
-            order.append(what)
+    private mutating func note(_ what: String, unexpected: String? = nil) {
+        record(
+            Kind(what: what, unexpected: unexpected),
+            Tally(count: 1, firstPlace: place, places: place.map { [$0] } ?? [])
+        )
+    }
+
+    private mutating func record(_ kind: Kind, _ new: Tally) {
+        if tallies[kind] == nil {
+            order.append(kind)
         }
-        counts[what, default: 0] += 1
+        // Taken out while it changes, so that the set is not copied.
+        var tally = tallies.removeValue(forKey: kind) ?? Tally()
+        tally.count += new.count
+        tally.firstPlace = tally.firstPlace ?? new.firstPlace
+        tally.places.formUnion(new.places)
+        tallies[kind] = tally
     }
 
     /// Notes a field that is stored and does not decode.
     private mutating func check<T: XCResultObject>(
-        _ key: String, of object: Object, as _: T.Type, _ what: String
+        _ key: String, of object: Object, as type: T.Type, _ what: String
     ) {
-        if let stored = object[key], (stored as? Object).flatMap(T.init) == nil {
+        guard let stored = object[key] else {
+            return
+        }
+        let own = stored as? Object ?? [:]
+        if T(own) == nil {
+            note(what, unexpected: Self.unexpectedType(of: own, not: Self.name(of: type)))
+        } else if type == Double.self || type == Int.self, Self.isDamagedNumber(own) {
             note(what)
         }
     }
 
-    /// Notes an object that does not decode, or decodes without its `field`,
-    /// although it stores one.
+    /// Whether XCResultKit makes 0, or another wrong number, of a text that is
+    /// none. Xcode writes `86`, `0.0034` and `1.5e-05`. Whatever else can be read
+    /// as a number passes, for an `Int` too, and so does an empty text, which
+    /// holds nothing to lose: a false alarm is worse than a missed case.
+    static func isDamagedNumber(_ object: Object) -> Bool {
+        let text = (object["_value"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return !text.isEmpty && Double(text) == nil
+    }
+
+    /// Notes an object that does not decode, or decodes without its `field`, if
+    /// it stores one or is of a type this reader does not know.
     private mutating func check<T: XCResultObject>(
-        _ field: String, inside key: String, of parent: Object, as _: T.Type, _ what: String,
+        _ field: String, inside key: String, of parent: Object, as type: T.Type, _ what: String,
         keepsField: (T) -> Bool
     ) {
         guard let stored = parent[key] else {
             return
         }
-        guard let object = stored as? Object else {
-            note(what)
+        let object = stored as? Object ?? [:]
+        let unexpected = Self.unexpectedType(of: object, not: Self.name(of: type))
+        guard T(object).map(keepsField) == true else {
+            if object[field] != nil || object.isEmpty || unexpected != nil {
+                note(what, unexpected: unexpected)
+            }
             return
         }
-        if object[field] != nil, T(object).map(keepsField) != true {
-            note(what)
+        if Self.typeName(of: object[field] as? Object ?? [:]) == "Int" {
+            check(field, of: object, as: Int.self, what)
         }
     }
 
@@ -285,9 +383,9 @@ struct LegacyLosses {
         values(key, of: parent, what).filter { entry in
             var own = entry
             nested.forEach { own[$0] = nil }
-            let isKept = Self.typeName(of: entry) == String(describing: type) && T(own) != nil
+            let isKept = Self.typeName(of: entry) == Self.name(of: type) && T(own) != nil
             if !isKept {
-                note(what)
+                note(what, unexpected: Self.unexpectedType(of: entry, not: Self.name(of: type)))
             }
             return isKept
         }
@@ -307,9 +405,19 @@ struct LegacyLosses {
             return values
         }
         if array["_values"] != nil || Self.typeName(of: array) != "Array" {
-            note(what)
+            note(what, unexpected: Self.unexpectedType(of: array, not: "Array"))
         }
         return []
+    }
+
+    /// `type Foo` for an object of another type than `expected`.
+    private static func unexpectedType(of object: Object, not expected: String) -> String? {
+        typeName(of: object).flatMap { $0 == expected ? nil : "type \($0)" }
+    }
+
+    /// The name the format has for one of XCResultKit's types.
+    private static func name<T>(of type: T.Type) -> String {
+        type == AnyReference.self ? "Reference" : String(describing: type)
     }
 
     private static func typeName(of object: Object) -> String? {

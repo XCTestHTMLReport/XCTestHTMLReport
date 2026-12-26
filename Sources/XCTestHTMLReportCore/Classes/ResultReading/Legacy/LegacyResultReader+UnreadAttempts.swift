@@ -11,44 +11,40 @@ import XCResultKit
 
 extension LegacyResultReader {
     /// Reports the attempts whose summary the bundle should hold and that could
-    /// not be read, so the run exits 3 like any other degraded report (#594),
-    /// and those of which a part could not be decoded (#569).
+    /// not be read, so the run exits 3 like any other degraded report (#594).
     ///
     /// Called after the concurrent reads rather than from inside them, so the
     /// faults are listed in tree order, not completion order.
-    func recordUnreadable<Attempts: Sequence>(_ attempts: Attempts)
-        where Attempts.Element == (
-            ActionTestMetadata, (iteration: ParsedIteration?, losses: LegacyLosses)
-        )
-    {
-        for (metadata, attempt) in attempts {
-            let identifier = metadata.identifier ?? metadata.name ?? "unnamed test"
-            if attempt.iteration == nil, Self.lostItsSummary(metadata) {
-                Logger.warning("Can't read the summary of an attempt of \(identifier)")
-                file.faultCollector.record(.missingActivities, identifier)
-            } else if !attempt.losses.isEmpty {
-                file.faultCollector.record(
-                    .undecodableData, "\(identifier): \(attempt.losses.description)"
-                )
-            }
+    func recordUnreadable(_ entries: [ActionTestMetadata]) {
+        for metadata in entries where Self.lostItsSummary(metadata) {
+            let name = Self.name(of: metadata)
+            Logger.warning("Can't read the summary of an attempt of \(name)")
+            file.faultCollector.record(.missingActivities, name)
         }
     }
 
-    /// Reports what could not be decoded of the invocation record and of the
-    /// test plans (#569).
+    /// Reports what could not be decoded of the bundle (#569), one fault for
+    /// each kind of loss: something a newer Xcode stores differently would
+    /// otherwise be a line for every attempt.
     ///
     /// Called only once some run was read: see `recordUnreadablePlans`.
-    func recordUndecodable(
-        record: (lostRuns: [String], other: [String]), plans: [LegacyLosses]
-    ) {
-        for detail in record.lostRuns + record.other {
-            file.faultCollector.record(
-                .undecodableData, "\(detail) in \(file.url.relativePath)"
-            )
+    func recordUndecodable(_ losses: LegacyLosses) {
+        // A newer Xcode may be the cause of something unexpected, and the modern
+        // reader the way out. That is asked first, since it costs a call.
+        var advice = ""
+        if losses.hasUnexpected {
+            advice = ". A newer Xcode may have written it"
+            if file.modernReaderHasTests() {
+                advice += "; try --result-reader modern"
+            }
         }
-        for plan in plans where !plan.isEmpty {
-            file.faultCollector.record(.undecodableData, plan.description)
+        for line in losses.descriptions(advice: advice) {
+            file.faultCollector.record(.undecodableData, line)
         }
+    }
+
+    static func name(of metadata: ActionTestMetadata) -> String {
+        metadata.identifier ?? metadata.name ?? "unnamed test"
     }
 
     /// Whether an entry with no readable summary is missing something. One that
