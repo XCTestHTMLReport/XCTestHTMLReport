@@ -211,10 +211,12 @@ struct ModernResultReader: ResultReader {
         // count and buy nothing.
         let document = identifier.isEmpty ? nil : activitiesDocument(for: identifier)
 
+        // Only those of this node's device, if the bundle has several.
+        let runs = runs(in: document, of: node)
         let iterations: [ParsedIteration]
         if repetitions.isEmpty, !argumentSets.isEmpty || !Self.configurations(of: node).isEmpty {
             iterations = [addingRuns(
-                document?.testRuns ?? [],
+                runs ?? [],
                 of: node,
                 to: parseIteration(node, number: nil, nodes: [])
             )]
@@ -222,7 +224,7 @@ struct ModernResultReader: ResultReader {
             iterations = [parseIteration(
                 node,
                 number: nil,
-                nodes: activities(in: document, for: identifier, iteration: nil)
+                nodes: activities(in: runs, for: identifier, iteration: nil)
             )]
         } else {
             // The parent node's own `result` summarises the retries and is not
@@ -232,7 +234,7 @@ struct ModernResultReader: ResultReader {
                 parseIteration(
                     repetition,
                     number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
-                    nodes: activities(in: document, for: identifier, iteration: index)
+                    nodes: activities(in: runs, for: identifier, iteration: index)
                 )
             }
         }
@@ -297,14 +299,13 @@ struct ModernResultReader: ResultReader {
     /// `identifier` is carried only so a malformed document can name itself in
     /// the warning and the fault.
     private func activities(
-        in document: TestActivities?,
+        in runs: [TestActivities.TestRun]?,
         for identifier: String,
         iteration: Int?
     ) -> [ActivityNode] {
-        guard let document else {
+        guard let runs else {
             return []
         }
-        let runs = document.testRuns ?? []
         let run: TestActivities.TestRun?
         if let index = iteration {
             // The document carries one testRun per repetition, in order.

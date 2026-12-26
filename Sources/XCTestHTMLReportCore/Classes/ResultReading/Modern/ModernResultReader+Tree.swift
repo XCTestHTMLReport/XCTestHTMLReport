@@ -19,23 +19,17 @@ extension ModernResultReader {
     /// The test tree as it ran on one destination.
     ///
     /// With a single destination — every fixture in this suite — this is the
-    /// whole tree. With several, the tree must be filtered to the device,
-    /// because `ParsedRun` is per-destination and duplicating the full tree
-    /// under each run doubles every header total.
-    ///
-    /// `Device` is itself a `TestNodeType`, so a multi-destination document
-    /// nests device nodes inside the tree. **Verify the shape against a real
-    /// two-destination bundle before implementing this** — no fixture here
-    /// produces one, and the single-destination case (no `Device` nodes,
-    /// return the tree as-is) is the only shape confirmed on Xcode 26.2.
+    /// whole tree. With several, it is what that device ran, with its own
+    /// results; see `restricting(_:to:)`.
     func testables(
-        on _: TestResultsDevice,
+        on device: TestResultsDevice,
         from tests: TestResultsTests,
         testCase: (TestNode) -> ParsedTestCase
     ) -> [ParsedTestable] {
         (tests.testNodes ?? [])
             .flatMap { $0.children ?? [] }
             .filter { Self.bundleNodeTypes.contains($0.nodeType ?? "") }
+            .compactMap { Self.restricting($0, to: device) }
             .map { bundle in
                 ParsedTestable(
                     targetName: bundle.name ?? "",

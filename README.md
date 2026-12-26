@@ -281,7 +281,8 @@ avoid:
   appear in `--json` output only.
 
 Measured durations can differ too: usually by no more than about a millisecond
-per run of a test, but by far more for a bundle with results from several devices
+per run of a test, but by more for a test plan with several configurations, where
+the modern reader reports an average
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing

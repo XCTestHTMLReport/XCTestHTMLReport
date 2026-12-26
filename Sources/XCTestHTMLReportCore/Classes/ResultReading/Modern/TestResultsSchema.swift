@@ -75,13 +75,16 @@ struct TestNode: Decodable {
     let nodeType: String?
     let nodeIdentifier: String?
     let nodeIdentifierURL: String?
-    let result: String?
-    let durationInSeconds: Double?
+    var result: String?
+    var durationInSeconds: Double?
     let details: String?
     let sourceLocation: SourceLocation?
     var children: [TestNode]?
     /// Not in the document: set by `markingKnownIssues(in:)`.
     var isKnownIssue = false
+    /// Not in the document: the only device this node still tells of, set by
+    /// `ModernResultReader.restricting(_:to:)`.
+    var deviceIdentifier: String?
 
     private enum CodingKeys: CodingKey {
         case name, nodeType, nodeIdentifier, nodeIdentifierURL, result, durationInSeconds, details,
