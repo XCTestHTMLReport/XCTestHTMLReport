@@ -59,6 +59,7 @@ final class ModernPayloadStore: PayloadProviding {
         }
         let resolved = fileName ?? source.lastPathComponent
         let destination = url.appendingPathComponent(resolved)
+        bundleExports.willExport(to: destination)
         // Destinations are content-addressed (`ParsedAttachment.exportFileName`
         // names them by payload id), so a file already at the destination *is*
         // this payload and the export is idempotent: never remove, never
@@ -85,6 +86,10 @@ final class ModernPayloadStore: PayloadProviding {
             faultCollector.record(.payloadExportFailed, "attachment \(reference)")
             return nil
         }
+    }
+
+    func createdExport(named fileName: String) -> Bool {
+        bundleExports.created(fileName)
     }
 
     func exportPayloadData(reference: String) -> Data? {
@@ -145,6 +150,7 @@ final class ModernPayloadStore: PayloadProviding {
     private let client: XCResultToolInvoking
     private let relativeURL: URL
     private let faultCollector: FaultCollector
+    private let bundleExports = BundleExports()
 
     private let lock = NSLock()
     private var exportDirectory: URL?

@@ -38,7 +38,12 @@ Xcode-like HTML report for Unit and UI Tests
     It now deletes only files this tool exported that the report does not link or
     name, so the bundle stays about its original size
 -   Render as a single html file with inline attachments (`-i` flag) or as a bundle
--   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`)
+-   Downsize image attachments (`-z` flag, scaled by `--downsize-scale-factor`).
+    When linking, the report links smaller `.jpeg` copies in the bundle.
+    Full-size originals that were exported there before the run are kept, so an
+    earlier report's images still load. An image that was already a `.jpeg` is
+    replaced by its smaller copy, and an earlier report then shows that one.
+    Adding `-d` deletes the kept originals, so that report loses its images
 -   Convert .heic images to full-size JPEG, because most browsers cannot display
     .heic. An image that cannot be converted is kept as a download, and the run
     exits 3

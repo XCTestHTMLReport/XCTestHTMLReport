@@ -15,6 +15,10 @@ extension Attachment {
     /// missing or unreadable one is made up for with the provider's own bytes,
     /// the JPEG is written in one step, and only then is the original deleted.
     /// Finding it already gone is no failure.
+    ///
+    /// An original that was in the bundle before this run exported it stays:
+    /// an earlier report may link it (#628). One already named `.jpeg` cannot
+    /// stay, since the result has its name; that report then shows the result.
     static func linkingJPEG(
         replacing link: URL,
         reference: String,
@@ -40,14 +44,15 @@ extension Attachment {
             throw ImageConversionError.unreadableImage
         }
         try converted.write(to: destination, options: .atomic)
-        if !keepsOriginal, !sharesName {
+        if !keepsOriginal, !sharesName, file.createdExport(named: exported.lastPathComponent) {
             try? FileManager.default.removeItem(at: exported)
         }
         return link.deletingLastPathComponent()
             .appendingPathComponent(destination.lastPathComponent)
     }
 
-    /// Downsizes an exported PNG or JPEG for `-z`, which replaces the original.
+    /// Downsizes an exported PNG or JPEG for `-z`, which replaces an original
+    /// it exported itself.
     /// HEIC goes through `convertingHEIC`.
     ///
     /// An image that cannot be downsized is linked as it is. If it is not there
