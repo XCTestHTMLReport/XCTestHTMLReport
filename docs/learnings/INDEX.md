@@ -20,6 +20,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 
 - [The legacy run-log shape follows the writing Xcode](legacy-run-log-follows-the-writing-xcode.md) — cross bundle writer and reader before blaming either
 - [Repetitions are not always in run order](repetitions-are-not-always-in-order.md) — no simple last attempt in merged bundles; the kind of run decides what a failure means
+- [Test identifiers leave out the target](test-identifiers-leave-out-the-target.md) — two targets can share one; the URL tells them apart, from Xcode 16.3 on
 - [The pinned schema writes a known issue as a failure](known-issues-look-like-failures.md) — only 0.2.0 and later tells them apart; do not infer it from 0.1.0
 - [An empty legacy group is ambiguous](an-empty-legacy-group-is-ambiguous.md) — nothing ran, the target crashed, or XCResultKit dropped what it could not decode
 - [Exact pass/fail splits are not assertable](generated-fixture-counts-are-not-exact.md) — assert what the sample sources determine
