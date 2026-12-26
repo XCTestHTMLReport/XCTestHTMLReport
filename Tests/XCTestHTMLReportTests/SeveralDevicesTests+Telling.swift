@@ -122,6 +122,38 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// In a merged bundle, a device can say that a test passed although one of
+    /// its runs failed. A retry that passed does make up for a failure.
+    func testAFailedAttemptThatFitsNoDeviceIsShownOnAll() throws {
+        func read(attempts names: [String]) throws -> Read {
+            let crashed = node(
+                "Repetition", names[0], [message("Crash: xctest")], result: "Failed"
+            )
+            return try self.read([test([
+                device("M", result: "Passed", duration: 1),
+                device("M", [
+                    crashed.merging(["nodeIdentifier": "1"]) { $1 },
+                    node("Repetition", names[1], result: "Passed")
+                        .merging(["nodeIdentifier": "2"]) { $1 },
+                ], result: "Passed"),
+            ], result: "Passed")], runs: [
+                run("M/arm64"), run("M/x86_64"), run("M/x86_64"),
+            ], devices: mac)
+        }
+        let failed = try read(attempts: ["Repetition 1", "Repetition 2"])
+        XCTAssertEqual(failed.rows, [
+            "M/arm64 t() failed 9.0: ! Crash: xctest",
+            "M/x86_64 t() failed 9.0: ! Crash: xctest",
+        ])
+        XCTAssertEqual(
+            failed.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+        )
+        XCTAssertEqual(
+            try read(attempts: ["First Run", "Retry 1"]).rows,
+            ["M/arm64 t() passed 9.0: ", "M/x86_64 t() passed 9.0: "]
+        )
+    }
+
     /// The activities of a skipped run look like those of a passed one. The test
     /// as a whole passed, and its row must not have the reason as a failure.
     func testASkipThatFitsAnyDeviceIsNoFailure() throws {

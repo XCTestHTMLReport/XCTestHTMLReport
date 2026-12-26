@@ -233,22 +233,40 @@ extension ModernResultReader {
                 + "(\(scope.device.architecture ?? "unknown architecture")), because another "
                 + "device in the bundle has the same ID"
         )
-        let hasFailed = scope.nodes.contains { $0.result == "Failed" }
-        let result = hasFailed ? "Failed" : node.result
-        func reasons(in node: TestNode) -> [TestNode] {
-            (node.children ?? []).flatMap { child in
+        let failures = scope.nodes.flatMap(standingFailures)
+        let result = failures.isEmpty ? node.result : "Failed"
+        func reasons(in other: TestNode) -> [TestNode] {
+            (other.children ?? []).flatMap { child in
                 child.nodeType != "Failure Message" ? reasons(in: child)
-                    : node.result == result ? [child] : []
+                    : other.result == result ? [child] : []
             }
         }
         var shown = node
         shown.result = result
         shown.children = (node.children ?? []).filter { $0.nodeType != "Device" }
-            + scope.nodes.flatMap(reasons)
+            + (failures.isEmpty ? scope.nodes : failures).flatMap(reasons)
         return (shown, own.isEmpty ? nil : [TestActivities.TestRun(
             device: scope.device, testPlanConfiguration: nil, arguments: nil,
             activities: own.flatMap { $0.activities ?? [] }
         )])
+    }
+
+    /// The runs below a `Device` node that make the test a failure. Its own
+    /// result does not say: see `ParsedTestCase.standingFailures`.
+    private func standingFailures(of node: TestNode) -> [TestNode] {
+        let children = node.children ?? []
+        let attempts = children.filter { $0.nodeType == "Repetition" }
+        let standing = ParsedTestCase(
+            name: "", identifier: "", arguments: [], executionCount: attempts.count,
+            iterations: attempts.enumerated().map { index, attempt in
+                let number = attempt.nodeIdentifier.flatMap(Int.init) ?? (index + 1)
+                return parseIteration(attempt, number: number, nodes: [])
+            }
+        ).standingFailures.sorted().map { attempts[$0] }
+        let failures = standing + children
+            .filter { ["Arguments", "Test Plan Configuration"].contains($0.nodeType) }
+            .flatMap(standingFailures)
+        return failures.isEmpty && node.result == "Failed" ? [node] : failures
     }
 
     /// Whether two nodes differ in nothing but durations.

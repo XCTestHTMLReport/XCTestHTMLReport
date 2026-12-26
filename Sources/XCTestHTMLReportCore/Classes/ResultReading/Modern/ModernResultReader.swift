@@ -275,7 +275,7 @@ struct ModernResultReader: ResultReader {
     }
 
     /// One execution of a test: the test node itself, or one `Repetition`.
-    private func parseIteration(
+    func parseIteration(
         _ node: TestNode, number: Int?, nodes: [ActivityNode]
     ) -> ParsedIteration {
         let status = Self.status(node.result)
