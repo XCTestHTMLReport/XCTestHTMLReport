@@ -49,6 +49,11 @@ public struct Fault: Equatable {
         /// different test plans (#609). Also recorded when the count that would
         /// show it cannot be read.
         case missingTests
+        /// The bundle has several devices with one ID, one Mac tested as arm64
+        /// and as x86_64 for example, and nothing in it says which of them had
+        /// which result of a test (#618). All of them show the same result, a
+        /// failure if there was one.
+        case undistinguishedDevices
         /// XCResultKit could not produce an attachment's payload, or the
         /// exported file could not be moved into the bundle. The attachment is
         /// missing from the report.

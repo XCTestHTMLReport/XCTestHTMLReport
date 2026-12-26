@@ -118,7 +118,7 @@ final class WrapperGroupTests: XCTestCase {
             payloadStore: nil,
             faultCollector: FaultCollector()
         )
-        let page = try document([reader.parseGroup(node) {
+        let group = try XCTUnwrap(reader.parseGroup(node) {
             SyntheticResult.testCase(
                 name: $0.name ?? "",
                 iterations: [SyntheticResult.iteration(
@@ -127,7 +127,8 @@ final class WrapperGroupTests: XCTestCase {
                     activities: []
                 )]
             )
-        }])
+        })
+        let page = try document([group])
 
         XCTAssertEqual(try suites(page), ["FirstSuite"])
         XCTAssertEqual(try tests(page), ["testOne()"])
