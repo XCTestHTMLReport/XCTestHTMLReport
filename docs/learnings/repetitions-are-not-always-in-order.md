@@ -84,6 +84,11 @@ chance, and sorting it then swaps lines that were right.
 **Where the order is open, only what happened in a run tells it apart.** Exactly
 one warning is a `Runtime Warning` node with its text, beside the messages. Two
 or more are a single node named `Multiple Runtime Warnings`, without any of
-their texts. The row of a warning in the activities looks like a known issue's,
-so a run with two warnings and one with a warning and a known issue can look
-the same.
+their texts. The row of a warning in the activities looks like a known issue's.
+Two things follow for matching a run to its result:
+
+- The node for several warnings fits every run with two spare rows. Results that
+  name their one warning, or have none, must be tried first.
+- The row of a known issue without a reason is `Expected failure`, not its text.
+  A row that does have the text is a warning's. From Xcode 27.1 on, the message
+  of such a known issue opens with a location and one with a reason does not.

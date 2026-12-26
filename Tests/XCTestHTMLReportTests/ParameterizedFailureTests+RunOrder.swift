@@ -143,6 +143,62 @@ extension ParameterizedFailureTests {
         }
     }
 
+    /// The node for several warnings fits most runs, so it must not take one of a
+    /// result that names its warning and its known issue.
+    func testANamedWarningIsMatchedBeforeSeveral() throws {
+        let iteration = try read(
+            children: [argument("1", [
+                repetition(
+                    [message("boom", line: 9), warning("Multiple Runtime Warnings")], number: 1
+                ),
+                repetition(
+                    [message("boom", line: 11), warning("soft"), knownIssue("why")], number: 1
+                ),
+            ])],
+            runs: [
+                run(["1"], [known("why", 1), known("soft", 2), failure("boom", 3)]),
+                run(["1"], [known("soft", 4), known("soft", 5), failure("boom", 6)]),
+            ],
+            hasNewerSchema: true
+        )
+        XCTAssertEqual(
+            lines(iteration).filter { $0.hasSuffix("boom") },
+            ["! F.swift:11: boom", "! F.swift:9: boom"]
+        )
+    }
+
+    /// The row of a known issue without a reason does not have its text, so a
+    /// row that has it is a warning's.
+    func testAWarningWithTheTextOfAKnownIssueKeepsItsRow() throws {
+        let several = warning("Multiple Runtime Warnings")
+        let iteration = try read(
+            children: [argument("1", [
+                repetition(
+                    [message("boom", line: 9), several, knownIssue("F.swift:3: mild")], number: 1
+                ),
+                repetition([
+                    message("boom", line: 11), several,
+                    knownIssue("F.swift:4: mild"), knownIssue("why"),
+                ], number: 1),
+            ])],
+            runs: [
+                run(["1"], [
+                    known("mild", 1), known("soft", 2), known("Expected failure", 3),
+                    failure("boom", 4),
+                ]),
+                run(["1"], [
+                    known("why", 5), known("soft", 6), known("soft", 7),
+                    known("Expected failure", 8), failure("boom", 9),
+                ]),
+            ],
+            hasNewerSchema: true
+        )
+        XCTAssertEqual(
+            lines(iteration).filter { $0.hasSuffix("boom") },
+            ["! F.swift:9: boom", "! F.swift:11: boom"]
+        )
+    }
+
     /// A warning that no run has a row of must not keep a run from its result.
     func testAWarningWithoutARowIsNoDifference() throws {
         for name in ["soft", "Multiple Runtime Warnings"] {

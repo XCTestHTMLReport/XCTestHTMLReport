@@ -85,6 +85,10 @@ extension ModernResultReader {
         /// Those, and the ones without a location that are known to be no known
         /// issue, such as a crash or an exceeded time limit.
         let realTexts: [String]
+        /// The texts of its known issues that were given no reason. Their message
+        /// opens with a location, and their row does not have the text. `nil` if
+        /// it is not known which messages are known issues.
+        let textsWithoutReason: [String]?
         /// Its warnings and runtime issues. Their rows look like a known
         /// issue's. Two or more are the one text `severalWarnings`.
         var warnings: [String]
@@ -312,12 +316,15 @@ extension ModernResultReader {
         /// The same, except that a known issue given no reason is only counted:
         /// its row does not say which it is.
         case exactCount
+        /// The same, but the warnings are only known to be two or more. That
+        /// fits many runs, so it comes after all that say what they had.
+        case severalWarnings
         /// A message for each failure, whatever else there is. A crash is a
         /// message without a row.
         case partial
 
         /// The rules that need no position, the closest first.
-        static let byText: [MatchRule] = [.exactTexts, .exactCount, .partial]
+        static let byText: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings, .partial]
     }
 
     /// Whether a run can be this execution: the same result, and a message for
@@ -330,6 +337,9 @@ extension ModernResultReader {
                 && Self.removing(failures, from: execution.texts) != nil
         }
         let hasSeveralWarnings = execution.warnings.contains(Self.severalWarnings)
+        guard rule == .partial || hasSeveralWarnings == (rule == .severalWarnings) else {
+            return false
+        }
         let withoutWarnings = hasSeveralWarnings
             ? run.knownIssues : Self.removing(execution.warnings, from: run.knownIssues)
         let isExpected = failures.isEmpty && !(withoutWarnings ?? run.knownIssues).isEmpty
@@ -348,23 +358,40 @@ extension ModernResultReader {
                 execution.messages.contains { $0.text.hasSuffix(title) }
             }
         }
-        guard var rows = withoutWarnings,
-              let knownIssues = Self.removing(failures, from: execution.texts)
+        guard let rows = withoutWarnings,
+              let knownIssues = Self.removing(failures, from: execution.texts),
+              let others = Self.rowsLeft(of: rows, by: knownIssues, in: execution)
         else {
             return false
         }
-        var withoutRow = 0
-        for text in knownIssues {
-            if let index = rows.firstIndex(of: text) {
-                rows.remove(at: index)
-            } else {
-                withoutRow += 1
-            }
-        }
-        let unnamed = rows.filter { $0 == Self.expectedFailureWithoutReason }.count
-        let others = rows.count - unnamed
-        return unnamed == withoutRow && (rule == .exactCount || unnamed == 0)
+        return (rule != .exactTexts || !rows.contains(Self.expectedFailureWithoutReason))
             && (hasSeveralWarnings ? others > 1 : others == 0)
+    }
+
+    /// How many of the rows are not a known issue's, or `nil` if the known
+    /// issues do not fit them. One without a reason has a row that does not say
+    /// which it is, and a warning's row can have the same text.
+    private static func rowsLeft(
+        of rows: [String], by knownIssues: [String], in execution: Execution
+    ) -> Int? {
+        let named = rows.filter { $0 != expectedFailureWithoutReason }
+        let unnamedCount = rows.count - named.count
+        if let withoutReason = execution.textsWithoutReason {
+            guard withoutReason.count == unnamedCount else {
+                return nil
+            }
+            return removing(withoutReason, from: knownIssues)
+                .flatMap { removing($0, from: named) }?.count
+        }
+        let namedCount = knownIssues.count - unnamedCount
+        var unclaimed = named
+        for text in knownIssues {
+            unclaimed.firstIndex(of: text).map { _ = unclaimed.remove(at: $0) }
+        }
+        guard namedCount >= 0, named.count - unclaimed.count >= namedCount else {
+            return nil
+        }
+        return named.count - namedCount
     }
 
     /// The name of the one node Xcode writes for two or more warnings of a run.
@@ -407,6 +434,9 @@ extension ModernResultReader {
                 realTexts: nodes
                     .filter { $0.sourceLocation != nil || ($0.isKindCertain && !$0.isKnownIssue) }
                     .compactMap(\.name),
+                textsWithoutReason: nodes.contains(where: \.isKindCertain)
+                    ? messages.filter(\.isKnownIssue).map(\.text)
+                    .filter { Self.removingLocation($0) != $0 }.map(Self.removingLocation) : nil,
                 warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name),
                 number: Self.repetitionNumber(of: node)
             )

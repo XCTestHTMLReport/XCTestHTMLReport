@@ -212,6 +212,12 @@ final class ParameterizedFailureTests: XCTestCase {
         return message
     }
 
+    /// The message of a known issue as the newer schema has it. The pinned one
+    /// calls it a `Failure Message`.
+    func knownIssue(_ text: String) -> JSON {
+        node("Expected Failure", text)
+    }
+
     func run(_ values: [String]?, _ activities: [JSON] = []) -> JSON {
         var run: JSON = ["activities": activities]
         run["arguments"] = values.map { $0.map { ["value": $0] } }
@@ -236,8 +242,8 @@ final class ParameterizedFailureTests: XCTestCase {
 
     /// Reads a bundle holding one test with these children and runs.
     ///
-    /// - Parameter hasNewerSchema: Whether the tool can say that no message is
-    ///   a known issue's.
+    /// - Parameter hasNewerSchema: Whether the tool can say which messages are a
+    ///   known issue's: those of `knownIssue`.
     func reader(
         children: [JSON], runs: [JSON], result: String = "Failed", hasNewerSchema: Bool = false
     ) throws -> ModernResultReader {
@@ -246,14 +252,19 @@ final class ParameterizedFailureTests: XCTestCase {
         let plan = node("Test Plan", "P", [
             node("Unit test bundle", "B", [node("Test Suite", "S", [test])]),
         ])
-        let tests = try JSONSerialization.data(withJSONObject: [
+        let newer = try JSONSerialization.data(withJSONObject: [
             "devices": [["deviceId": "D"]], "testNodes": [plan],
         ])
+        let tests = try Data(
+            XCTUnwrap(String(bytes: newer, encoding: .utf8)).replacingOccurrences(
+                of: #""nodeType":"Expected Failure""#, with: #""nodeType":"Failure Message""#
+            ).utf8
+        )
         return try ModernResultReader(
             client: CraftedClient(
                 tests: tests,
                 activities: JSONSerialization.data(withJSONObject: ["testRuns": runs]),
-                newer: hasNewerSchema ? tests : Data()
+                newer: hasNewerSchema ? newer : Data()
             ),
             payloadStore: nil,
             faultCollector: FaultCollector()
