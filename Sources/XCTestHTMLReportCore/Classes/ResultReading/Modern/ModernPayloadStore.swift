@@ -15,13 +15,10 @@ import Foundation
 final class ModernPayloadStore: PayloadProviding {
     // MARK: Lifecycle
 
-    /// `export attachments` writes a full copy of every attachment, including
-    /// screen recordings. Without this the temp directory outlives the process
-    /// and each run leaks tens of megabytes into NSTemporaryDirectory().
+    /// Only a fallback for a store used on its own. The command-line tool ends
+    /// without running it, so `Summary` calls `removeTemporaryFiles()` (#565).
     deinit {
-        if let directory = exportDirectory {
-            try? FileManager.default.removeItem(at: directory)
-        }
+        removeTemporaryFiles()
     }
 
     /// `linkPrefix` is the bundle's path as the report addresses it (see
@@ -126,6 +123,18 @@ final class ModernPayloadStore: PayloadProviding {
         logText(reference: reference)?.data(using: .utf8)
     }
 
+    /// Removes the bulk export: a full copy of every attachment in the bundle,
+    /// screen recordings included. What the report links or embeds has been
+    /// copied out of it by then. Asking for a payload afterwards is a fault.
+    func removeTemporaryFiles() {
+        lock.lock()
+        defer { lock.unlock() }
+        if let directory = exportDirectory {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        exportDirectory = nil
+    }
+
     // MARK: Private
 
     /// The protocol, not the concrete client, so tests can fail the one-shot
@@ -196,9 +205,9 @@ final class ModernPayloadStore: PayloadProviding {
         } catch {
             Logger.warning("Can't export attachments: \(error)")
             faultCollector.record(.payloadExportFailed, "attachment export")
-            // `exportDirectory` was never set, so `deinit` will not clean the
-            // directory the failed export leaves behind — remove it here or
-            // every failed run leaks it into NSTemporaryDirectory().
+            // `exportDirectory` was never set, so `removeTemporaryFiles()` will
+            // not clean the directory the failed export leaves behind — remove
+            // it here or every failed run leaks it into NSTemporaryDirectory().
             try? FileManager.default.removeItem(at: directory)
         }
     }
