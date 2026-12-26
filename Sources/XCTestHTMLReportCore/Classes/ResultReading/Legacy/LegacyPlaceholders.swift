@@ -1,0 +1,90 @@
+//
+//  LegacyPlaceholders.swift
+//  XCTestHTMLReportCore
+//
+//  The groups Xcode stores for XCTest tests that did not run (#572).
+//
+
+import Foundation
+
+/// Takes placeholder groups out of a stored test plan.
+///
+/// Xcode stores "All tests" or "Selected tests" for the XCTest half of every
+/// target, and inside it the bundle and the classes it looked at, whether or
+/// not a test ran: `-skip-testing` may have filtered them all out, or the
+/// target may have only Swift Testing suites. The report counts a group with
+/// nothing in it as a passed test, so each of these was one too many.
+///
+/// This reads the stored JSON, not XCResultKit's objects, because XCResultKit
+/// drops an entry it cannot decode. There, a class whose tests could not be
+/// read looks like one that had none; here it does not, and it stays.
+enum LegacyPlaceholders {
+    typealias Object = [String: AnyObject]
+
+    static func removed(from plan: Object) -> Object {
+        replacing("summaries", of: plan) { summary in
+            replacing("testableSummaries", of: summary, with: removed(fromTarget:))
+        }
+    }
+
+    /// A target that could not run keeps everything. Xcode records a failure of
+    /// the target itself when its process crashed or exited, its bundle did not
+    /// load, or the run was cancelled before its tests were done.
+    ///
+    /// A target left with nothing is still listed, without tests. Xcode stores
+    /// it like that itself when it runs targets in parallel.
+    private static func removed(fromTarget target: Object) -> Object {
+        guard
+            values("failureSummaries", of: target).isEmpty,
+            !values("tests", of: target).contains(where: {
+                string("name", of: $0) == ParsedGroup.systemFailureName
+            })
+        else {
+            return target
+        }
+        return replacing("tests", of: target) { isWrapper($0) ? withoutEmptyGroups($0) : $0 }
+    }
+
+    /// Whether a target's top-level entry is the level Xcode adds. A Swift
+    /// Testing suite can be displayed under the same name, but its identifier is
+    /// its type's.
+    private static func isWrapper(_ entry: Object) -> Bool {
+        ["All tests", "Selected tests"].contains(string("name", of: entry))
+            && string("identifier", of: entry) == string("name", of: entry)
+    }
+
+    /// `nil` for a group with no test at any depth. Anything that is not a
+    /// group stays, known or not.
+    private static func withoutEmptyGroups(_ entry: Object) -> Object? {
+        guard (entry["_type"] as? Object)?["_name"] as? String == "ActionTestSummaryGroup" else {
+            return entry
+        }
+        let group = replacing("subtests", of: entry, with: withoutEmptyGroups)
+        let isEmpty = values("subtests", of: group).isEmpty
+            && values("failureSummaries", of: group).isEmpty
+        return isEmpty ? nil : group
+    }
+
+    // MARK: The format's envelopes
+
+    private static func string(_ key: String, of object: Object) -> String? {
+        (object[key] as? Object)?["_value"] as? String
+    }
+
+    private static func values(_ key: String, of object: Object) -> [Object] {
+        (object[key] as? Object)?["_values"] as? [Object] ?? []
+    }
+
+    /// The object with each entry of one array replaced, or left out for `nil`.
+    private static func replacing(
+        _ key: String, of object: Object, with transform: (Object) -> Object?
+    ) -> Object {
+        guard var array = object[key] as? Object, let values = array["_values"] as? [Object] else {
+            return object
+        }
+        array["_values"] = values.compactMap(transform) as AnyObject
+        var object = object
+        object[key] = array as AnyObject
+        return object
+    }
+}
