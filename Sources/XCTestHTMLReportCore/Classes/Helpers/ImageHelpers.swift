@@ -10,7 +10,6 @@ import ImageIO
 enum ResizeError: Error {
     case largerThanOriginal
     case contentNotImage
-    case imageFileNotFound
     case imageEncodingFailed
 }
 
@@ -91,26 +90,6 @@ private func flattenedOntoWhite(_ image: CGImage) throws -> CGImage {
 extension RenderingContent {
     static let imageCompression: Float = 0.8
 
-    static func downsizeFrom(
-        _ content: RenderingContent,
-        downsizeScaleFactor: CGFloat
-    ) throws -> RenderingContent {
-        switch content {
-        case let .data(data):
-            return try .data(RenderingContent.resize(
-                content: data,
-                downsizeScaleFactor: downsizeScaleFactor
-            ))
-        case let .url(url):
-            return try .url(RenderingContent.resize(
-                content: url,
-                downsizeScaleFactor: downsizeScaleFactor
-            ))
-        case .none:
-            throw ResizeError.contentNotImage
-        }
-    }
-
     static func downsize(_ data: Data, downsizeScaleFactor: CGFloat) throws -> Data {
         try resize(content: data, downsizeScaleFactor: downsizeScaleFactor)
     }
@@ -163,28 +142,6 @@ extension Data: NSImageResizable {
     func asNSImage() throws -> NSImage {
         guard let image = NSImage(data: self) else {
             throw ResizeError.contentNotImage
-        }
-        return image
-    }
-}
-
-extension URL: NSImageResizable {
-    static func from(content url: URL, image: NSImage) throws -> URL {
-        try FileManager.default.removeItem(at: url)
-        // The bytes written below are JPEG whatever the original was. HEIC does
-        // not come through here: `Attachment.convertingHEIC` handles it.
-        let jpegUrl = url.deletingPathExtension().appendingPathExtension("jpeg")
-        try image.jpegData(compression: RenderingContent.imageCompression)?
-            .write(to: jpegUrl, options: .atomic)
-        // The file actually written. Turning it into the report's link is the
-        // caller's job (`Attachment.init`): only it knows where the report is
-        // written relative to the bundle (#538).
-        return jpegUrl
-    }
-
-    func asNSImage() throws -> NSImage {
-        guard let image = NSImage(contentsOf: self) else {
-            throw ResizeError.imageFileNotFound
         }
         return image
     }

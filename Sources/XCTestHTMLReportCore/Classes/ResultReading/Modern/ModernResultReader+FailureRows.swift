@@ -207,9 +207,9 @@ extension ModernResultReader {
     /// is not failure-flagged.
     ///
     /// A row holding anything the report draws is never taken for one. That
-    /// includes an attachment: Xcode 27.1 does not export those of an expected
-    /// failure, so drawing the row is what records the fault that makes the
-    /// tool exit 3. Hiding it would turn a degraded report into exit 0.
+    /// includes an attachment. `removingLeftOutAttachments` has taken away those
+    /// Xcode leaves out on purpose, so any other is either there to be shown or
+    /// missing, and drawing the row is what records the fault then.
     func isExpectedFailureRow(_ node: ActivityNode) -> Bool {
         node.isAssociatedWithFailure != true
             && (node.attachments ?? []).isEmpty
@@ -220,14 +220,14 @@ extension ModernResultReader {
     /// Whether nothing rules out that this is the row of a failure. Where the
     /// tool states an activity type, only steps have one, and a failure's row
     /// holds no other row the report draws.
-    private func mayBeFailureRow(_ node: ActivityNode) -> Bool {
+    func mayBeFailureRow(_ node: ActivityNode) -> Bool {
         node.activityType == nil && parseActivity(pruning: node).subActivities.isEmpty
     }
 
     /// Whether a row holds an untimed child, which names the frame of a
     /// failure. A step has none. Neither has the row of a failure recorded
     /// without a source location, so its absence proves nothing.
-    private func hasFrame(_ node: ActivityNode) -> Bool {
+    func hasFrame(_ node: ActivityNode) -> Bool {
         (node.childActivities ?? []).contains { $0.startTime == nil }
     }
 

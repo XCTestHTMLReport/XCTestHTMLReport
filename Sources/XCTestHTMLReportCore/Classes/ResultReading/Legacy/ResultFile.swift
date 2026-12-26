@@ -68,10 +68,13 @@ class ResultFile {
         storedObject(id: nil, inspect: inspect)
     }
 
+    /// The stored test plan, without the groups that stand for no test: see
+    /// `LegacyPlaceholders`. `inspect` gets the plan as it is stored, since a
+    /// group whose tests cannot be read may be taken for one without any.
     func getTestPlanRunSummaries(
         id: String, inspect: (LegacyLosses.Object) -> Void = { _ in }
     ) -> ActionTestPlanRunSummaries? {
-        storedObject(id: id, inspect: inspect)
+        storedObject(id: id, inspect: inspect, preparing: LegacyPlaceholders.removed(from:))
     }
 
     func getActionTestSummary(
@@ -212,10 +215,11 @@ class ResultFile {
     }
 
     /// The object XCResultKit makes of a stored one, or of the invocation record
-    /// for a `nil` id. `nil` when the tool does not give it or it does not
-    /// decode.
+    /// for a `nil` id, once `prepare` changed it. `nil` when the tool does not
+    /// give it or it does not decode.
     private func storedObject<T: XCResultObject>(
-        id: String?, inspect: (LegacyLosses.Object) -> Void
+        id: String?, inspect: (LegacyLosses.Object) -> Void,
+        preparing prepare: (LegacyLosses.Object) -> LegacyLosses.Object = { $0 }
     ) -> T? {
         let reference = id.map { ["--id", $0] } ?? []
         do {
@@ -224,7 +228,7 @@ class ResultFile {
             )
             guard
                 let json = try JSONSerialization.jsonObject(with: data) as? LegacyLosses.Object,
-                let object = T(json)
+                let object = T(prepare(json))
             else {
                 return nil
             }
