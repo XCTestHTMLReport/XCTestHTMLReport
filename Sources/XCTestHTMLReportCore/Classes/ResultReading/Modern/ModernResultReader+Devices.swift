@@ -267,8 +267,9 @@ extension ModernResultReader {
             return nil
         }
         let own = hasFailed ? children.filter { $0.nodeType == "Failure Message" } : []
-        let messages = own + (standing + nested).flatMap { $0 }
-        return messages.isEmpty ? Self.reasons("Failed", in: node) : messages
+        let isUnexplained = own.isEmpty && standing.isEmpty && nested.isEmpty
+        return isUnexplained ? Self.reasons("Failed", in: node)
+            : own + (standing + nested).flatMap { $0 }
     }
 
     /// The messages below a node of what has this result.

@@ -188,6 +188,25 @@ extension SeveralDevicesTests {
         )
     }
 
+    /// The reason of an attempt that a retry made up for is shown only if
+    /// nothing else explains the failure.
+    func testARescuedAttemptIsNoReasonForAnotherFailure() throws {
+        let rescued = node("Arguments", "2", [
+            node("Repetition", "First Run", [message("rescued")], result: "Failed"),
+            node("Repetition", "Retry 1", result: "Passed"),
+        ], result: "Passed")
+        let silent = node("Arguments", "1", result: "Failed")
+        for (arguments, reason) in [([silent, rescued], ""), ([rescued], "! rescued")] {
+            let read = try read([test([
+                device("M", result: "Passed", duration: 1),
+                device("M", arguments, result: "Failed"),
+            ], result: "Failed")], runs: [], devices: mac)
+            XCTAssertEqual(read.rows, ["arm64", "x86_64"].map {
+                "M/\($0) t() failed 9.0: \(reason)"
+            })
+        }
+    }
+
     /// The activities of a skipped run look like those of a passed one. The test
     /// as a whole passed, and its row must not have the reason as a failure.
     func testASkipThatFitsAnyDeviceIsNoFailure() throws {
