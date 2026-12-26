@@ -424,7 +424,7 @@ private extension JUnitAttemptOrderTests {
         let reader = LegacyResultReader(file: ResultFile(
             url: URL(fileURLWithPath: "/nonexistent.xcresult"), faultCollector: FaultCollector()
         ))
-        let group = reader.parseGroup(suite) { entry in
+        let group = reader.parseGroup(suite) { entry, _ in
             let summary = summaries[Int(entry.summaryRef?.id ?? "") ?? 0]
             return reader.iteration(
                 from: summary, status: LegacyResultReader.status(entry.testStatus), duration: 1

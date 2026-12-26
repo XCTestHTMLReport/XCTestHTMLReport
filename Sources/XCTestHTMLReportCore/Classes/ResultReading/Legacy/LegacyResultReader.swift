@@ -34,20 +34,19 @@ struct LegacyResultReader: ResultReader {
         // walk visits, in visit order; the reads then run concurrently; the
         // second pass is the same walk consuming the results in that order.
         // Both passes run `parseRun`, so they cannot disagree about the order.
-        var visited: [ActionTestMetadata] = []
+        var visited: [(metadata: ActionTestMetadata, testHasFailed: Bool)] = []
         for (action, plan) in plans {
-            _ = parseRun(action, plan: plan) { metadata in
-                visited.append(metadata)
+            _ = parseRun(action, plan: plan) { metadata, testHasFailed in
+                visited.append((metadata, testHasFailed))
                 return nil
             }
         }
-        let failed = Set(visited.filter { Self.status($0.testStatus) == .failed }.map(\.identifier))
-        let attempts = visited.concurrentMap { metadata in
-            parseIteration(metadata, testHasFailed: failed.contains(metadata.identifier))
+        let attempts = visited.concurrentMap {
+            parseIteration($0.metadata, testHasFailed: $0.testHasFailed)
         }
         var cursor = attempts.map(\.iteration).makeIterator()
         let runs = plans.map { action, plan in
-            parseRun(action, plan: plan) { _ in
+            parseRun(action, plan: plan) { _, _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // a test with no activities instead of crashing the tool.
@@ -63,7 +62,7 @@ struct LegacyResultReader: ResultReader {
             Logger.warning("No runs parsed from \(file.url.lastPathComponent)")
             return nil
         }
-        recordUnreadable(zip(visited, attempts).filter { $0.1.iteration == nil }.map(\.0))
+        recordUnreadable(zip(visited, attempts).filter { $0.1.iteration == nil }.map(\.0.metadata))
         attempts.forEach { losses.add($0.losses) }
         recordUndecodable(losses)
         // A run left out makes a Duration over the others too short, the same
@@ -79,7 +78,7 @@ struct LegacyResultReader: ResultReader {
     private func parseRun(
         _ action: ActionRecord,
         plan: ActionTestPlanRunSummaries,
-        iteration: (ActionTestMetadata) -> ParsedIteration?
+        iteration: (ActionTestMetadata, _ testHasFailed: Bool) -> ParsedIteration?
     ) -> ParsedRun {
         let device = action.runDestination.targetDeviceRecord
         return ParsedRun(
@@ -124,7 +123,7 @@ struct LegacyResultReader: ResultReader {
 
     func parseGroup(
         _ group: ActionTestSummaryGroup,
-        iteration: (ActionTestMetadata) -> ParsedIteration?
+        iteration: (ActionTestMetadata, _ testHasFailed: Bool) -> ParsedIteration?
     ) -> ParsedGroup {
         let cases = parseCases(group.subtests, iteration: iteration)
         return ParsedGroup(
@@ -139,7 +138,7 @@ struct LegacyResultReader: ResultReader {
 
     private func parseCases(
         _ subtests: [ActionTestMetadata],
-        iteration: (ActionTestMetadata) -> ParsedIteration?
+        iteration: (ActionTestMetadata, _ testHasFailed: Bool) -> ParsedIteration?
     ) -> [ParsedNode] {
         // Legacy lists each repetition as its own sibling metadata entry under
         // one identifier. Merge them here so the renderer sees one test case
@@ -156,10 +155,12 @@ struct LegacyResultReader: ResultReader {
 
         return order.map { identifier in
             let entries = buckets[identifier] ?? []
+            let hasFailed = entries.contains { Self.status($0.testStatus) == .failed }
+            let read = entries.map { iteration($0, hasFailed) }
             // Repetition numbers are not necessarily distinct (older bundles
             // have none at all), so break ties on source position to keep this
             // a total order — the same tiebreak `TestCase.merge` used.
-            let iterations = Self.fillingInUnread(entries, read: entries.map(iteration))
+            let iterations = Self.fillingInUnread(entries, read: read)
                 .enumerated()
                 .sorted { ($0.element.iterationNumber ?? 0, $0.offset) <
                     ($1.element.iterationNumber ?? 0, $1.offset)

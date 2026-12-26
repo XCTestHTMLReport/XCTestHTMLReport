@@ -237,6 +237,37 @@ final class LegacyLossesTests: XCTestCase {
         XCTAssertTrue(detail.contains(" and 1 more"), "only the two tests that failed: \(detail)")
     }
 
+    /// Another target can have a test of the same name, and its failure says
+    /// nothing about this one.
+    func testTheFailureOfAnotherTargetDoesNotCount() throws {
+        let tool = try EditingTool(bundle: fixture("RetryResults"))
+        tool.edit = { document in
+            document = Self.editing("ActionTestRepetitionPolicySummary", in: document) {
+                $0["repetitionMode"] = self.string("RunSomehow")
+            }
+            document = Self.editing("ActionTestPlanRunSummary", in: document) { summary in
+                guard var targets = summary["testableSummaries"] as? JSON,
+                      let target = (targets["_values"] as? [JSON])?.first
+                else {
+                    return
+                }
+                let passed = Self.editing("ActionTestMetadata", in: target) {
+                    $0["testStatus"] = self.string("Success")
+                }
+                targets["_values"] = [target, passed]
+                summary["testableSummaries"] = targets
+            }
+        }
+        let read = read(with: tool)
+        XCTAssertEqual(read.result?.runs.first?.testables.count, 2)
+        XCTAssertEqual(read.faults.count, 1)
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(
+            detail.hasPrefix("repetition mode (4) "),
+            "only the first target's: \(detail)"
+        )
+    }
+
     func testEveryModeXcodeWritesIsKnown() {
         for mode in ["RunRetryOnFailure", "RunUntilFailure", "FixedIterations"] {
             XCTAssertEqual(losses(["repetitionPolicySummary": policy([
