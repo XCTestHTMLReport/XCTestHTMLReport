@@ -15,6 +15,12 @@ import Foundation
 /// target may have only Swift Testing suites. The report counts a group with
 /// nothing in it as a passed test, so each of these was one too many.
 ///
+/// An empty class is only known to be a placeholder under "Selected tests".
+/// Under "All tests" nothing was filtered, and the class is there because its
+/// `setUp` raised an exception: XCTest runs none of its tests then, and Xcode
+/// stores no failure, so the empty class is all there is to see of it. In a
+/// filtered or relaunched run the two look the same, and the class is lost.
+///
 /// This reads the stored JSON, not XCResultKit's objects, because XCResultKit
 /// drops an entry it cannot decode. There, a class whose tests could not be
 /// read looks like one that had none; here it does not, and it stays.
@@ -29,7 +35,8 @@ enum LegacyPlaceholders {
 
     /// A target that could not run keeps everything. Xcode records a failure of
     /// the target itself when its process crashed or exited, its bundle did not
-    /// load, or the run was cancelled before its tests were done.
+    /// load, or the run was cancelled before its tests were done. It records
+    /// none when a class `setUp` raised an exception.
     ///
     /// A target left with nothing is still listed, without tests. Xcode stores
     /// it like that itself when it runs targets in parallel.
@@ -40,7 +47,13 @@ enum LegacyPlaceholders {
         else {
             return target
         }
-        return replacing("tests", of: target) { isWrapper($0) ? withoutEmptyGroups($0) : $0 }
+        return replacing("tests", of: target) { entry in
+            guard isWrapper(entry) else {
+                return entry
+            }
+            let isFiltered = string("name", of: entry) == "Selected tests"
+            return withoutEmptyGroups(entry, removingClasses: isFiltered)
+        }
     }
 
     /// At any depth, like `ParsedGroup.systemFailureGroups`: that group makes the
@@ -59,15 +72,20 @@ enum LegacyPlaceholders {
     }
 
     /// `nil` for a group with no test at any depth. Anything that is not a
-    /// group stays, known or not.
-    private static func withoutEmptyGroups(_ entry: Object) -> Object? {
+    /// group stays, known or not. The wrapper is level 0, the test bundle in it
+    /// level 1, and the classes come below.
+    private static func withoutEmptyGroups(
+        _ entry: Object, level: Int = 0, removingClasses: Bool
+    ) -> Object? {
         guard (entry["_type"] as? Object)?["_name"] as? String == "ActionTestSummaryGroup" else {
             return entry
         }
-        let group = replacing("subtests", of: entry, with: withoutEmptyGroups)
+        let group = replacing("subtests", of: entry) {
+            withoutEmptyGroups($0, level: level + 1, removingClasses: removingClasses)
+        }
         let isEmpty = values("subtests", of: group).isEmpty
             && values("failureSummaries", of: group).isEmpty
-        return isEmpty ? nil : group
+        return isEmpty && (level < 2 || removingClasses) ? nil : group
     }
 
     // MARK: The format's envelopes

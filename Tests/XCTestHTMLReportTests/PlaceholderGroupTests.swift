@@ -25,6 +25,8 @@ final class PlaceholderGroupTests: XCTestCase {
             ]),
             "every Swift Testing suite skipped": group("Selected tests"),
             "a target with no tests": group("All tests"),
+            // Not seen in a bundle.
+            "an empty bundle, unfiltered": group("All tests", [group("App.xctest")]),
         ]
         for (filter, shape) in shapes {
             XCTAssertEqual(try rows(target([shape])), [], filter)
@@ -68,10 +70,27 @@ final class PlaceholderGroupTests: XCTestCase {
 
     // MARK: Something is wrong
 
+    /// The class `setUp` raised an exception. Its tests did not run, and the
+    /// empty class is all Xcode stores about it. Under "Selected tests" it would
+    /// look like a class whose tests were filtered out, and is lost.
+    func testAnEmptyClassInARunWithoutAFilterIsStillReported() throws {
+        for (classes, expected) in [
+            ([group("Raised")], ["Raised"]),
+            (
+                [group("Raised"), group("Ran", [test("Ran/testOne()")])],
+                ["Raised", "Ran/testOne()"]
+            ),
+        ] {
+            XCTAssertEqual(
+                try rows(target([group("All tests", [group("App.xctest", classes)])])), expected
+            )
+        }
+    }
+
     /// The host app crashed, the test bundle did not load, or the run was
     /// cancelled. Xcode records a failure of the target in all of these.
     func testATargetThatCouldNotRunIsLeftAlone() throws {
-        let unrun = group("All tests", [group("App.xctest", [group("Case")])])
+        let unrun = group("Selected tests", [group("App.xctest", [group("Case")])])
         let failure = group(ParsedGroup.systemFailureName, [
             object("ActionTestSummary", ["name": string("App (1) encountered an error")]),
         ])
@@ -97,7 +116,7 @@ final class PlaceholderGroupTests: XCTestCase {
             object("SomeFutureTest", ["identifier": string("Case/testOne()")]),
         ] {
             XCTAssertEqual(
-                try rows(target([group("All tests", [
+                try rows(target([group("Selected tests", [
                     group("App.xctest", [group("Case", [unread])]),
                 ])])),
                 ["Case"]
@@ -109,7 +128,7 @@ final class PlaceholderGroupTests: XCTestCase {
         var failed = group("Case")
         failed["failureSummaries"] = array([object("ActionTestFailureSummary", [:])]) as AnyObject
         XCTAssertEqual(
-            try rows(target([group("All tests", [group("App.xctest", [failed])])])), ["Case"]
+            try rows(target([group("Selected tests", [group("App.xctest", [failed])])])), ["Case"]
         )
     }
 
