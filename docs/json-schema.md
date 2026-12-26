@@ -41,7 +41,7 @@ fields whose type below says "or null".
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `destination` | Destination | The device the run executed on. |
-| `testables` | array of Testable | One entry per test target, in document order. |
+| `testables` | array of Testable | One entry per test target, in document order. A target in which no test ran can be listed with empty `groups` by the legacy reader; the modern reader leaves it out. |
 
 ### Destination
 
