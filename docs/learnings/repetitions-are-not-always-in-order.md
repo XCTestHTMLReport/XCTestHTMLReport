@@ -60,3 +60,19 @@ exactly the gaps it needs. Otherwise the failure counts.
 is what every report takes a test's outcome from. A test for this must build
 its input the way the format writes it: iterations put in order by hand pass
 either way.
+
+**The two modern documents do not list the runs of an argument alike** (#599,
+Xcode 27.1). `activities` has them as they ended. `tests` sorts them by the
+number in `nodeIdentifier`, and runs with the same number stay as they were:
+
+| Repetitions of one `Arguments` node | Same order in both |
+| --- | --- |
+| one argument, numbers 1, 2, 3 | yes |
+| all numbers 0: not repeated, also in a merged bundle | yes |
+| arguments with the same description, repeated | only if they ran in parallel, and then roughly |
+| the same in a `.serialized` suite | after sorting by the `&disc=` of the URL |
+| repeated runs in a merged bundle | no |
+
+Where the order is open, only what happened in a run tells it apart. A warning
+helps there: it is a `Runtime Warning` node beside the messages, and its row in
+the activities looks like a known issue's.

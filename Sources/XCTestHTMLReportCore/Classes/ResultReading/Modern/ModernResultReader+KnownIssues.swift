@@ -88,6 +88,7 @@ extension ModernResultReader {
             // A located message is a real failure, whatever the newer type says.
             marked[index].isKnownIssue = isMessage && node.sourceLocation == nil
                 && other.nodeType == "Expected Failure"
+            marked[index].isKindCertain = isMessage
             marked[index].children = node.children == nil ? nil : children
         }
         return marked

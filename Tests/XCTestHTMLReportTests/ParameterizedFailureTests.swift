@@ -150,11 +150,14 @@ final class ParameterizedFailureTests: XCTestCase {
         )
     }
 
-    // MARK: Private
+    // MARK: Crafted documents
 
     private struct CraftedClient: XCResultToolInvoking {
         let tests: Data
         let activities: Data
+        /// The tests document of the newer schema, which tells known issues from
+        /// failures. Empty where the tool does not have it.
+        let newer: Data
 
         var bundleDescription: String {
             "Crafted.xcresult"
@@ -164,6 +167,10 @@ final class ParameterizedFailureTests: XCTestCase {
             Data()
         }
 
+        func run(_: [String], schemaVersion _: String) throws -> Data {
+            newer
+        }
+
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
             try JSONDecoder().decode(
                 type, from: arguments.contains("activities") ? activities : tests
@@ -171,13 +178,13 @@ final class ParameterizedFailureTests: XCTestCase {
         }
     }
 
-    private typealias JSON = [String: Any]
+    typealias JSON = [String: Any]
 
-    private func node(_ type: String, _ name: String, _ children: [JSON] = []) -> JSON {
+    func node(_ type: String, _ name: String, _ children: [JSON] = []) -> JSON {
         ["nodeType": type, "name": name, "children": children]
     }
 
-    private func argument(
+    func argument(
         _ name: String, _ children: [JSON] = [], result: String? = nil
     ) -> JSON {
         node("Arguments", name, children)
@@ -186,34 +193,36 @@ final class ParameterizedFailureTests: XCTestCase {
 
     /// - Parameter duplicate: Which of the arguments with the same description
     ///   it is of. Xcode numbers them from the second on.
-    private func repetition(
-        _ children: [JSON], result: String = "Failed", duplicate: Int = 0
+    /// - Parameter number: Its number in its own test run.
+    func repetition(
+        _ children: [JSON], result: String = "Failed", duplicate: Int = 0, number: Int? = nil
     ) -> JSON {
         node("Repetition", "Run", children).merging([
             "result": result,
+            "nodeIdentifier": number.map { "\($0)" as Any } ?? NSNull(),
             "nodeIdentifierURL": "test://com.apple.xcode/P/T/S/t(n:)?args=73"
                 + (duplicate == 0 ? "" : "&disc=\(duplicate)"),
         ]) { $1 }
     }
 
     /// Xcode gives the message of a known issue no location of its own.
-    private func message(_ text: String, line: Int? = nil) -> JSON {
+    func message(_ text: String, line: Int? = nil) -> JSON {
         var message = node("Failure Message", text)
         message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
         return message
     }
 
-    private func run(_ values: [String]?, _ activities: [JSON] = []) -> JSON {
+    func run(_ values: [String]?, _ activities: [JSON] = []) -> JSON {
         var run: JSON = ["activities": activities]
         run["arguments"] = values.map { $0.map { ["value": $0] } }
         return run
     }
 
-    private func step(_ title: String, _ start: Int) -> JSON {
+    func step(_ title: String, _ start: Int) -> JSON {
         ["title": title, "startTime": start]
     }
 
-    private func failure(_ title: String, _ start: Int) -> JSON {
+    func failure(_ title: String, _ start: Int) -> JSON {
         step(title, start).merging([
             "isAssociatedWithFailure": true,
             "childActivities": [["title": "", "isAssociatedWithFailure": false]],
@@ -221,42 +230,49 @@ final class ParameterizedFailureTests: XCTestCase {
     }
 
     /// The row of a known issue: not flagged, but with a frame like a failure's.
-    private func known(_ title: String, _ start: Int) -> JSON {
+    func known(_ title: String, _ start: Int) -> JSON {
         failure(title, start).merging(["isAssociatedWithFailure": false]) { $1 }
     }
 
     /// Reads a bundle holding one test with these children and runs.
-    private func reader(
-        children: [JSON], runs: [JSON], result: String = "Failed"
+    ///
+    /// - Parameter hasNewerSchema: Whether the tool can say that no message is
+    ///   a known issue's.
+    func reader(
+        children: [JSON], runs: [JSON], result: String = "Failed", hasNewerSchema: Bool = false
     ) throws -> ModernResultReader {
         let test = node("Test Case", "t(n:)", children)
             .merging(["nodeIdentifier": "S/t(n:)", "result": result]) { $1 }
         let plan = node("Test Plan", "P", [
             node("Unit test bundle", "B", [node("Test Suite", "S", [test])]),
         ])
+        let tests = try JSONSerialization.data(withJSONObject: [
+            "devices": [["deviceId": "D"]], "testNodes": [plan],
+        ])
         return try ModernResultReader(
             client: CraftedClient(
-                tests: JSONSerialization.data(withJSONObject: [
-                    "devices": [["deviceId": "D"]], "testNodes": [plan],
-                ]),
-                activities: JSONSerialization.data(withJSONObject: ["testRuns": runs])
+                tests: tests,
+                activities: JSONSerialization.data(withJSONObject: ["testRuns": runs]),
+                newer: hasNewerSchema ? tests : Data()
             ),
             payloadStore: nil,
             faultCollector: FaultCollector()
         )
     }
 
-    private func read(
-        children: [JSON], runs: [JSON], result: String = "Failed"
+    func read(
+        children: [JSON], runs: [JSON], result: String = "Failed", hasNewerSchema: Bool = false
     ) throws -> ParsedIteration {
-        let parsed = try reader(children: children, runs: runs, result: result).read()
+        let parsed = try reader(
+            children: children, runs: runs, result: result, hasNewerSchema: hasNewerSchema
+        ).read()
         let suite = try XCTUnwrap(parsed?.runs.first?.testables.first?.groups.first)
         let testCase = try XCTUnwrap(suite.allTestCases.first)
         XCTAssertEqual(testCase.iterations.count, 1)
         return try XCTUnwrap(testCase.iterations.first)
     }
 
-    private func describe(_ rows: [ParsedActivity]) -> [String] {
+    func describe(_ rows: [ParsedActivity]) -> [String] {
         rows.map { ($0.isFailure ? "! " : "") + $0.title }
     }
 }
