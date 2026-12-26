@@ -59,8 +59,19 @@ class ResultFile {
         file.getInvocationRecord()
     }
 
+    /// The stored test plan, without the groups that stand for no test: see
+    /// `LegacyPlaceholders`, which needs the JSON XCResultKit would read. When
+    /// the tool does not give it, XCResultKit reads the plan itself.
     func getTestPlanRunSummaries(id: String) -> ActionTestPlanRunSummaries? {
-        file.getTestPlanRunSummaries(id: id)
+        guard
+            let data = try? toolClient.runUnversioned(
+                ["get", "--legacy", "--id", id, "--format", "json"]
+            ),
+            let plan = try? JSONSerialization.jsonObject(with: data) as? [String: AnyObject]
+        else {
+            return file.getTestPlanRunSummaries(id: id)
+        }
+        return ActionTestPlanRunSummaries(LegacyPlaceholders.removed(from: plan))
     }
 
     func getActionTestSummary(id: String) -> ActionTestSummary? {

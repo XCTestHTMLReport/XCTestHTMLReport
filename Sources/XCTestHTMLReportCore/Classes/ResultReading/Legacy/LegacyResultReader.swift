@@ -103,8 +103,12 @@ struct LegacyResultReader: ResultReader {
     ///
     /// Xcode writes "All tests" / "Selected tests" for the XCTest half of a
     /// target even when it has none. The report counts a childless group as a
-    /// test, so beside tests that did run it would be one too many (#586). With
-    /// no such tests the placeholder stays, as before.
+    /// test, so beside tests that did run it would be one too many (#586).
+    ///
+    /// `LegacyPlaceholders` has already taken out the ones known to stand for
+    /// no test. What is still childless here belongs to a target that could not
+    /// run, or held something that could not be read. With no tests beside it,
+    /// it stays.
     static func droppingEmptyWrappers(
         beside cases: [ParsedNode], in groups: [ParsedGroup]
     ) -> [ParsedNode] {
