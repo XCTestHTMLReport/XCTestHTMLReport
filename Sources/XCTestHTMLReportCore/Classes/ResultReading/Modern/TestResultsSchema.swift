@@ -65,7 +65,7 @@ struct TestNode: Decodable {
     /// `--schema-version 0.1.0` as well, so the pin does not shield a reader
     /// from it. Present on assertion failures only: skip reasons and expected
     /// failures carried no prefix before and carry no location now.
-    struct SourceLocation: Decodable {
+    struct SourceLocation: Decodable, Equatable {
         /// Absolute, as recorded on the machine that ran the tests.
         let filePath: String?
         let lineNumber: Int?
@@ -79,7 +79,14 @@ struct TestNode: Decodable {
     let durationInSeconds: Double?
     let details: String?
     let sourceLocation: SourceLocation?
-    let children: [TestNode]?
+    var children: [TestNode]?
+    /// Not in the document: set by `markingKnownIssues(in:)`.
+    var isKnownIssue = false
+
+    private enum CodingKeys: CodingKey {
+        case name, nodeType, nodeIdentifier, nodeIdentifierURL, result, durationInSeconds, details,
+             sourceLocation, children
+    }
 }
 
 // MARK: - TestActivities
@@ -87,6 +94,7 @@ struct TestNode: Decodable {
 struct TestActivities: Decodable {
     struct TestRun: Decodable {
         let device: TestResultsDevice?
+        let testPlanConfiguration: TestPlanConfiguration?
         /// Absent for a test that takes no arguments.
         let arguments: [ActivityArgument]?
         let activities: [ActivityNode]?
@@ -97,6 +105,13 @@ struct TestActivities: Decodable {
     /// Optional for the same reason as `TestResultsTests.testNodes`: an
     /// omitted key must decode, not throw.
     let testRuns: [TestRun]?
+}
+
+// MARK: - TestPlanConfiguration
+
+struct TestPlanConfiguration: Decodable {
+    /// The `nodeIdentifier` of its `Test Plan Configuration` nodes.
+    let configurationId: String?
 }
 
 // MARK: - ActivityArgument

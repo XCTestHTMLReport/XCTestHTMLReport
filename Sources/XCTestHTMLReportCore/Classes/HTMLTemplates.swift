@@ -2683,6 +2683,27 @@ struct HTMLTemplates
       return parseInt(row.getAttribute('data-runs'), 10) || 1;
     }
 
+    // Shows or hides a row together with its tail screenshots. They are emitted
+    // *between* rows rather than inside one (A2), so they are siblings the
+    // row's own `display` does not reach. Left behind, a filtered-out test
+    // leaves its screenshots in the tree with no row to belong to — 200px
+    // pictures of a test the reader asked not to see — and a row the digest
+    // jump reveals comes back without them (#585).
+    //
+    // A loop, not one sibling: `TestScreenshotFlow` emits the *last three*
+    // screenshots of a test (`suffix(tailCount)`), so a test with several
+    // is preceded by several. The synthetic fixture has such a row, which
+    // is why the gate on this counts every tail rather than the first.
+    function setRowShown(row, shown) {
+      var display = shown ? 'block' : 'none';
+      row.style.display = display;
+      var tail = row.previousElementSibling;
+      while (tail && tail.classList.contains('screenshot-tail')) {
+        tail.style.display = display;
+        tail = tail.previousElementSibling;
+      }
+    }
+
     function applyTestFilters(view) {
       if (!view) {
         return;
@@ -2692,22 +2713,7 @@ struct HTMLTemplates
           rows = filterableRows(view);
       for (var i = 0; i < rows.length; i++) {
         var shown = rowMatches(rows[i], status, query);
-        rows[i].style.display = shown ? 'block' : 'none';
-        // A test's tail screenshots are emitted *between* rows rather than
-        // inside one (A2), so they are siblings the row's own `display` does
-        // not reach. Left behind, a filtered-out test leaves its screenshots in
-        // the tree with no row to belong to — 200px pictures of a test the
-        // reader asked not to see.
-        //
-        // A loop, not one sibling: `TestScreenshotFlow` emits the *last three*
-        // screenshots of a test (`suffix(tailCount)`), so a test with several
-        // is preceded by several. The synthetic fixture has such a row, which
-        // is why the gate on this counts every tail rather than the first.
-        var tail = rows[i].previousElementSibling;
-        while (tail && tail.classList.contains('screenshot-tail')) {
-          tail.style.display = shown ? 'block' : 'none';
-          tail = tail.previousElementSibling;
-        }
+        setRowShown(rows[i], shown);
       }
       hideSummaryGroupsIfNeeded(view);
       countExecutionsOnScreen(view);
@@ -2922,7 +2928,7 @@ struct HTMLTemplates
       // filter the reader chose — the nearest suite alone is not enough, since
       // the group pass also hides a parent suite, and the target's block, once
       // everything inside has gone.
-      row.style.display = 'block';
+      setRowShown(row, true);
       var ancestor = row.parentElement;
       while (ancestor && !ancestor.classList.contains('tests')) {
         if (ancestor.classList.contains('test-summary-group')
@@ -2959,7 +2965,32 @@ struct HTMLTemplates
         selectListItem(listItem);
       }
       row.scrollIntoView({ block: 'start' });
+      jumpedRow = row;
     }
+
+    // Screenshots in front of the row may still be loading when the jump
+    // scrolls, and each takes up its height only once it has. Where the row
+    // could not reach the top of the pane nothing holds it in place, so they
+    // would push it out of view: scroll to it again as each one arrives.
+    //
+    // Only until the reader does anything at all; from then on the page is
+    // theirs. Everything here listens in the capture phase: an image's `load`
+    // does not bubble, and the click that makes a jump has to forget the
+    // previous row before `digestJump` remembers the next.
+    var jumpedRow = null;
+    ['wheel', 'pointerdown', 'keydown', 'click', 'input'].forEach(function (type) {
+      document.addEventListener(type, function () {
+        jumpedRow = null;
+      }, { capture: true, passive: true });
+    });
+    ['load', 'error'].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        if (jumpedRow && e.target.tagName === 'IMG'
+            && jumpedRow.compareDocumentPosition(e.target) & Node.DOCUMENT_POSITION_PRECEDING) {
+          jumpedRow.scrollIntoView({ block: 'start' });
+        }
+      }, true);
+    });
 
     // Going through selectDevice rather than toggling the classes here keeps
     // one definition of what \"active\" means — including switching the log

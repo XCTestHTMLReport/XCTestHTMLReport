@@ -5,12 +5,17 @@ removed it in `deinit`. In process that works. Run through the CLI, every
 report left the directory in `$TMPDIR`, on a clean run and on one that exits 3,
 because the provider was still alive when the process ended.
 
-`ModernPayloadStore` removes its export directory in `deinit`, and on
-2026-12-23 each modern run, debug or release, left a full copy of the bundle's
-attachments behind.
+`ModernPayloadStore` had the same mistake: until #565 each modern run left a
+full copy of the bundle's attachments behind. `Summary` now removes the export
+in a `defer`, once the bundle's runs are built.
 
 **Remove a temporary file in the scope that made it, with `defer`.** If it has
 to outlive a scope, remove it explicitly before `run()` returns or throws. Test
 the cleanup through the built `xchtmlreport`, as
 `testRunLeavesNoStagingDirectoryWhetherOrNotItSucceeds` does: a unit test that
 releases the object proves nothing about the exit.
+
+A `defer` does not run when a signal or a crash ends the tool, so such a run
+still leaves its export behind. #624 tried signal handlers for that and took
+them out: started with the signal blocked, as a parent on a dispatch thread
+does, the tool hung until `SIGKILL`.

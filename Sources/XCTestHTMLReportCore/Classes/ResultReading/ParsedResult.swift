@@ -346,6 +346,12 @@ public struct ParsedActivity {
     public let start: Date?
     public let attachments: [ParsedAttachment]
     public let subActivities: [ParsedActivity]
+    /// True for a failure row that is the message of a known issue
+    /// (`XCTExpectFailure`, `withKnownIssue`) of a test that also really
+    /// failed. JUnit does not write it as a `<failure>` (#598). Internal, and
+    /// not in `--json`. Only the modern reader needs it: the legacy format
+    /// lists known issues apart from the failures.
+    var isKnownIssue = false
 
     /// Interleaves an iteration's failure rows among its top-level activities.
     ///

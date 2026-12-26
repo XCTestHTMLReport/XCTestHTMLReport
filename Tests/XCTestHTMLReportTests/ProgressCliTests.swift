@@ -11,10 +11,6 @@
 import XCTest
 
 final class ProgressCliTests: XCTestCase {
-    private var testResultsUrl: URL? {
-        Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
-    }
-
     /// Every label the reporter can emit. The silence assertions below check
     /// the whole set rather than one sample: a leak through any other phase
     /// would otherwise pass unnoticed, which is the failure mode a negative
@@ -46,7 +42,7 @@ final class ProgressCliTests: XCTestCase {
 
     /// The guarantee for every existing script and CI job: nothing new appears.
     func testRedirectedRunEmitsNoProgress() throws {
-        let url = try XCTUnwrap(testResultsUrl)
+        let url = try scratchFixture("TestResults")
 
         let (status, _, stderr) = try xchtmlreportCmd(args: ["-r", url.path])
 
@@ -55,7 +51,7 @@ final class ProgressCliTests: XCTestCase {
     }
 
     func testProgressFlagForcesPhaseLinesOntoStderr() throws {
-        let url = try XCTUnwrap(testResultsUrl)
+        let url = try scratchFixture("TestResults")
 
         let (status, _, stderr) = try xchtmlreportCmd(args: ["-r", url.path, "--progress"])
 
@@ -74,7 +70,7 @@ final class ProgressCliTests: XCTestCase {
     /// The whole reason progress is on stderr: `xchtmlreport ... | xargs open`
     /// has to keep working.
     func testProgressNeverReachesStdout() throws {
-        let url = try XCTUnwrap(testResultsUrl)
+        let url = try scratchFixture("TestResults")
 
         let (status, stdout, _) = try xchtmlreportCmd(args: ["-r", url.path, "--progress"])
 
@@ -88,7 +84,7 @@ final class ProgressCliTests: XCTestCase {
     }
 
     func testQuietSilencesEvenForcedProgress() throws {
-        let url = try XCTUnwrap(testResultsUrl)
+        let url = try scratchFixture("TestResults")
 
         let (status, _, stderr) = try xchtmlreportCmd(
             args: ["-r", url.path, "--progress", "--quiet"]

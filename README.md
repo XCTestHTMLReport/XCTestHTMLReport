@@ -273,7 +273,8 @@ avoid:
 - **Failure title prefixes.** Legacy renders
   `Assertion Failure at File.swift:12:message`; modern renders
   `File.swift:12: message` — the new format pre-joins the string and drops
-  the issue type.
+  the issue type. A failure recorded without a file, such as a crash, has no
+  location on either: `Assertion Failure: message` and `message`.
 - **Wrapper groups.** Legacy nests two extra levels
   (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
   format does not have. The HTML report draws neither, on either reader; they

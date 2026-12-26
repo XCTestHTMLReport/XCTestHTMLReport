@@ -74,9 +74,9 @@ struct ModernResultReader: ResultReader {
 
     func read() -> ParsedResult? {
         do {
-            let tests = try client.json(
+            let tests = try markingKnownIssues(in: client.json(
                 ["get", "test-results", "tests"], as: TestResultsTests.self
-            )
+            ))
 
             // A decodable document that yields no destinations is a failed
             // read, not an empty result. Returning `ParsedResult(runs: [])`
@@ -220,8 +220,8 @@ struct ModernResultReader: ResultReader {
             ? nil : activitiesDocument(for: node, testID: testID)
 
         let iterations: [ParsedIteration]
-        if repetitions.isEmpty, !argumentSets.isEmpty {
-            iterations = [addingArgumentRuns(
+        if repetitions.isEmpty, !argumentSets.isEmpty || !Self.configurations(of: node).isEmpty {
+            iterations = [addingRuns(
                 document?.testRuns ?? [],
                 of: node,
                 to: parseIteration(node, number: nil, nodes: [])
@@ -298,12 +298,6 @@ struct ModernResultReader: ResultReader {
             return false
         }
         return name == "First Run" || name.hasPrefix("Retry ")
-    }
-
-    private func failureMessages(of node: TestNode) -> [String] {
-        (node.children ?? [])
-            .filter { $0.nodeType == "Failure Message" }
-            .compactMap(Self.failureText)
     }
 
     /// One repetition's activities, read out of the test's single document.

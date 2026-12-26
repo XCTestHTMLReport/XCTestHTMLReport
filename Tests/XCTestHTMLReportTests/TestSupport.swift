@@ -8,6 +8,7 @@
 import class Foundation.Bundle
 import SwiftSoup
 import XCTest
+@testable import XCTestHTMLReportCore
 
 func XCTAssertContains(
     _ targetCosure: @autoclosure () throws -> String,
@@ -66,7 +67,15 @@ extension String {
 }
 
 extension Bundle {
+    /// Every fixture is looked up through here, so this is also where their
+    /// databases are built: see `buildFixtureDatabases(in:)`.
     static let testBundle: Bundle = {
+        let bundle = resourceBundle
+        buildFixtureDatabases(in: bundle)
+        return bundle
+    }()
+
+    private static var resourceBundle: Bundle {
         #if compiler(>=5.7)
             // Fixed in Xcode 14 beta 4
             return Bundle.module
@@ -79,10 +88,76 @@ extension Bundle {
                     .bundlePath + "/../XCTestHTMLReport_XCTestHTMLReportTests.bundle"
             )!
         #endif
-    }()
+    }
+}
+
+/// Builds the `database.sqlite3` of every fixture that has none yet.
+///
+/// A test run does not write that file: `xcresulttool` builds it inside the
+/// bundle on the first read. Under `swift test --parallel` the first reads come
+/// from several processes at once, and all but one of them fail because the
+/// file is there by the time they move theirs into place. So one process builds
+/// it, holding a lock on the fixture's `Info.plist`, and the others wait.
+///
+/// A fixture that cannot be read is left for the tests that read it to report.
+private func buildFixtureDatabases(in bundle: Bundle) {
+    for fixture in bundle.urls(forResourcesWithExtension: "xcresult", subdirectory: nil) ?? [] {
+        let database = fixture.appendingPathComponent("database.sqlite3").path
+        guard !FileManager.default.fileExists(atPath: database) else {
+            continue
+        }
+        let lock = open(fixture.appendingPathComponent("Info.plist").path, O_RDONLY | O_CLOEXEC)
+        guard lock >= 0 else {
+            continue
+        }
+        // Closing the file releases the lock.
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX) == 0, !FileManager.default.fileExists(atPath: database) else {
+            continue
+        }
+        _ = try? XCResultToolClient(bundleURL: fixture).run(["get", "test-results", "summary"])
+    }
+}
+
+/// Copies a fixture bundle without anything this tool wrote into it.
+///
+/// The fixtures are shared by every test, and `swift test --parallel` runs each
+/// test in a process of its own. Tests that render a fixture in place leave
+/// payloads and logs at the top of the bundle, and replace them as they go: a
+/// plain `copyItem` fails when one vanishes under it, and otherwise hands the
+/// copy exports its own run never made.
+func copyFixture(at source: URL, to destination: URL) throws {
+    let fileManager = FileManager.default
+    try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+    for name in ["Info.plist", "Data", "database.sqlite3"] {
+        let item = source.appendingPathComponent(name)
+        // `xcresulttool` builds the database on the first read of a bundle, so
+        // one that has never been read has none, and a copy can do without.
+        if name == "database.sqlite3", !fileManager.fileExists(atPath: item.path) {
+            continue
+        }
+        try fileManager.copyItem(at: item, to: destination.appendingPathComponent(name))
+    }
 }
 
 extension XCTestCase {
+    /// A copy of a fixture bundle in a directory of its own, removed when the
+    /// test ends. Use it for any run that writes: without `-o` the tool puts
+    /// `index.html` beside the bundle, and `-z` replaces images inside it, so
+    /// two tests doing that to the shared fixture break each other (#580).
+    func scratchFixture(_ resource: String) throws -> URL {
+        let source = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: resource, withExtension: "xcresult"),
+            "\(resource).xcresult not found; run ./prepareTestResults.sh"
+        )
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-fixture-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let copy = root.appendingPathComponent(source.lastPathComponent)
+        try copyFixture(at: source, to: copy)
+        return copy
+    }
+
     /// Returns path to the built products directory.
     var productsDirectory: URL {
         #if os(macOS)

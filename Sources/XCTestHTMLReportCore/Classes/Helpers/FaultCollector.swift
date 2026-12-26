@@ -15,6 +15,10 @@ public struct Fault: Equatable {
         /// are in the report. Usually an unreadable, truncated, or
         /// non-`.xcresult` path.
         case missingInvocationRecord
+        /// The stored test plan of one run could not be read, so that run is
+        /// not in the report while the bundle's other runs are (#606). A bundle
+        /// with no readable run at all is a `missingInvocationRecord`.
+        case missingTestPlan
         /// An attachment survived parsing but resolved to no content, so the
         /// report references it with nothing behind it. Found by
         /// `Summary.validate()` after the model is assembled, which catches

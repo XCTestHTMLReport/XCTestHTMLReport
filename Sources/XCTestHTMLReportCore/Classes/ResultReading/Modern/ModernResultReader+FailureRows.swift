@@ -82,12 +82,12 @@ extension ModernResultReader {
     ///
     /// - Parameter nodes: The test's top-level activities.
     func joiningFailureMessages(
-        _ messages: [String],
+        _ messages: [FailureMessage],
         into nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
         guard status != .expectedFailure else {
-            let isHidden = expectedFailureRows(named: messages, in: nodes)
+            let isHidden = expectedFailureRows(named: messages.map(\.text), in: nodes)
             return nodes
                 .filter { !isHidden($0) }
                 .map { parseActivity(pruning: $0, hiding: isHidden) }
@@ -164,7 +164,7 @@ extension ModernResultReader {
     /// - Parameter nodes: The top-level activities `joined` was read from.
     func removingExpectedFailures(
         from joined: [ParsedActivity],
-        messages: [String],
+        messages: [FailureMessage],
         nodes: [ActivityNode],
         status: ParsedStatus
     ) -> [ParsedActivity] {
@@ -283,7 +283,7 @@ extension ModernResultReader {
     }
 
     private func mergingFailureMessages(
-        _ messages: [String],
+        _ messages: [FailureMessage],
         into activities: [ParsedActivity]
     ) -> [ParsedActivity] {
         guard !messages.isEmpty else {
@@ -302,20 +302,21 @@ extension ModernResultReader {
         }
         collect(activities, [])
 
-        var retitles: [[Int]: String] = [:]
+        var retitles: [[Int]: FailureMessage] = [:]
         var appended: [ParsedActivity] = []
         for message in messages {
             if let match = candidates.first(where: {
-                retitles[$0.path] == nil && message.hasSuffix($0.title)
+                retitles[$0.path] == nil && message.text.hasSuffix($0.title)
             }) {
                 retitles[match.path] = message
             } else {
                 appended.append(ParsedActivity(
-                    title: message,
+                    title: message.text,
                     isFailure: true,
                     start: nil,
                     attachments: [],
-                    subActivities: []
+                    subActivities: [],
+                    isKnownIssue: message.isKnownIssue
                 ))
             }
         }
@@ -324,11 +325,12 @@ extension ModernResultReader {
             activities.enumerated().map { index, activity in
                 let path = prefix + [index]
                 return ParsedActivity(
-                    title: retitles[path] ?? activity.title,
+                    title: retitles[path]?.text ?? activity.title,
                     isFailure: activity.isFailure,
                     start: activity.start,
                     attachments: activity.attachments,
-                    subActivities: rebuild(activity.subActivities, path)
+                    subActivities: rebuild(activity.subActivities, path),
+                    isKnownIssue: retitles[path]?.isKnownIssue ?? false
                 )
             }
         }

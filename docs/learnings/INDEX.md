@@ -21,10 +21,12 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [The legacy run-log shape follows the writing Xcode](legacy-run-log-follows-the-writing-xcode.md) — cross bundle writer and reader before blaming either
 - [Repetitions are not always in run order](repetitions-are-not-always-in-order.md) — no simple last attempt in merged bundles; the kind of run decides what a failure means
 - [Test identifiers leave out the target](test-identifiers-leave-out-the-target.md) — two targets can share one; the URL tells them apart, from Xcode 16.3 on
+- [The pinned schema writes a known issue as a failure](known-issues-look-like-failures.md) — only 0.2.0 and later tells them apart; do not infer it from 0.1.0
 - [Exact pass/fail splits are not assertable](generated-fixture-counts-are-not-exact.md) — assert what the sample sources determine
 - [`HTMLTemplates.swift` is hand-maintained](html-templates-is-hand-maintained.md) — reformatting it changes every report
 - [SwiftSoup reuses source bytes](swiftsoup-reuses-source-bytes.md) — an edited and an untouched document serialize differently
 - [Benchmark against the last release](benchmark-against-the-last-release.md) — 4.0 serialised reads 3.0.0 ran concurrently, and main-vs-main never showed it
+- [Parallel tests share the fixtures](parallel-tests-share-the-fixtures.md) — copy a bundle before a run that writes, and never assert on all of the temporary directory
 - [Everything in a result bundle belongs to Xcode](the-bundle-belongs-to-xcode.md) — delete only files this tool wrote, never what the report merely does not link
 - [`deinit` does not run at exit](deinit-does-not-run-at-exit.md) — remove temporary files with `defer`, and test it through the CLI
 

@@ -128,7 +128,7 @@ final class LogFaultReportingTests: XCTestCase {
         let bundle = scratch.appendingPathComponent("SanityResults.xcresult")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: scratch) }
-        try FileManager.default.copyItem(at: source, to: bundle)
+        try copyFixture(at: source, to: bundle)
 
         let reference = try XCTUnwrap(
             LegacyResultReader(file: ResultFile(url: bundle, faultCollector: FaultCollector()))

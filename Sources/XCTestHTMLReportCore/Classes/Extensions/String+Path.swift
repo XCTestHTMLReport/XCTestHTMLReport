@@ -9,8 +9,10 @@
 import Foundation
 
 public extension String {
+    /// Empty for an empty path, which `URL(fileURLWithPath:)` would resolve to
+    /// the current directory (#607).
     func lastPathComponent() -> String {
-        URL(fileURLWithPath: self).lastPathComponent
+        isEmpty ? "" : URL(fileURLWithPath: self).lastPathComponent
     }
 
     func dropLastPathComponent() -> String {

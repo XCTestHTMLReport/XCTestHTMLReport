@@ -3,12 +3,7 @@ import SwiftSoup
 import XCTest
 
 final class CliTests: XCTestCase {
-    var testResultsUrl: URL? {
-        Bundle.testBundle
-            .url(forResource: "TestResults", withExtension: "xcresult")
-    }
-
-    var retryResultsUrl: URL? {
+    private var retryResultsUrl: URL? {
         Bundle.testBundle
             .url(forResource: "RetryResults", withExtension: "xcresult")
     }
@@ -20,12 +15,13 @@ final class CliTests: XCTestCase {
     /// and 0 on others. Repeat the run so a reintroduced race is caught rather
     /// than sampled away.
     func testRetryBundleWithSharedPayloadRefsExitsZero() throws {
-        guard let retryResultsUrl else {
+        guard retryResultsUrl != nil else {
             throw XCTSkip("RetryResults.xcresult not found, this likely means Xcode < 13.0")
         }
+        let bundle = try scratchFixture("RetryResults")
 
         for attempt in 1 ... 5 {
-            let (status, _, maybeStdErr) = try xchtmlreportCmd(args: [retryResultsUrl.path])
+            let (status, _, maybeStdErr) = try xchtmlreportCmd(args: [bundle.path])
             XCTAssertEqual(
                 status, 0,
                 "attempt \(attempt) exited \(status). stderr:\n\(maybeStdErr ?? "")"
@@ -54,7 +50,7 @@ final class CliTests: XCTestCase {
     }
 
     func assertAttachmentsExist(extraArgs: [String] = []) throws {
-        let testResultsUrl = try XCTUnwrap(testResultsUrl)
+        let testResultsUrl = try scratchFixture("TestResults")
         let defaultArgs = ["-r", testResultsUrl.path]
         let document = try parseReportDocument(xchtmlreportArgs: defaultArgs + extraArgs)
         let reportDir = testResultsUrl.deletingLastPathComponent()
@@ -108,7 +104,7 @@ final class CliTests: XCTestCase {
     }
 
     func testLenientFlagIsAccepted() throws {
-        let testResultsUrl = try XCTUnwrap(testResultsUrl)
+        let testResultsUrl = try scratchFixture("TestResults")
         let (status, maybeStdOut, _) = try xchtmlreportCmd(
             args: ["--lenient", testResultsUrl.path]
         )
@@ -119,13 +115,9 @@ final class CliTests: XCTestCase {
     }
 
     func testUnreadableBundleExitsNonZeroWithFaultSummary() throws {
-        let bogus = NSTemporaryDirectory() + "/DoesNotExist.xcresult"
-        try? FileManager.default.createDirectory(
-            atPath: bogus, withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(atPath: bogus) }
+        let bogus = try makeEmptyBundle()
 
-        let (status, maybeStdOut, maybeStdErr) = try xchtmlreportCmd(args: [bogus])
+        let (status, maybeStdOut, maybeStdErr) = try xchtmlreportCmd(args: [bogus.path])
 
         XCTAssertEqual(status, 3, "Faults must produce exit code 3")
         let combined = (maybeStdOut ?? "") + (maybeStdErr ?? "")
@@ -133,15 +125,18 @@ final class CliTests: XCTestCase {
     }
 
     func testUnreadableBundleExitsZeroUnderLenient() throws {
-        let bogus = NSTemporaryDirectory() + "/DoesNotExistLenient.xcresult"
-        try? FileManager.default.createDirectory(
-            atPath: bogus, withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(atPath: bogus) }
+        let bogus = try makeEmptyBundle()
 
-        let (status, _, _) = try xchtmlreportCmd(args: ["--lenient", bogus])
+        let (status, _, _) = try xchtmlreportCmd(args: ["--lenient", bogus.path])
 
         XCTAssertEqual(status, 0, "--lenient restores 2.x exit behaviour")
+    }
+
+    /// A bundle that exists and holds nothing, so it cannot be read.
+    private func makeEmptyBundle() throws -> URL {
+        let bundle = try makeScratchDirectory().appendingPathComponent("Empty.xcresult")
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        return bundle
     }
 
     /// A scratch directory unique to the calling test, removed when it ends.
@@ -171,7 +166,7 @@ final class CliTests: XCTestCase {
     /// `write(toFile:)`, surfacing as `The file "index.html" doesn't exist.`
     /// A missing output directory is created, like every comparable CLI does.
     func testNonexistentNestedOutputDirectoryIsCreated() throws {
-        let testResultsUrl = try XCTUnwrap(testResultsUrl)
+        let testResultsUrl = try scratchFixture("TestResults")
         let output = try makeScratchDirectory()
             .appendingPathComponent("nested/report/dir")
 
@@ -197,7 +192,7 @@ final class CliTests: XCTestCase {
     /// fault (exit 3).
     func testUnwritableOutputDirectoryFailsFastNamingThePath() throws {
         try XCTSkipIf(getuid() == 0, "root bypasses directory permissions")
-        let testResultsUrl = try XCTUnwrap(testResultsUrl)
+        let testResultsUrl = try scratchFixture("TestResults")
 
         let readOnly = try makeScratchDirectory().appendingPathComponent("read-only")
         try FileManager.default.createDirectory(

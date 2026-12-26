@@ -147,7 +147,7 @@ private extension UnreadableAttemptTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let bundle = directory.appendingPathComponent("RetryResults.xcresult")
-        try FileManager.default.copyItem(at: fixture, to: bundle)
+        try copyFixture(at: fixture, to: bundle)
 
         let file = ResultFile(url: bundle, faultCollector: FaultCollector())
         let record = try XCTUnwrap(file.getInvocationRecord())

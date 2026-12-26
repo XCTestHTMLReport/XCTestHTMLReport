@@ -27,9 +27,16 @@ protocol PayloadProviding {
     /// same name — see `Run.init`.
     func exportLogs(reference: String, fileName: String) -> URL?
     func exportLogsData(reference: String) -> Data?
+    /// Removes whatever the provider keeps in the temporary directory between
+    /// calls. Call it once the bundle's runs are built: they hold every payload
+    /// they need, as bytes or as a file in the bundle.
+    func removeTemporaryFiles()
 }
 
 extension PayloadProviding {
+    /// Most providers keep nothing between calls.
+    func removeTemporaryFiles() {}
+
     func exportPayloadContent(
         reference: String,
         renderingMode: Summary.RenderingMode,
