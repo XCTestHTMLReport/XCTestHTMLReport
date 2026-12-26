@@ -102,6 +102,59 @@ extension ModernResultReader {
         )
     }
 
+    /// The identifiers that name more than one test. An identifier leaves the
+    /// target out, so the same test in two targets has the same one (#591).
+    ///
+    /// Counted by URL, not by node: with several destinations the walk visits
+    /// each node once per destination, and that is still one test.
+    static func sharedIdentifiers(in nodes: [TestNode]) -> Set<String> {
+        var urls: [String: Set<String>] = [:]
+        for node in nodes {
+            if let identifier = node.nodeIdentifier, let url = node.nodeIdentifierURL {
+                urls[identifier, default: []].insert(url)
+            }
+        }
+        return Set(urls.filter { $0.value.count > 1 }.keys)
+    }
+
+    /// What to pass as `--test-id` for a test: its identifier, or its URL,
+    /// which names the target, where the tool would refuse the identifier as
+    /// ambiguous.
+    ///
+    /// Not the URL every time, because `--test-id` only takes one from Xcode
+    /// 16.3 on. An older one still reads every test with a name of its own.
+    static func testID(of node: TestNode, sharedIdentifiers: Set<String>) -> String {
+        let identifier = node.nodeIdentifier ?? ""
+        guard sharedIdentifiers.contains(identifier) else {
+            return identifier
+        }
+        return node.nodeIdentifierURL ?? identifier
+    }
+
+    /// Asks for a test's activities, and once more by its URL if the tool
+    /// refuses the identifier.
+    ///
+    /// `sharedIdentifiers` knows only the tests in the tree. An identifier can
+    /// also be shared with a test of another test plan, which the tree leaves
+    /// out (#609). The tool also does not find some names with accents, which
+    /// a URL spells in ASCII.
+    func queryActivities(testID: String, retryingWith url: String?) throws -> TestActivities {
+        func query(_ testID: String) throws -> TestActivities {
+            try client.json(
+                ["get", "test-results", "activities", "--test-id", testID],
+                as: TestActivities.self
+            )
+        }
+        do {
+            return try query(testID)
+        } catch let refusal as XCResultToolError {
+            guard case .executionFailed = refusal, let url, url != testID else {
+                throw refusal
+            }
+            return try query(url)
+        }
+    }
+
     /// A test's repetitions add up, as in `TestCase.duration`.
     private static func duration(of node: ParsedNode) -> TimeInterval {
         switch node {

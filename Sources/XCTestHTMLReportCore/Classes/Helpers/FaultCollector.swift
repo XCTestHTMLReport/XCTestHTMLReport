@@ -38,6 +38,11 @@ public struct Fault: Equatable {
         /// in the report with no activities. A genuine read failure, distinct
         /// from a backend that structurally cannot provide a field.
         case missingActivities
+        /// The bundle has more tests than the modern reader was given, so some
+        /// are not in the report at all. Seen on bundles merged from runs of
+        /// different test plans (#609). Also recorded when the count that would
+        /// show it cannot be read.
+        case missingTests
         /// XCResultKit could not produce an attachment's payload, or the
         /// exported file could not be moved into the bundle. The attachment is
         /// missing from the report.

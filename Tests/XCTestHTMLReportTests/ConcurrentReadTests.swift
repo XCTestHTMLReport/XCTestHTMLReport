@@ -85,6 +85,12 @@ final class ConcurrentReadTests: XCTestCase {
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            if arguments.contains("summary") {
+                let count = ConcurrentReadTests.identifiers.count
+                return try JSONDecoder().decode(
+                    type, from: Data(#"{"totalTestCount":\#(count)}"#.utf8)
+                )
+            }
             guard arguments.contains("activities") else {
                 return try JSONDecoder().decode(
                     type,

@@ -280,6 +280,11 @@ avoid:
   format does not have. The HTML report draws neither, on either reader; they
   appear in `--json` output only.
 
+One difference is not cosmetic. In a bundle merged from runs of different test
+plans, `xcresulttool` lists the tests of only one plan, so the modern reader
+cannot show the others. The run then exits 3 and says how many tests are missing.
+The legacy reader shows them all.
+
 Measured durations can differ too: usually by no more than about a millisecond
 per run of a test, but by far more for a bundle with results from several devices
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
