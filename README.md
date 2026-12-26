@@ -294,7 +294,9 @@ cannot show the others. The run then exits 3 and says how many tests are missing
 The legacy reader shows them all.
 
 Measured durations can differ too: usually by no more than about a millisecond
-per run of a test, but by far more for a bundle with results from several devices
+per run of a test, but by more for a bundle with several test plan
+configurations, or from one Mac tested as both arm64 and x86_64, where the modern
+reader reports an average
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing

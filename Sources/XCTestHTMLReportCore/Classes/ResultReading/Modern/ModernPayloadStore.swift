@@ -52,6 +52,16 @@ final class ModernPayloadStore: PayloadProviding {
         return fileNamesByUUID[uuid]
     }
 
+    /// Whether the bundle's attachments were exported and this one was not. That
+    /// is so if Xcode left it out on purpose (#614), but also if its payload is
+    /// missing from the bundle. A failed export left nothing out: it is a fault.
+    func leftOut(uuid: String) -> Bool {
+        ensureExported()
+        lock.lock()
+        defer { lock.unlock() }
+        return exportDirectory != nil && fileNamesByUUID[uuid] == nil
+    }
+
     func exportPayload(reference: String, fileName: String?) -> URL? {
         guard let source = sourceURL(for: reference) else {
             faultCollector.record(.payloadExportFailed, "attachment \(reference)")
