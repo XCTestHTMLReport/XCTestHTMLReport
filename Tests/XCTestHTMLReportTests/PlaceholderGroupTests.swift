@@ -79,6 +79,11 @@ final class PlaceholderGroupTests: XCTestCase {
             (target([unrun, failure], failures: 1), ["Case", "System Failures"]),
             (target([unrun], failures: 1), ["Case"]),
             (target([unrun, failure]), ["Case", "System Failures"]),
+            // Not seen in a bundle. It is a fault at any depth, also when empty.
+            (
+                target([unrun, group("Selected tests", [group(ParsedGroup.systemFailureName)])]),
+                ["Case", "System Failures"]
+            ),
         ] {
             XCTAssertEqual(try rows(target), expected)
         }

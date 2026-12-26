@@ -36,13 +36,18 @@ enum LegacyPlaceholders {
     private static func removed(fromTarget target: Object) -> Object {
         guard
             values("failureSummaries", of: target).isEmpty,
-            !values("tests", of: target).contains(where: {
-                string("name", of: $0) == ParsedGroup.systemFailureName
-            })
+            !values("tests", of: target).contains(where: holdsSystemFailures)
         else {
             return target
         }
         return replacing("tests", of: target) { isWrapper($0) ? withoutEmptyGroups($0) : $0 }
+    }
+
+    /// At any depth, like `ParsedGroup.systemFailureGroups`: that group makes the
+    /// tool exit 3, so it must not be lost here.
+    private static func holdsSystemFailures(_ entry: Object) -> Bool {
+        string("name", of: entry) == ParsedGroup.systemFailureName
+            || values("subtests", of: entry).contains(where: holdsSystemFailures)
     }
 
     /// Whether a target's top-level entry is the level Xcode adds. A Swift
