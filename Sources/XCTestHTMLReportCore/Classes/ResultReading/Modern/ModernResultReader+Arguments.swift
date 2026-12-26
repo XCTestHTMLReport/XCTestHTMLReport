@@ -86,7 +86,7 @@ extension ModernResultReader {
         /// issue, such as a crash or an exceeded time limit.
         let realTexts: [String]
         /// Its warnings and runtime issues. Their rows look like a known
-        /// issue's.
+        /// issue's. Two or more are the one text `severalWarnings`.
         var warnings: [String]
         /// Its number in its own test run, from 1, or 0 if it was not repeated.
         let number: Int?
@@ -280,7 +280,10 @@ extension ModernResultReader {
                 pending[name] = nil
                 continue
             }
-            let rows = Set(indices.flatMap { runs[$0].knownIssues })
+            var rows = Set(indices.flatMap { runs[$0].knownIssues })
+            if indices.contains(where: { runs[$0].knownIssues.count > 1 }) {
+                rows.insert(Self.severalWarnings)
+            }
             for index in executions.indices {
                 executions[index].warnings.removeAll { !rows.contains($0) }
             }
@@ -326,11 +329,13 @@ extension ModernResultReader {
                 && Self.removing(execution.locatedTexts, from: failures) != nil
                 && Self.removing(failures, from: execution.texts) != nil
         }
-        let withoutWarnings = Self.removing(execution.warnings, from: run.knownIssues)
-        let knownIssues = withoutWarnings ?? run.knownIssues
+        let hasSeveralWarnings = execution.warnings.contains(Self.severalWarnings)
+        let withoutWarnings = hasSeveralWarnings
+            ? run.knownIssues : Self.removing(execution.warnings, from: run.knownIssues)
+        let isExpected = failures.isEmpty && !(withoutWarnings ?? run.knownIssues).isEmpty
         guard
             (execution.status == .failed) == !failures.isEmpty,
-            (execution.status == .expectedFailure) == (failures.isEmpty && !knownIssues.isEmpty),
+            hasSeveralWarnings || (execution.status == .expectedFailure) == isExpected,
             // Else a known issue here could pass for a real failure of the run.
             execution.locatedTexts.isEmpty
             || [execution.locatedTexts, execution.realTexts]
@@ -343,13 +348,28 @@ extension ModernResultReader {
                 execution.messages.contains { $0.text.hasSuffix(title) }
             }
         }
-        let named = knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
-        guard withoutWarnings != nil, rule == .exactCount || named.count == knownIssues.count else {
+        guard var rows = withoutWarnings,
+              let knownIssues = Self.removing(failures, from: execution.texts)
+        else {
             return false
         }
-        return Self.removing(failures + named, from: execution.texts)?.count
-            == knownIssues.count - named.count
+        var withoutRow = 0
+        for text in knownIssues {
+            if let index = rows.firstIndex(of: text) {
+                rows.remove(at: index)
+            } else {
+                withoutRow += 1
+            }
+        }
+        let unnamed = rows.filter { $0 == Self.expectedFailureWithoutReason }.count
+        let others = rows.count - unnamed
+        return unnamed == withoutRow && (rule == .exactCount || unnamed == 0)
+            && (hasSeveralWarnings ? others > 1 : others == 0)
     }
+
+    /// The name of the one node Xcode writes for two or more warnings of a run.
+    /// It has none of their texts.
+    private static let severalWarnings = "Multiple Runtime Warnings"
 
     /// `texts` without one of each of `others`, or `nil` if one is not there.
     private static func removing(_ others: [String], from texts: [String]) -> [String]? {

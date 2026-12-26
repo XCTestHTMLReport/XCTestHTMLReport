@@ -120,16 +120,41 @@ extension ParameterizedFailureTests {
         XCTAssertEqual(lines(iteration), ["! F.swift:11: boom", "soft", "! F.swift:9: boom"])
     }
 
+    /// Xcode writes one node without their texts for two or more warnings.
+    func testSeveralWarningsTellMergedRunsApart() throws {
+        for (others, rows) in [([], []), ([warning("soft")], [known("soft", 1)])] {
+            let iteration = try read(
+                children: [argument("1", [
+                    repetition(
+                        [message("boom", line: 9), warning("Multiple Runtime Warnings")], number: 1
+                    ),
+                    repetition([message("boom", line: 11)] + others, number: 1),
+                ])],
+                runs: [
+                    run(["1"], rows + [failure("boom", 2)]),
+                    run(["1"], [known("soft", 3), known("soft", 4), failure("boom", 5)]),
+                ]
+            )
+            XCTAssertEqual(
+                lines(iteration),
+                rows.map { _ in "soft" }
+                    + ["! F.swift:11: boom", "soft", "soft", "! F.swift:9: boom"]
+            )
+        }
+    }
+
     /// A warning that no run has a row of must not keep a run from its result.
     func testAWarningWithoutARowIsNoDifference() throws {
-        let iteration = try read(
-            children: [argument("1", [
-                repetition([message("boom", line: 9), warning("soft")], number: 1),
-                repetition([message("boom", line: 11)], number: 1),
-            ])],
-            runs: [run(["1"], [failure("boom", 1)]), run(["1"], [failure("boom", 2)])]
-        )
-        XCTAssertEqual(lines(iteration), ["! F.swift:9: boom", "! F.swift:11: boom"])
+        for name in ["soft", "Multiple Runtime Warnings"] {
+            let iteration = try read(
+                children: [argument("1", [
+                    repetition([message("boom", line: 9), warning(name)], number: 1),
+                    repetition([message("boom", line: 11)], number: 1),
+                ])],
+                runs: [run(["1"], [failure("boom", 1)]), run(["1"], [failure("boom", 2)])]
+            )
+            XCTAssertEqual(lines(iteration), ["! F.swift:9: boom", "! F.swift:11: boom"], name)
+        }
     }
 
     /// A crash and an exceeded time limit have a row but no location. Taken for
