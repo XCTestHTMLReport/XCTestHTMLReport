@@ -70,7 +70,9 @@ final class ModernPayloadStore: PayloadProviding {
             return relativeURL.appendingPathComponent(resolved)
         }
         do {
-            try FileManager.default.copyItem(at: source, to: destination)
+            // In one step: a plain copy to a bundle on another volume lets a
+            // second run over it read half a file (#570).
+            try ResultFile.copyIntoPlace(source, at: destination)
             return relativeURL.appendingPathComponent(resolved)
         } catch {
             // A concurrent writer of the same payload can still beat us to the
