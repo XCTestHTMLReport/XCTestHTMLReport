@@ -184,7 +184,13 @@ extension ModernResultReader {
             return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
                 && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
         }
-        var pending = executionsByArgument(of: node).executions
+        // The activities do not show a skip, so its message has no row to fit.
+        var pending = executionsByArgument(of: node).executions.mapValues { executions in
+            executions.map {
+                $0.status == .skipped
+                    ? Execution(status: .skipped, messages: [], locatedTexts: []) : $0
+            }
+        }
         var unmatched = runs.map(run)
         for rule in [MatchRule.exactTexts, .exactCount] {
             unmatched.removeAll { run in
@@ -193,6 +199,14 @@ extension ModernResultReader {
             }
         }
         return unmatched.isEmpty && pending.values.allSatisfy(\.isEmpty)
+    }
+
+    /// Whether a row of these runs has the text of a known issue. Without one,
+    /// the report does not show the text at all.
+    func nameKnownIssues(_ runs: [TestActivities.TestRun]) -> Bool {
+        runs.map(run).contains { run in
+            run.knownIssues.contains { $0 != Self.expectedFailureWithoutReason }
+        }
     }
 
     private func run(_ run: TestActivities.TestRun) -> Run {

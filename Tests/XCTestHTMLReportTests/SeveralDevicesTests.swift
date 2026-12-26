@@ -270,7 +270,7 @@ final class SeveralDevicesTests: XCTestCase {
     }
 
     /// Not flagged, but with a frame like a failure's.
-    private func known(_ title: String, _ start: Int) -> JSON {
+    func known(_ title: String, _ start: Int) -> JSON {
         step(title, start).merging(["childActivities": [["title": ""]]]) { $1 }
     }
 

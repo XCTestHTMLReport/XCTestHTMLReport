@@ -215,7 +215,15 @@ extension ModernResultReader {
             }),
             let index = matches(own).first
         else {
-            return undistinguished(node, in: scope, own: own)
+            // They may differ only in what the report does not show.
+            let nodes = scope.nodes.map(Self.removingKnownIssueTexts)
+            guard
+                !nameKnownIssues(candidates),
+                nodes.allSatisfy({ Self.saysTheSame(nodes[0], $0) })
+            else {
+                return undistinguished(node, in: scope, own: own)
+            }
+            return (Self.replacing(node, with: Self.averaging(nodes)), own)
         }
         return (Self.replacing(node, with: Self.averaging(groups[index])), own)
     }
@@ -231,7 +239,10 @@ extension ModernResultReader {
             .undistinguishedDevices,
             "Can't tell which result of \(identifier) is that of \(scope.device.deviceName ?? "") "
                 + "(\(scope.device.architecture ?? "unknown architecture")), because another "
-                + "device in the bundle has the same ID"
+                + "device in the bundle has the same ID. If the test failed on one of them, it "
+                + "is shown as failed on each. To see the result of each, make a report of a "
+                + "bundle with only one of them, or use --result-reader legacy while Xcode "
+                + "still has the legacy commands"
         )
         let failures = scope.nodes.compactMap(standingFailure)
         let result = failures.isEmpty ? node.result : "Failed"
@@ -278,6 +289,16 @@ extension ModernResultReader {
             child.nodeType != "Failure Message" ? reasons(result, in: child)
                 : node.result == result ? [child] : []
         }
+    }
+
+    /// A node without the messages of runs that had only known issues.
+    private static func removingKnownIssueTexts(_ node: TestNode) -> TestNode {
+        let children = node.children ?? []
+        let isRun = children.allSatisfy { $0.nodeType == "Failure Message" }
+        var removed = node
+        removed.children = isRun && status(node.result) == .expectedFailure
+            ? [] : children.map(removingKnownIssueTexts)
+        return removed
     }
 
     /// Whether two nodes differ in nothing but durations.

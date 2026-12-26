@@ -207,6 +207,89 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// The activities do not show a skip, but they do show the other's failure.
+    func testASkipOnOneDeviceAndAFailureOnTheOtherAreToldApart() throws {
+        let nodes = [
+            device("M", [message("Test skipped - why")], result: "Skipped", duration: 1),
+            device("M", [message("boom", line: 7)], result: "Failed", duration: 3),
+        ]
+        for nodes in [nodes, nodes.reversed()] {
+            let read = try read([test(nodes, result: "Failed")], runs: [
+                run("M/arm64", [failure("boom", 1)]), run("M/x86_64"),
+            ], devices: mac)
+
+            XCTAssertEqual(read.rows, [
+                "M/arm64 t() failed 3.0: ! F.swift:7: boom",
+                "M/x86_64 t() skipped 1.0: ! Test skipped - why",
+            ])
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
+    /// A skipped run fits the result of a passed one too, and must not be taken
+    /// for either where only that would tell the devices apart.
+    func testASkipThatCouldBeAPassTellsNothing() throws {
+        func arguments(_ results: [String]) -> [JSON] {
+            results.enumerated().map { index, result in
+                let texts = ["Failed": "boom", "Skipped": "Test skipped - why"]
+                return node(
+                    "Arguments", "\(index)", texts[result].map { [message($0)] } ?? [],
+                    result: result
+                )
+            }
+        }
+        let failed = ["0", "1", "2"].map { [$0 == "2" ? [failure("boom", 1)] : [], [$0]] }
+        let runs = mac.flatMap { device in
+            failed.map {
+                run(device, $0[0] as? [JSON] ?? [], arguments: $0[1] as? [String])
+            }
+        }
+        for other in [["Passed", "Skipped", "Failed"], ["Passed", "Passed", "Failed"]] {
+            let read = try read([test([
+                device("M", arguments(["Skipped", "Passed", "Failed"]), result: "Failed"),
+                device("M", arguments(other), result: "Failed"),
+            ], result: "Failed")], runs: runs, devices: mac)
+
+            XCTAssertEqual(
+                read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+            )
+        }
+    }
+
+    /// The row of a known issue can leave out its text, which the report then
+    /// never shows.
+    func testTheTextOfAKnownIssueNeedNotBeToldApart() throws {
+        func read(row: String, _ results: [String] = ["Expected Failure", "Expected Failure"])
+            throws -> Read
+        {
+            try self.read([test([
+                device("M", [message("at 10:01")], result: results[0], duration: 1),
+                device(
+                    "M",
+                    [message("at 10:02"), message("more")],
+                    result: results[1],
+                    duration: 3
+                ),
+            ], result: results[1])], runs: [
+                run("M/arm64", [step("on arm64", 1), known(row, 2)]),
+                run("M/x86_64", [step("on x86_64", 1), known(row, 2)]),
+            ], devices: mac)
+        }
+        let equal = try read(row: "Expected failure")
+        XCTAssertEqual(equal.rows, [
+            "M/arm64 t() expectedFailure 2.0: on arm64, Expected failure",
+            "M/x86_64 t() expectedFailure 2.0: on x86_64, Expected failure",
+        ])
+        XCTAssertEqual(equal.faults, [])
+
+        // A row with a text shows if it is not one of the messages.
+        XCTAssertEqual(try read(row: "at 10:03").faults.count, 2)
+        // More than the text is different.
+        XCTAssertEqual(
+            try read(row: "Expected failure", ["Expected Failure", "Failed"]).faults.count, 2
+        )
+    }
+
     /// The activities of a skipped run look like those of a passed one. The test
     /// as a whole passed, and its row must not have the reason as a failure.
     func testASkipThatFitsAnyDeviceIsNoFailure() throws {
