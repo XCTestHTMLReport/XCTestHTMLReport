@@ -20,15 +20,19 @@ class ResultFile {
     let linkPrefix: String
     private let relativeUrl: URL
     private let file: XCResultFile
-    /// The run log is read straight from `xcresulttool` rather than through
-    /// XCResultKit — `LegacyRunLogDocument` documents why. Injectable so a
-    /// test can fail that one subcommand on demand, the same seam the modern
-    /// backend already uses.
+    /// Everything but the attachments is read from `xcresulttool` directly.
+    /// XCResultKit decodes the objects, but does not say what it left out
+    /// (`LegacyLosses`), and loses most of a run log (`LegacyRunLogDocument`).
+    /// Injectable so a test can fail one subcommand on demand, the same seam
+    /// the modern backend already uses.
     private let toolClient: XCResultToolInvoking
     let faultCollector: FaultCollector
 
     private let payloadLockTable = DispatchQueue(label: "com.xchtmlreport.payload-lock-table")
     private var payloadLocks: [String: NSLock] = [:]
+
+    private let firstExportLock = NSLock()
+    private var hasExported = false
 
     /// Decoded run logs by reference. The reader reads each action's log for
     /// its span (#541) and the run renders the same log afterwards; without
@@ -55,16 +59,25 @@ class ResultFile {
 
     // MARK: - Public
 
-    func getInvocationRecord() -> ActionsInvocationRecord? {
-        file.getInvocationRecord()
+    // Each of these hands `inspect` the JSON the object was decoded from, because
+    // XCResultKit leaves out what it cannot decode: see `LegacyLosses`.
+
+    func getInvocationRecord(
+        inspect: (LegacyLosses.Object) -> Void = { _ in }
+    ) -> ActionsInvocationRecord? {
+        storedObject(id: nil, inspect: inspect)
     }
 
-    func getTestPlanRunSummaries(id: String) -> ActionTestPlanRunSummaries? {
-        file.getTestPlanRunSummaries(id: id)
+    func getTestPlanRunSummaries(
+        id: String, inspect: (LegacyLosses.Object) -> Void = { _ in }
+    ) -> ActionTestPlanRunSummaries? {
+        storedObject(id: id, inspect: inspect)
     }
 
-    func getActionTestSummary(id: String) -> ActionTestSummary? {
-        file.getActionTestSummary(id: id)
+    func getActionTestSummary(
+        id: String, inspect: (LegacyLosses.Object) -> Void = { _ in }
+    ) -> ActionTestSummary? {
+        storedObject(id: id, inspect: inspect)
     }
 
     /// One span per action that produced a run, each from that action's run
@@ -170,8 +183,48 @@ class ResultFile {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let staged = directory.appendingPathComponent(id)
-        file.exportAttachment(id: id, outputPath: staged.path, type: .file)
+        exportWithXCResultKit(id: id, to: staged)
         return body(staged)
+    }
+
+    /// XCResultKit asks `xcrun` for its version before its first command and
+    /// keeps the answer in a property nothing guards. Exports overlap, so the
+    /// first one runs alone.
+    private func exportWithXCResultKit(id: String, to destination: URL) {
+        firstExportLock.lock()
+        if !hasExported {
+            defer { firstExportLock.unlock() }
+            file.exportAttachment(id: id, outputPath: destination.path, type: .file)
+            hasExported = true
+            return
+        }
+        firstExportLock.unlock()
+        file.exportAttachment(id: id, outputPath: destination.path, type: .file)
+    }
+
+    /// The object XCResultKit makes of a stored one, or of the invocation record
+    /// for a `nil` id. `nil` when the tool does not give it or it does not
+    /// decode.
+    private func storedObject<T: XCResultObject>(
+        id: String?, inspect: (LegacyLosses.Object) -> Void
+    ) -> T? {
+        let reference = id.map { ["--id", $0] } ?? []
+        do {
+            let data = try toolClient.runUnversioned(
+                ["get", "--legacy"] + reference + ["--format", "json"]
+            )
+            guard
+                let json = try JSONSerialization.jsonObject(with: data) as? LegacyLosses.Object,
+                let object = T(json)
+            else {
+                return nil
+            }
+            inspect(json)
+            return object
+        } catch {
+            Logger.warning(error.localizedDescription)
+            return nil
+        }
     }
 
     /// Lock guarding every export of `id`, created on first use.

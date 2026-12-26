@@ -14,10 +14,15 @@ struct LegacyResultReader: ResultReader {
     let file: ResultFile
 
     func read() -> ParsedResult? {
-        guard let record = file.getInvocationRecord() else {
+        var recordLosses: (lostRuns: [String], other: [String]) = ([], [])
+        let record = file.getInvocationRecord { recordLosses = LegacyLosses.inRecord($0) }
+        guard let record else {
             return nil
         }
-        let plansByAction = record.actions.map(readPlan(of:))
+        var planLosses: [LegacyLosses] = []
+        let plansByAction = record.actions.map { action in
+            readPlan(of: action) { planLosses.append($0) }
+        }
         let plans = zip(record.actions, plansByAction).compactMap { action, plan in
             plan.map { (action, $0) }
         }
@@ -30,10 +35,6 @@ struct LegacyResultReader: ResultReader {
         // walk visits, in visit order; the reads then run concurrently; the
         // second pass is the same walk consuming the results in that order.
         // Both passes run `parseRun`, so they cannot disagree about the order.
-        //
-        // `getInvocationRecord` above has already resolved XCResultKit's
-        // lazily cached `--legacy` probe, so the concurrent calls only read
-        // that cache rather than racing to fill it.
         var visited: [ActionTestMetadata] = []
         for (action, plan) in plans {
             _ = parseRun(action, plan: plan) { metadata in
@@ -41,9 +42,8 @@ struct LegacyResultReader: ResultReader {
                 return nil
             }
         }
-        let iterations = visited.concurrentMap(parseIteration)
-        recordUnreadable(zip(visited, iterations).filter { $0.1 == nil }.map(\.0))
-        var cursor = iterations.makeIterator()
+        let attempts = visited.concurrentMap(parseIteration)
+        var cursor = attempts.map(\.iteration).makeIterator()
         let runs = plans.map { action, plan in
             parseRun(action, plan: plan) { _ in
                 // The second walk visits exactly what the first did, so the
@@ -61,9 +61,12 @@ struct LegacyResultReader: ResultReader {
             Logger.warning("No runs parsed from \(file.url.lastPathComponent)")
             return nil
         }
+        recordUndecodable(record: recordLosses, plans: planLosses)
+        recordUnreadable(zip(visited, attempts))
         // A run left out makes a Duration over the others too short, the same
         // rule `Summary.init` applies to a bundle it cannot read (#541).
-        guard !recordUnreadablePlans(of: record.actions, read: plansByAction) else {
+        let lacksPlans = recordUnreadablePlans(of: record.actions, read: plansByAction)
+        guard !lacksPlans, recordLosses.lostRuns.isEmpty else {
             return ParsedResult(runs: runs, actionSpans: nil)
         }
         let logReferences = plans.map(\.0.actionResult.logRef?.id)
@@ -216,21 +219,28 @@ struct LegacyResultReader: ResultReader {
         )
     }
 
-    /// One attempt, or `nil` when its summary cannot be read. Called
-    /// concurrently, so it records no fault itself: see `recordUnreadable`.
-    private func parseIteration(_ metadata: ActionTestMetadata) -> ParsedIteration? {
+    /// One attempt, or `nil` when its summary cannot be read, and what could
+    /// not be decoded of it. Called concurrently, so it records no fault
+    /// itself: see `recordUnreadable`.
+    private func parseIteration(
+        _ metadata: ActionTestMetadata
+    ) -> (iteration: ParsedIteration?, losses: LegacyLosses) {
+        var losses = LegacyLosses()
         guard
             let id = metadata.summaryRef?.id,
-            let summary = file.getActionTestSummary(id: id)
+            let summary = file.getActionTestSummary(
+                id: id, inspect: { losses = LegacyLosses.inSummary($0) }
+            )
         else {
-            return nil
+            return (nil, losses)
         }
 
-        return iteration(
+        let iteration = iteration(
             from: summary,
             status: Self.status(metadata.testStatus),
             duration: metadata.duration ?? 0
         )
+        return (iteration, losses)
     }
 
     /// One test summary translated, with no bundle access of its own.
@@ -409,6 +419,8 @@ struct LegacyResultReader: ResultReader {
         }
     }
 
+    static let failureActivityType = "com.apple.dt.xctest.activity-type.testAssertionFailure"
+
     private func hasFailure(_ activity: ParsedActivity) -> Bool {
         activity.isFailure || activity.subActivities.contains(where: hasFailure)
     }
@@ -420,8 +432,7 @@ struct LegacyResultReader: ResultReader {
             // itself is out of the port (answer 2). `finish` is dropped
             // likewise (answer 1) — legacy has it, but keeping it would mean
             // the two backends disagree on every activity's duration.
-            isFailure: summary.activityType
-                == "com.apple.dt.xctest.activity-type.testAssertionFailure",
+            isFailure: summary.activityType == Self.failureActivityType,
             start: summary.start,
             attachments: summary.attachments.map(parseAttachment),
             subActivities: summary.subactivities.map(parseActivity)

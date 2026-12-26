@@ -11,15 +11,43 @@ import XCResultKit
 
 extension LegacyResultReader {
     /// Reports the attempts whose summary the bundle should hold and that could
-    /// not be read, so the run exits 3 like any other degraded report (#594).
+    /// not be read, so the run exits 3 like any other degraded report (#594),
+    /// and those of which a part could not be decoded (#569).
     ///
     /// Called after the concurrent reads rather than from inside them, so the
     /// faults are listed in tree order, not completion order.
-    func recordUnreadable(_ entries: [ActionTestMetadata]) {
-        for metadata in entries where Self.lostItsSummary(metadata) {
+    func recordUnreadable<Attempts: Sequence>(_ attempts: Attempts)
+        where Attempts.Element == (
+            ActionTestMetadata, (iteration: ParsedIteration?, losses: LegacyLosses)
+        )
+    {
+        for (metadata, attempt) in attempts {
             let identifier = metadata.identifier ?? metadata.name ?? "unnamed test"
-            Logger.warning("Can't read the summary of an attempt of \(identifier)")
-            file.faultCollector.record(.missingActivities, identifier)
+            if attempt.iteration == nil, Self.lostItsSummary(metadata) {
+                Logger.warning("Can't read the summary of an attempt of \(identifier)")
+                file.faultCollector.record(.missingActivities, identifier)
+            } else if !attempt.losses.isEmpty {
+                file.faultCollector.record(
+                    .undecodableData, "\(identifier): \(attempt.losses.description)"
+                )
+            }
+        }
+    }
+
+    /// Reports what could not be decoded of the invocation record and of the
+    /// test plans (#569).
+    ///
+    /// Called only once some run was read: see `recordUnreadablePlans`.
+    func recordUndecodable(
+        record: (lostRuns: [String], other: [String]), plans: [LegacyLosses]
+    ) {
+        for detail in record.lostRuns + record.other {
+            file.faultCollector.record(
+                .undecodableData, "\(detail) in \(file.url.relativePath)"
+            )
+        }
+        for plan in plans where !plan.isEmpty {
+            file.faultCollector.record(.undecodableData, plan.description)
         }
     }
 
