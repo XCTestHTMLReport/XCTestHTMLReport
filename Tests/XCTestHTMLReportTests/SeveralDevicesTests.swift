@@ -152,6 +152,18 @@ final class SeveralDevicesTests: XCTestCase {
         XCTAssertEqual(read.groupNames, [["S"], ["S", "OnlyB"]])
     }
 
+    /// The test must not go missing with the device.
+    func testADeviceTheBundleDoesNotListIsShown() throws {
+        let read = try read([test([
+            device("A", result: "Passed", duration: 1),
+            device("X", [message("boom", line: 7)], result: "Failed", duration: 1),
+        ], result: "Failed")], runs: [run("A"), run("X", [failure("boom", 1)])], devices: ["A"])
+
+        XCTAssertEqual(
+            read.rows, ["A t() passed 1.0: ", "iPhone 17e t() failed 1.0: ! F.swift:7: boom"]
+        )
+    }
+
     /// Showing another device's steps would be wrong, and showing none without
     /// a word would hide that some are missing.
     func testMissingActivitiesOfADeviceAreAFault() throws {

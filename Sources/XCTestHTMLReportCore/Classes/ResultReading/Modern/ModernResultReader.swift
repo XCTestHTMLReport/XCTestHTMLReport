@@ -89,7 +89,7 @@ struct ModernResultReader: ResultReader {
             // The general rule, which every reader follows: a structurally
             // empty but successfully decoded read is a failure. Decoding
             // succeeding is not evidence that the bundle had content.
-            let devices = tests.devices ?? []
+            let devices = Self.devices(of: tests)
             guard !devices.isEmpty else {
                 Logger.warning("No destinations reported for \(client.bundleDescription)")
                 return nil

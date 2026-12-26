@@ -8,6 +8,34 @@
 import Foundation
 
 extension ModernResultReader {
+    /// The devices the document lists, and any other that a test names.
+    ///
+    /// No bundle seen has the latter. But a test is shown only on the devices
+    /// it names, so without them it could go missing from the report without a
+    /// word.
+    static func devices(of tests: TestResultsTests) -> [TestResultsDevice] {
+        var devices = tests.devices ?? []
+        guard !devices.isEmpty else {
+            return []
+        }
+        func collect(_ node: TestNode) {
+            for child in node.children ?? [] {
+                guard node.nodeType == "Test Case", child.nodeType == "Device" else {
+                    collect(child)
+                    continue
+                }
+                if !devices.contains(where: { $0.deviceId == child.nodeIdentifier }) {
+                    devices.append(TestResultsDevice(
+                        deviceId: child.nodeIdentifier, deviceName: child.name,
+                        modelName: child.name, osVersion: nil, platform: nil
+                    ))
+                }
+            }
+        }
+        tests.testNodes?.forEach(collect)
+        return devices
+    }
+
     /// `node` as it would be if the bundle held only this device's results.
     ///
     /// With several devices, a `Device` node stands between a test and what it
@@ -37,7 +65,7 @@ extension ModernResultReader {
         else {
             return nil
         }
-        restricted.deviceIdentifier = device.deviceId
+        restricted.deviceIdentifier = device.deviceId ?? ""
         restricted.result = own.result
         // Not stated beside configurations, repetitions or arguments. The last
         // two have their own.
@@ -61,7 +89,7 @@ extension ModernResultReader {
         guard let device = node.deviceIdentifier else {
             return all
         }
-        let own = all.filter { $0.device?.deviceId == device }
+        let own = all.filter { ($0.device?.deviceId ?? "") == device }
         guard !own.isEmpty else {
             // The tests document says the test ran here. Another device's steps
             // must not stand in, and none at all must not go unsaid.
