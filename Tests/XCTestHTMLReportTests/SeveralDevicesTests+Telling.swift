@@ -361,6 +361,47 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// `-test-iterations` can give a test thousands of attempts that are alike.
+    /// The reader works on threads with a small stack, which must hold them.
+    func testThousandsOfAttemptsAreToldApart() throws {
+        let count = 2000
+        func attempts(failing: Int) -> [JSON] {
+            (0 ..< count).map { index in
+                node(
+                    "Repetition", "Repetition \(index + 1)",
+                    index < failing ? [message("boom", line: 7)] : [],
+                    result: index < failing ? "Failed" : "Passed"
+                ).merging(["nodeIdentifier": "\(index + 1)"]) { $1 }
+            }
+        }
+        let nodes = [
+            device("M", attempts(failing: 0), result: "Passed"),
+            device("M", attempts(failing: 1), result: "Failed"),
+        ]
+        let runs = [run("M/arm64", [failure("boom", 1)])]
+            + (1 ..< count).map { _ in run("M/arm64") } + (0 ..< count).map { _ in run("M/x86_64") }
+
+        var read: Result<Read, Error>?
+        let done = expectation(description: "read")
+        let thread = Thread { [mac] in
+            read = Result {
+                try self.read([self.test(nodes, result: "Failed")], runs: runs, devices: mac)
+            }
+            done.fulfill()
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        wait(for: [done], timeout: 300)
+
+        let result = try XCTUnwrap(read).get()
+        XCTAssertEqual(result.faults, [])
+        XCTAssertEqual(result.executionCounts, [count, count])
+        XCTAssertEqual(
+            result.rows.filter { $0.contains("boom") },
+            ["M/arm64 t() failed 0.0: ! F.swift:7: boom"]
+        )
+    }
+
     /// A crash can have a row, but it never has a location.
     func testACrashWithARowIsShownOnItsDevice() throws {
         let nodes = [

@@ -220,26 +220,49 @@ extension ModernResultReader {
     /// warnings fits many runs. Then a device's own node would seem not to be its
     /// own, and another's could look certain.
     private func canAssign(_ runs: [Run], to executions: [Execution]) -> Bool {
-        let rules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
-        var runOfExecution = [Int?](repeating: nil, count: executions.count)
-        // Takes an execution from another run if that one can have another.
-        func assign(_ run: Int, _ tried: inout Set<Int>) -> Bool {
-            for index in executions.indices where !tried.contains(index)
-                && rules.contains(where: { matches(executions[index], runs[run], by: $0) })
-            {
-                tried.insert(index)
-                if let other = runOfExecution[index], !assign(other, &tried) {
-                    continue
-                }
-                runOfExecution[index] = run
-                return true
-            }
+        guard runs.count == executions.count else {
             return false
         }
-        return runs.count == executions.count && runs.indices.allSatisfy { run in
-            var tried: Set<Int> = []
-            return assign(run, &tried)
+        func fits(_ index: Int, _ run: Int) -> Bool {
+            [MatchRule.exactTexts, .exactCount, .severalWarnings]
+                .contains { matches(executions[index], runs[run], by: $0) }
         }
+        var runOfExecution = [Int?](repeating: nil, count: executions.count)
+        var executionOfRun = [Int?](repeating: nil, count: runs.count)
+        // A run takes a free execution, or that of another run which can have
+        // another. Not recursive: a test can have thousands of attempts, and the
+        // stack of a thread does not hold a call for each.
+        for start in runs.indices {
+            var reachedFrom = [Int?](repeating: nil, count: executions.count)
+            var queue = [start]
+            var next = 0
+            var free: Int?
+            while free == nil, next < queue.count {
+                let run = queue[next]
+                next += 1
+                free = executions.indices.first { runOfExecution[$0] == nil && fits($0, run) }
+                if let free {
+                    reachedFrom[free] = run
+                    continue
+                }
+                for index in executions.indices where reachedFrom[index] == nil {
+                    if let other = runOfExecution[index], fits(index, run) {
+                        reachedFrom[index] = run
+                        queue.append(other)
+                    }
+                }
+            }
+            guard free != nil else {
+                return false
+            }
+            // Each run on the way takes the execution it reached.
+            while let index = free, let run = reachedFrom[index] {
+                free = executionOfRun[run]
+                runOfExecution[index] = run
+                executionOfRun[run] = index
+            }
+        }
+        return true
     }
 
     /// Whether a row of these runs has the text of a known issue. Without one,
