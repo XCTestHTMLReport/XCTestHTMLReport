@@ -17,7 +17,10 @@ struct LegacyResultReader: ResultReader {
         guard let record = file.getInvocationRecord() else {
             return nil
         }
-        let plans = record.actions.compactMap(resolvePlan)
+        let plansByAction = record.actions.map(readPlan(of:))
+        let plans = zip(record.actions, plansByAction).compactMap { action, plan in
+            plan.map { (action, $0) }
+        }
 
         // Two passes over the same walk, so the per-test reads can overlap
         // (#162). Each iteration costs one `getActionTestSummary` subprocess,
@@ -58,21 +61,13 @@ struct LegacyResultReader: ResultReader {
             Logger.warning("No runs parsed from \(file.url.lastPathComponent)")
             return nil
         }
+        // A run left out makes a Duration over the others too short, the same
+        // rule `Summary.init` applies to a bundle it cannot read (#541).
+        guard !recordUnreadablePlans(of: record.actions, read: plansByAction) else {
+            return ParsedResult(runs: runs, actionSpans: nil)
+        }
         let logReferences = plans.map(\.0.actionResult.logRef?.id)
         return ParsedResult(runs: runs, actionSpans: file.actionSpans(logReferences: logReferences))
-    }
-
-    private func resolvePlan(
-        _ action: ActionRecord
-    ) -> (ActionRecord, ActionTestPlanRunSummaries)? {
-        guard
-            let testsRef = action.actionResult.testsRef,
-            let plan = file.getTestPlanRunSummaries(id: testsRef.id)
-        else {
-            Logger.warning("Can't find test reference for action \(action.title ?? "")")
-            return nil
-        }
-        return (action, plan)
     }
 
     private func parseRun(
