@@ -88,8 +88,9 @@ final class DownsizeKeepsOriginalsTests: XCTestCase {
         }
     }
 
-    /// Two attachments with one payload, as retried tests have: the second
-    /// export must not take the first one's file for an earlier report's.
+    /// Two attachments with one payload, as retried tests have, leave no
+    /// original behind. `testManyRunsAtOnceAllLinkAnImageThatLoads` covers one
+    /// being exported while the other's file is still there.
     func testASharedOriginalIsStillDeletedFromAFreshBundle() throws {
         for ext in ["png", "jpg", "heic"] {
             let bundle = try scratchBundle()

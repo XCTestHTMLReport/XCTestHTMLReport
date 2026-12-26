@@ -64,8 +64,8 @@ struct SummaryOptions: ParsableArguments {
     @Flag(
         name: .customShort("z"),
         help: ArgumentHelp(
-            "Downsize image screenshots. When linking, the report links smaller copies, "
-                + "and full-size originals already in the bundle are kept."
+            "Downsize image screenshots. When linking, originals already in the bundle are "
+                + "kept, except .jpeg files, which the smaller copies replace. -d deletes them."
         )
     )
     var downsizeImages = false
