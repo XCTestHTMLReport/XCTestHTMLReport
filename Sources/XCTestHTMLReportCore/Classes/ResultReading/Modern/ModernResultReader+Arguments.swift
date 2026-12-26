@@ -170,23 +170,80 @@ extension ModernResultReader {
         }
     }
 
+    /// What the runs below a node did, by the name of their argument. Several
+    /// can have the same. It is `nil` for a test without arguments, which has its
+    /// messages or repetitions right in the node.
+    private func executionsByArgument(
+        of node: TestNode
+    ) -> (names: [String?], executions: [String?: [Execution]]) {
+        let arguments = (node.children ?? []).filter { $0.nodeType == "Arguments" }
+        guard !arguments.isEmpty else {
+            return ([nil], [nil: executions(of: node)])
+        }
+        let named = arguments.map { (name: Self.collapsingWhitespace($0.name ?? ""), node: $0) }
+        return (
+            named.map(\.name),
+            Dictionary(grouping: named) { $0.name }
+                .mapValues { $0.flatMap { executions(of: $0.node) } }
+        )
+    }
+
+    /// Whether a node, a test or one of its `Device` nodes, tells of just these
+    /// runs: each has the result and the texts of another execution, and no
+    /// execution is left over.
+    func tells(_ node: TestNode, of runs: [TestActivities.TestRun]) -> Bool {
+        let configurations = Self.configurations(of: node)
+        guard configurations.isEmpty else {
+            let own = Dictionary(grouping: runs) { $0.testPlanConfiguration?.configurationId }
+            return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
+                && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
+        }
+        var unmatched = runs.map(run)
+        let runsByName = Dictionary(grouping: unmatched, by: \.name)
+        // The activities do not show a skip, so its message has no row to fit.
+        var pending: [String?: [Execution]] = [:]
+        for (name, executions) in executionsByArgument(of: node).executions {
+            let told = executions.map {
+                $0.status != .skipped ? $0 : Execution(
+                    status: .skipped, messages: [], texts: [], locatedTexts: [], realTexts: [],
+                    textsWithoutReason: [], warnings: $0.warnings, number: $0.number
+                )
+            }
+            pending[name] = Self.droppingWarningsWithoutRow(told, of: runsByName[name] ?? [])
+        }
+        for rule in [MatchRule.exactTexts, .exactCount, .severalWarnings] {
+            unmatched.removeAll { run in
+                let match = pending[run.name]?.firstIndex { matches($0, run, by: rule) }
+                return match.map { pending[run.name]?.remove(at: $0) } != nil
+            }
+        }
+        return unmatched.isEmpty && pending.values.allSatisfy(\.isEmpty)
+    }
+
+    /// Whether a row of these runs has the text of a known issue. Without one,
+    /// the report does not show the text at all.
+    func nameKnownIssues(_ runs: [TestActivities.TestRun]) -> Bool {
+        runs.map(run).contains { run in
+            run.knownIssues.contains { $0 != Self.expectedFailureWithoutReason }
+        }
+    }
+
+    private func run(_ run: TestActivities.TestRun) -> Run {
+        let activities = run.activities ?? []
+        return Run(
+            name: Self.argumentName(of: run),
+            activities: activities,
+            failures: failureTitles(in: activities),
+            knownIssues: expectedFailureTitles(in: activities)
+        )
+    }
+
     /// - Parameter node: A parameterized test, or a configuration of any test.
     private func argumentParts(
         of node: TestNode, runs: [TestActivities.TestRun]
     ) -> ArgumentParts {
         let children = node.children ?? []
-        var arguments: [(name: String?, node: TestNode)] = children
-            .filter { $0.nodeType == "Arguments" }
-            .map { (name: Self.collapsingWhitespace($0.name ?? ""), node: $0) }
-        // A test without arguments has its messages, or its repetitions, right
-        // in the configuration. Neither do its runs name any.
-        if arguments.isEmpty {
-            arguments = [(name: nil, node: node)]
-        }
-        // Different arguments can have the same description, so a name can
-        // have several nodes.
-        var pending = Dictionary(grouping: arguments, by: \.name)
-            .mapValues { $0.flatMap { executions(of: $0.node) } }
+        var (names, pending) = executionsByArgument(of: node)
         var parts = [ArgumentPart?](repeating: nil, count: runs.count)
 
         // A message on the test itself could be about any of the runs.
@@ -197,7 +254,7 @@ extension ModernResultReader {
         }
 
         let status = Self.status(node.result)
-        let unplaced = arguments.flatMap { pending.removeValue(forKey: $0.name) ?? [] }
+        let unplaced = names.flatMap { pending.removeValue(forKey: $0) ?? [] }
         let rest = ArgumentPart(
             status: status,
             // A known issue is no failure, and here nothing would tell its
@@ -224,15 +281,7 @@ extension ModernResultReader {
         with pending: inout [String?: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
-        let runs = runs.map { run in
-            let activities = run.activities ?? []
-            return Run(
-                name: Self.argumentName(of: run),
-                activities: activities,
-                failures: failureTitles(in: activities),
-                knownIssues: expectedFailureTitles(in: activities)
-            )
-        }
+        let runs = runs.map(run)
         var unmatched = Array(runs.indices)
         func place(_ index: Int, _ execution: Execution) {
             parts[index] = ArgumentPart(
@@ -274,7 +323,7 @@ extension ModernResultReader {
         _ place: (Int, Execution) -> Void
     ) {
         for (name, indices) in Dictionary(grouping: runs.indices, by: { runs[$0].name }) {
-            guard var executions = pending[name] else {
+            guard let executions = pending[name] else {
                 continue
             }
             if executions.count == indices.count, Self.isRunOrder(executions),
@@ -284,14 +333,25 @@ extension ModernResultReader {
                 pending[name] = nil
                 continue
             }
-            var rows = Set(indices.flatMap { runs[$0].knownIssues })
-            if indices.contains(where: { runs[$0].knownIssues.count > 1 }) {
-                rows.insert(Self.severalWarnings)
-            }
-            for index in executions.indices {
-                executions[index].warnings.removeAll { !rows.contains($0) }
-            }
-            pending[name] = executions
+            pending[name] = Self.droppingWarningsWithoutRow(
+                executions, of: indices.map { runs[$0] }
+            )
+        }
+    }
+
+    /// The executions of one argument without each warning that none of its runs
+    /// has a row of.
+    private static func droppingWarningsWithoutRow(
+        _ executions: [Execution], of runs: [Run]
+    ) -> [Execution] {
+        var rows = Set(runs.flatMap(\.knownIssues))
+        if runs.contains(where: { $0.knownIssues.count > 1 }) {
+            rows.insert(severalWarnings)
+        }
+        return executions.map { execution in
+            var execution = execution
+            execution.warnings.removeAll { !rows.contains($0) }
+            return execution
         }
     }
 

@@ -21,6 +21,8 @@ struct TestResultsDevice: Decodable {
     let modelName: String?
     let osVersion: String?
     let platform: String?
+    let architecture: String?
+    let osBuildNumber: String?
 }
 
 // MARK: - TestResultsSummary
@@ -75,8 +77,8 @@ struct TestNode: Decodable {
     let nodeType: String?
     let nodeIdentifier: String?
     let nodeIdentifierURL: String?
-    let result: String?
-    let durationInSeconds: Double?
+    var result: String?
+    var durationInSeconds: Double?
     let details: String?
     let sourceLocation: SourceLocation?
     /// Not in the document: whether `isKnownIssue` is known for this message.
@@ -84,6 +86,9 @@ struct TestNode: Decodable {
     var children: [TestNode]?
     /// Not in the document: set by `markingKnownIssues(in:)`.
     var isKnownIssue = false
+    /// Not in the document: set on tests by
+    /// `ModernResultReader.restricting(_:to:of:)`.
+    var deviceScope: DeviceScope?
 
     private enum CodingKeys: CodingKey {
         case name, nodeType, nodeIdentifier, nodeIdentifierURL, result, durationInSeconds, details,
