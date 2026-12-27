@@ -76,9 +76,8 @@ Those timings also answer "which part is slow?" on your own bundle rather than
 in the abstract. Indented lines are nested inside the line below them —
 attachment export happens during the read.
 
-The rules are `git`'s. Progress goes to **standard error**, so a pipeline
-reading the report path off stdout (`xchtmlreport … | xargs open`) is
-unaffected. It is off when standard error is not a terminal, so scripts and CI
+The rules are `git`'s. Progress goes to **standard error**, so what the
+tool writes to standard output stays the same. It is off when standard error is not a terminal, so scripts and CI
 logs are unchanged. `--progress` forces it on anyway, and `--quiet` turns it
 off.
 
@@ -103,8 +102,9 @@ JSON report successfully created at /path/to/report.json
 
 **Since 4.0**, `report.json` is our own documented, versioned schema —
 [json-schema.md](json-schema.md) is the contract. The *schema* is
-identical whichever result reader produced it: same keys, same nesting, same
-`schemaVersion`. A few *values* legitimately differ between readers — the
+identical whichever result reader produced it: the same keys at every level and
+the same `schemaVersion`. The legacy reader's output can be deeper, because it
+has the extra wrapper groups described below. A few *values* legitimately differ between readers — the
 three differences listed under "Choosing the result reader" below,
 `testCase.arguments`, which only the modern reader can populate, and
 differences in measured durations, also described there — and the contract
