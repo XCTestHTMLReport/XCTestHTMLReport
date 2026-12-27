@@ -323,7 +323,8 @@ What counts as detected has grown. 3.0.0 reports a bundle it cannot read at all,
 an attachment with nothing behind it, and a failed attachment or log export.
 **Since 4.0** more counts, including a run that stopped early: a host app that
 crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
-`main` exits 3 on.
+`main` exits 3 on. `main` also exits 3 on a test status it does not know: the report
+shows such a test, but does not count it as a failure.
 
 Exit 0 means no faults were *detected*. Versions up to 4.0.0 can also exit 0 when
 data in a bundle could not be decoded and is missing from the report, such as a run, a
