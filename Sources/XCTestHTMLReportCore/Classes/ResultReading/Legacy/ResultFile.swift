@@ -30,8 +30,8 @@ class ResultFile {
 
     private let payloadLockTable = DispatchQueue(label: "com.xchtmlreport.payload-lock-table")
     private var payloadLocks: [String: NSLock] = [:]
-    /// See `expectEmptyPayload(id:)`. Guarded by `payloadLockTable` too.
-    private var emptyPayloads: Set<String> = []
+    /// See `noteSize(_:ofPayload:)`. Guarded by `payloadLockTable` too.
+    private var isEmptyByPayload: [String: Bool] = [:]
     private let bundleExports = BundleExports()
 
     private let firstExportLock = NSLock()
@@ -116,10 +116,13 @@ class ResultFile {
         return spans
     }
 
-    /// Notes that the bundle states a size of 0 for this payload. Exporting it
-    /// writes an empty file, which is then no failure (#638).
-    func expectEmptyPayload(id: String) {
-        payloadLockTable.sync { _ = emptyPayloads.insert(id) }
+    /// Notes the size the bundle states for a payload with one attachment. If it
+    /// is 0 with all that share the payload, exporting it writes an empty file,
+    /// which is then no failure (#638). Call it before the first export.
+    func noteSize(_ size: Int?, ofPayload id: String) {
+        payloadLockTable.sync {
+            isEmptyByPayload[id] = size == 0 && isEmptyByPayload[id] != false
+        }
     }
 
     /// Whether an export actually produced a payload at `url`.
@@ -250,7 +253,7 @@ class ResultFile {
     }
 
     private func isEmptyPayload(id: String) -> Bool {
-        payloadLockTable.sync { emptyPayloads.contains(id) }
+        payloadLockTable.sync { isEmptyByPayload[id] == true }
     }
 
     /// Lock guarding every export of `id`, created on first use.

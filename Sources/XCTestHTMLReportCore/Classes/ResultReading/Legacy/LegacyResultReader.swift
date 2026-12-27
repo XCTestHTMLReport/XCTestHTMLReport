@@ -479,9 +479,8 @@ extension LegacyResultReader {
             forUTI: attachment.uniformTypeIdentifier,
             filename: attachment.filename
         )
-        let isEmpty = attachment.payloadSize == 0
-        if isEmpty, let id = attachment.payloadRef?.id {
-            file.expectEmptyPayload(id: id)
+        if let id = attachment.payloadRef?.id {
+            file.noteSize(attachment.payloadSize, ofPayload: id)
         }
         return ParsedAttachment(
             name: attachment.name,
@@ -495,7 +494,7 @@ extension LegacyResultReader {
             },
             filenameExtension: ext,
             payloadReference: attachment.payloadRef?.id,
-            isEmpty: isEmpty
+            isEmpty: attachment.payloadSize == 0
         )
     }
 

@@ -51,6 +51,32 @@ final class EmptyAttachmentTests: XCTestCase {
         }
     }
 
+    /// Attachments with the same content share a payload. If they do not agree on
+    /// its size, one of them has lost bytes.
+    func testAPayloadIsOnlyEmptyIfAllItsAttachmentsSaySo() throws {
+        let bundle = try scratchFixture("SanityResults")
+        let healthy = ResultFile(url: bundle, faultCollector: FaultCollector())
+        let reference = try XCTUnwrap(
+            XCTUnwrap(LegacyResultReader(file: healthy).read()).attachments
+                .lazy.compactMap(\.payloadReference).first
+        )
+        try Data().write(to: bundle.appendingPathComponent("Data/data.\(reference)"))
+
+        let cases: [(sizes: [Int?], isEmpty: Bool)] = [
+            ([0, 0], true), ([0, 5], false), ([5, 0], false), ([0, nil], false), ([nil, 0], false),
+        ]
+        for (sizes, isEmpty) in cases {
+            let faults = FaultCollector()
+            let file = ResultFile(url: bundle, faultCollector: faults)
+            sizes.forEach { file.noteSize($0, ofPayload: reference) }
+
+            XCTAssertEqual(file.exportPayloadData(reference: reference) != nil, isEmpty, "\(sizes)")
+            XCTAssertEqual(
+                faults.faults.map(\.kind), isEmpty ? [] : [.payloadExportFailed], "\(sizes)"
+            )
+        }
+    }
+
     /// A failed export writes no file, whatever size the bundle states.
     func testAFailedExportIsAFaultForAnEmptyAttachmentToo() throws {
         for mode in modes {
