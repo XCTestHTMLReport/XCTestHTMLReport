@@ -420,6 +420,33 @@ test('a multi-line failure message keeps its lines', async ({ page }) => {
   ).toBe('Expected: <100> & more\n      Which is: -300');
 });
 
+// What a failure says beyond its message (#656) starts folded, and opens and
+// closes from the keyboard.
+test('the details of a failure unfold from the keyboard', async ({ page }) => {
+  await page.goto(reportURL);
+
+  const jump = page.locator('.failure-digest li', { hasText: 'testFails()' })
+    .locator('.digest-jump').first();
+  await jump.click();
+  const steps = page.locator(`#activities-${await jump.getAttribute('data-target')}`);
+  const summary = steps.locator('.activity-details > summary');
+  const text = steps.locator('.activity-details > pre');
+  await expect(summary).toBeVisible();
+  await expect(text).toBeHidden();
+
+  // The tree is the stop before its content.
+  await page.locator('#view-tests .run-view.active .tests').focus();
+  for (let i = 0; i < 40 && !(await summary.evaluate((el) => el === document.activeElement)); i += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(text).toBeVisible();
+  expect(await text.innerText()).toBe('(\n\t0   Synthetic  <main> & more + 42\n)');
+  await page.keyboard.press('Space');
+  await expect(text).toBeHidden();
+});
+
 // A digest row for a test the active filter has hidden still has to reach it.
 test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await page.goto(reportURL);

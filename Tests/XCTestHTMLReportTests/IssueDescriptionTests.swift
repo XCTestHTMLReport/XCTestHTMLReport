@@ -1,0 +1,337 @@
+//
+//  IssueDescriptionTests.swift
+//
+//  A failure can say more than its message, such as the call stack of an uncaught
+//  exception. The report shows it folded below the failure (#656).
+//
+//  The legacy format has the text in the failure itself. `xcresulttool` gives it to
+//  the modern reader as an exported file that does not say which failure it is of,
+//  so the crafted documents here pin when it is certain. They have the shape Xcode
+//  27.1 gave macOS unit tests.
+//
+
+import XCResultKit
+import XCTest
+@testable import XCTestHTMLReportCore
+
+final class IssueDescriptionTests: XCTestCase {
+    func testEachFailureHasItsOwnTextInTheOrderOfTheFailures() throws {
+        let step: JSON = [
+            "title": "step", "startTime": 2, "activityType": "userCreated",
+            "isAssociatedWithFailure": true, "childActivities": [failure("same", at: 3)],
+        ]
+        let read = try read(
+            [run([failure("same", at: 1), step, plainFailure("none", at: 4), failure("z", at: 5)])],
+            texts: [text("one"), text("two"), text("three")]
+        )
+
+        XCTAssertEqual(read.details, ["same: one", "same: two", "z: three"])
+        XCTAssertEqual(read.faults, [])
+    }
+
+    /// A failure outside a step can happen before one inside it that the document
+    /// lists first.
+    func testFailuresOfDifferentStepsAreSortedByTime() throws {
+        let read = try read(
+            [run([step(at: 1, [failure("inside", at: 5)]), failure("outside", at: 3)])],
+            texts: [text("first"), text("second")]
+        )
+
+        XCTAssertEqual(read.details, ["inside: second", "outside: first"])
+    }
+
+    /// Then nothing says which came first. The failure after them is certain.
+    func testFailuresOfDifferentStepsAtTheSameTimeHaveNoText() throws {
+        let read = try read(
+            [run([step(at: 1, [failure("a", at: 1)]), failure("b", at: 1), failure("c", at: 2)])],
+            texts: [text("one"), text("two"), text("three")]
+        )
+
+        XCTAssertEqual(read.details, ["c: three"])
+        XCTAssertEqual(read.faults, [])
+    }
+
+    /// Xcode lists a description for an expected failure but exports none.
+    func testAnExpectedFailureTakesNoText() throws {
+        let read = try read(
+            [run([issue("known", at: 1, isFailure: false), failure("real", at: 2)])],
+            texts: [text("one")]
+        )
+
+        XCTAssertEqual(read.details, ["real: one"])
+    }
+
+    /// The description of a long warning is the warning, wherever it is listed.
+    func testAWarningTakesNoText() throws {
+        let rows = run([issue("long", at: 1, isFailure: false), failure("real", at: 2)])
+        for texts in [["long", "one"], ["one", "long"]] {
+            let read = try read([rows], texts: texts.map { text($0) })
+            XCTAssertEqual(read.details, ["real: one"])
+        }
+    }
+
+    func testAnyOtherNumberOfTextsIsNotShown() throws {
+        let rows = run([
+            issue("warning", at: 1, isFailure: false), failure("a", at: 2), failure("b", at: 3),
+        ])
+        for texts in [[], ["one"], ["one", "two", "three"]] {
+            let read = try read([rows], texts: texts.map { text($0) })
+            XCTAssertEqual(read.details, [], "\(texts)")
+            XCTAssertEqual(read.faults, [], "\(texts)")
+        }
+    }
+
+    /// A message of more than 256 characters has itself as its description.
+    func testATextThatOnlyRepeatsTheMessageIsNotShown() throws {
+        let read = try read(
+            [run([failure("long", at: 1), failure("b", at: 2)])],
+            texts: [text("long"), text("two")]
+        )
+
+        XCTAssertEqual(read.details, ["b: two"])
+    }
+
+    /// The manifest does not list the arguments in the order of their runs.
+    func testEachArgumentHasItsOwnText() throws {
+        let runs = ["1", "2"].map { value in
+            run([failure("boom \(value)", at: 1)])
+                .merging(["arguments": [["value": value]]]) { $1 }
+        }
+        let read = try read(runs, texts: ["2", "1"].map {
+            text("text \($0)").merging(["arguments": [$0]]) { $1 }
+        })
+
+        XCTAssertEqual(read.details, ["boom 1: text 1", "boom 2: text 2"])
+    }
+
+    /// Only the texts of the test itself count, not those of one with the same
+    /// name in another target.
+    func testATestWithTheSameNameInAnotherTargetLendsNoText() throws {
+        let read = try read(
+            [run([failure("boom", at: 1)])], texts: [text("one")], url: "test://p/Other/S/t"
+        )
+
+        XCTAssertEqual(read.details, [])
+    }
+
+    /// An attachment a test names like that has the time it was added.
+    func testAnAttachmentOfTheSameNameIsNoText() throws {
+        let read = try read(
+            [run([failure("boom", at: 1)])], texts: [text("own").merging(["timestamp": 1]) { $1 }]
+        )
+
+        XCTAssertEqual(read.details, [])
+    }
+
+    // MARK: Legacy
+
+    func testTheLegacyReaderReadsTheText() throws {
+        XCTAssertEqual(try legacyDetails("stack"), "stack")
+        XCTAssertNil(try legacyDetails(nil))
+        XCTAssertNil(try legacyDetails(" \n"))
+        XCTAssertNil(try legacyDetails("boom"), "it only repeats the message")
+    }
+
+    // MARK: Report
+
+    func testTheTextIsFoldedAndEscaped() {
+        var row = ParsedActivity(
+            title: "boom", isFailure: true, start: nil, attachments: [], subActivities: []
+        )
+        XCTAssertFalse(html(row).contains("<details"))
+
+        row.details = "\n0 <b>\"a\" & [[TITLE]]</b>\n\t1 main"
+        XCTAssertTrue(html(row).contains("<details class=\"activity-details\""))
+        XCTAssertTrue(html(row).contains(
+            "<pre>\n\n0 &lt;b&gt;&quot;a&quot; &amp; [[TITLE]]&lt;/b&gt;\n\t1 main</pre>"
+        ))
+    }
+
+    /// `SampleAppUnitTests.testFailure` records two failures with the same message
+    /// and different texts. This fails if an Xcode changes how it hands them out.
+    func testBothReadersShowTheTextsOfARealBundleInTheHTMLOnly() throws {
+        let path = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
+        ).path
+        for backend in [ResultBackend.modern, .legacy] {
+            let summary = Summary(
+                resultPaths: [path], renderingMode: .linking, downsizeImagesEnabled: false,
+                downsizeScaleFactor: 0.5, backend: backend
+            )
+            let report = summary.generatedHtmlReport()
+            let texts = report.components(separatedBy: "<summary>Details</summary>").dropFirst()
+                .compactMap { $0.components(separatedBy: "</pre>").first }
+                .compactMap { $0.components(separatedBy: "<pre>\n").last }
+            XCTAssertEqual(
+                texts, ["First details\n\t&lt;1&gt;", "Second details"], backend.rawValue
+            )
+            XCTAssertFalse(summary.generatedJsonReport().contains("Second details"))
+            XCTAssertFalse(
+                summary.generatedJunitReport(includeRunDestinationInfo: false)
+                    .contains("Second details")
+            )
+        }
+    }
+}
+
+// MARK: - Crafted documents
+
+private extension IssueDescriptionTests {
+    typealias JSON = [String: Any]
+
+    static let description = "Complete Issue Description.txt"
+    static let device = "D"
+    static let configuration = "Default"
+
+    struct CraftedClient: XCResultToolInvoking {
+        let tests: JSON
+        let activities: JSON
+        let url: String
+        /// The entries of the manifest, each with the content of its file.
+        let texts: [JSON]
+
+        var bundleDescription: String {
+            "Crafted.xcresult"
+        }
+
+        func run(_ arguments: [String]) throws -> Data {
+            if arguments.contains("summary") {
+                return Data(#"{"totalTestCount": 1}"#.utf8)
+            }
+            guard arguments.first == "export", let path = arguments.last else {
+                return try JSONSerialization.data(
+                    withJSONObject: arguments.contains("activities") ? activities : tests
+                )
+            }
+            let directory = URL(fileURLWithPath: path)
+            let attachments = try texts.enumerated().map { index, text -> JSON in
+                var text = text
+                let content = text.removeValue(forKey: "content") as? String ?? ""
+                text["exportedFileName"] = "made-up-\(index).txt"
+                try Data(content.utf8)
+                    .write(to: directory.appendingPathComponent("made-up-\(index).txt"))
+                return text
+            }
+            let manifest: [JSON] = [["testIdentifierURL": url, "attachments": attachments]]
+            try JSONSerialization.data(withJSONObject: manifest)
+                .write(to: directory.appendingPathComponent("manifest.json"))
+            return Data()
+        }
+
+        func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
+            try run(arguments)
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try JSONDecoder().decode(type, from: run(arguments))
+        }
+    }
+
+    func text(_ content: String) -> JSON {
+        [
+            "content": content, "suggestedHumanReadableName": Self.description,
+            "deviceId": Self.device, "configurationName": Self.configuration,
+            "isAssociatedWithFailure": true,
+        ]
+    }
+
+    func run(_ rows: [JSON]) -> JSON {
+        [
+            "activities": rows, "device": ["deviceId": Self.device],
+            "testPlanConfiguration": [
+                "configurationId": "1", "configurationName": Self.configuration,
+            ],
+        ]
+    }
+
+    func step(at start: Double, _ rows: [JSON]) -> JSON {
+        [
+            "title": "step", "startTime": start, "activityType": "userCreated",
+            "isAssociatedWithFailure": true, "childActivities": rows,
+        ]
+    }
+
+    func plainFailure(_ title: String, at start: Double) -> JSON {
+        ["title": title, "startTime": start, "isAssociatedWithFailure": true]
+    }
+
+    func failure(_ title: String, at start: Double) -> JSON {
+        issue(title, at: start, isFailure: true)
+    }
+
+    /// The row of an issue with a description.
+    func issue(_ title: String, at start: Double, isFailure: Bool) -> JSON {
+        [
+            "title": title, "startTime": start, "isAssociatedWithFailure": isFailure,
+            "attachments": [["uuid": "listed \(title)", "name": Self.description, "lifetime": ""]],
+            "childActivities": [["title": "Complete Issue Description"], ["title": ""]],
+        ]
+    }
+
+    /// Each failure of the bundle's one test that has a text, with it.
+    func read(
+        _ runs: [JSON], texts: [JSON], url: String = "test://p/T/S/t"
+    ) throws -> (details: [String], faults: [String]) {
+        func node(_ type: String, _ children: [JSON]) -> JSON {
+            ["nodeType": type, "name": type, "children": children, "result": "Failed"]
+        }
+        let argumentNodes = runs.compactMap { run -> JSON? in
+            guard let value = (run["arguments"] as? [[String: String]])?.first?["value"] else {
+                return nil
+            }
+            return node("Arguments", []).merging(["name": value]) { $1 }
+        }
+        let test = node("Test Case", argumentNodes).merging(["nodeIdentifier": "S/t"]) { $1 }
+        let bundle = node("Unit test bundle", [node("Test Suite", [test])])
+        let client = CraftedClient(
+            tests: [
+                "devices": [["deviceId": Self.device]], "testNodes": [node("Test Plan", [bundle])],
+            ],
+            activities: ["testIdentifierURL": "test://p/T/S/t", "testRuns": runs],
+            url: url, texts: texts
+        )
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("xchr-descriptions-\(UUID().uuidString)")
+        let faults = FaultCollector()
+        let store = ModernPayloadStore(client: client, bundleURL: directory, faultCollector: faults)
+        defer { store.removeTemporaryFiles() }
+        let reader = ModernResultReader(client: client, payloadStore: store, faultCollector: faults)
+        let suite = try XCTUnwrap(reader.read()?.runs.first?.testables.first?.groups.first)
+        let steps = try XCTUnwrap(suite.allTestCases.first).iterations.flatMap(\.steps)
+
+        func details(_ steps: [ParsedActivity]) -> [String] {
+            steps.flatMap { step in
+                (step.details.map { ["\(step.title): \($0)"] } ?? []) + details(step.subActivities)
+            }
+        }
+        return (details(steps), faults.faults.map(\.detail))
+    }
+
+    func legacyDetails(_ text: String?) throws -> String? {
+        func value(_ type: String, _ raw: String) -> AnyObject {
+            ["_type": ["_name": type], "_value": raw] as AnyObject
+        }
+        var failure: [String: AnyObject] = [
+            "_type": ["_name": "ActionTestFailureSummary"] as AnyObject,
+            "message": value("String", "boom"),
+            "uuid": value("String", "failure"),
+        ]
+        failure["detailedDescription"] = text.map { value("String", $0) }
+        let summary = try XCTUnwrap(ActionTestSummary([
+            "testStatus": value("String", "Failure"),
+            "failureSummaries": [
+                "_type": ["_name": "Array"], "_values": [failure],
+            ] as AnyObject,
+        ]))
+        let reader = LegacyResultReader(file: ResultFile(
+            url: URL(fileURLWithPath: "/nonexistent.xcresult"), faultCollector: FaultCollector()
+        ))
+        return try XCTUnwrap(
+            reader.iteration(from: summary, status: .failed, duration: 1).steps.first
+        ).details
+    }
+
+    func html(_ row: ParsedActivity) -> String {
+        SyntheticResult.activities([row]).map(\.html).joined()
+    }
+}

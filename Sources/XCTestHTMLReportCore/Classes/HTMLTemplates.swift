@@ -1108,6 +1108,36 @@ struct HTMLTemplates
       white-space: pre-wrap;
     }
 
+    /* What a failure says beyond its message (#656), folded below its row. A
+       `<details>`, so it opens from the keyboard and without script. The text
+       is a call stack more often than not: monospace, and wrapped rather than
+       scrolled, for the reasons `.log-body` gives. */
+    .activity-details {
+      padding: 0 var(--space-sm) 3px 14px;
+      font-size: var(--font-size-sm);
+      color: var(--color-text-primary);
+    }
+
+    .activity-details > summary {
+      width: fit-content;
+      color: var(--color-accent-text);
+      cursor: pointer;
+    }
+
+    .activity-details > summary:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
+    }
+
+    .activity-details > pre {
+      margin: var(--space-xs) 0;
+      font-family: var(--font-family-mono);
+      font-size: var(--font-size-xs);
+      line-height: 1.5;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
     .sub-activities {
       display: none;
     }
@@ -3372,7 +3402,7 @@ struct HTMLTemplates
       <span class=\"icon drop-down-icon[[DROPPED_CLASS]]\" onclick=\"toggle(this, '[[UUID]]')\"></span>
       <span class=\"row-name\">[[TITLE]]</span>
       <span class=\"icon paperclip-icon\" style=\"display: [[PAPER_CLIP_CLASS]]\"></span>
-    </p>
+    </p>[[DETAILS]]
     <div id=\"attachments-[[UUID]]\" class=\"attachments\"[[PANEL_STYLE]]>
         [[ATTACHMENTS]]
     </div>
@@ -3380,6 +3410,17 @@ struct HTMLTemplates
         [[SUB_ACTIVITY]]
     </div>
   </div>
+  """
+
+  /// What a failure says beyond its message, such as a call stack (#656). A
+  /// line feed right after `<pre>` is dropped by the parser, so the one here
+  /// keeps a text that starts with its own from losing it.
+  static let activityDetails = """
+
+    <details class=\"activity-details\" style=\"margin-left: [[PADDING]]px\">
+      <summary>Details</summary>
+      <pre>\n[[TEXT]]</pre>
+    </details>
   """
 
   /// The attachment rows (#439, A3a).

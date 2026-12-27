@@ -123,6 +123,13 @@ const states: [string, (page: import('@playwright/test').Page) => Promise<void>]
       'the sheet must be in the layout, or axe analyses a report with no sheet at all',
     ).toBeVisible();
   }],
+  ['the details of a failure, open', async (page) => {
+    await page.locator('.failure-digest li', { hasText: 'testFails()' })
+      .locator('.digest-jump').first().click();
+    const details = page.locator('.activity-details:visible').first();
+    await details.locator('summary').click();
+    await expect(details.locator('pre')).toBeVisible();
+  }],
   ['the Logs view', async (page) => {
     await page.locator('#tab-logs').click();
     await expect(

@@ -108,6 +108,7 @@ struct TestActivities: Decodable {
     }
 
     let testIdentifier: String?
+    let testIdentifierURL: String?
     let testName: String?
     /// Optional for the same reason as `TestResultsTests.testNodes`: an
     /// omitted key must decode, not throw.
@@ -119,6 +120,7 @@ struct TestActivities: Decodable {
 struct TestPlanConfiguration: Decodable {
     /// The `nodeIdentifier` of its `Test Plan Configuration` nodes.
     let configurationId: String?
+    let configurationName: String?
 }
 
 // MARK: - ActivityArgument
@@ -139,6 +141,13 @@ struct ActivityNode: Decodable {
     let activityType: String?
     var attachments: [ActivityAttachment]?
     var childActivities: [ActivityNode]?
+    /// Not in the document: set by
+    /// `ModernResultReader.addingIssueDescriptions(to:)`.
+    var issueDescription: String?
+
+    private enum CodingKeys: CodingKey {
+        case title, startTime, isAssociatedWithFailure, activityType, attachments, childActivities
+    }
 }
 
 // MARK: - ActivityAttachment
@@ -162,6 +171,10 @@ struct AttachmentManifestEntry: Decodable {
         let timestamp: Double?
         /// From 1. Absent if the test was not repeated in its test run.
         let repetitionNumber: Int?
+        let deviceId: String?
+        let configurationName: String?
+        /// Absent for a test that takes no arguments.
+        let arguments: [String]?
     }
 
     let testIdentifier: String?

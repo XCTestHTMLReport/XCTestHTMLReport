@@ -24,7 +24,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [Test identifiers leave out the target](test-identifiers-leave-out-the-target.md) — two targets can share one; the URL tells them apart, from Xcode 16.3 on
 - [The pinned schema writes a known issue as a failure](known-issues-look-like-failures.md) — only 0.2.0 and later tells them apart; do not infer it from 0.1.0
 - [An empty legacy group is ambiguous](an-empty-legacy-group-is-ambiguous.md) — nothing ran in a class or suite, the target crashed, a class `setUp` raised, or XCResultKit dropped what it could not decode
-- [Expected failures are not exported](expected-failures-are-not-exported.md) — their attachments are missing on purpose, as is the description Xcode adds to an issue; a lost payload looks the same in the manifest
+- [Expected failures are not exported](expected-failures-are-not-exported.md) — their attachments are missing on purpose, and the description Xcode adds to an issue has another id; a lost payload looks the same in the manifest
 - [An empty exported file has two meanings](an-empty-export-has-two-meanings.md) — nothing was attached, or the bundle lost the bytes; ask the bundle which
 - [Exact pass/fail splits are not assertable](generated-fixture-counts-are-not-exact.md) — assert what the sample sources determine
 - [`HTMLTemplates.swift` is hand-maintained](html-templates-is-hand-maintained.md) — reformatting it changes every report

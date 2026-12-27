@@ -5,8 +5,9 @@
 //  failure, while the activities still list them. That is no fault (#614). An
 //  attachment that is missing for any other reason still is one.
 //
-//  It also leaves out the "Complete Issue Description.txt" that Xcode itself adds
-//  to an issue, such as an uncaught `NSException` or a long runtime warning (#633).
+//  Nor does it export the "Complete Issue Description.txt" that Xcode itself adds to
+//  an issue, such as an uncaught `NSException` or a long runtime warning, under the
+//  id it is listed with (#633).
 //
 //  The crafted documents have the shape Xcode 27.1 gave macOS unit tests that
 //  recorded an `XCTIssue` with an attachment inside `XCTExpectFailure`, and that

@@ -138,7 +138,8 @@ extension ModernResultReader {
                     isFailure: activity.isFailure,
                     start: activity.start,
                     attachments: activity.attachments,
-                    subActivities: strip(activity.subActivities, at: path + [steps.count])
+                    subActivities: strip(activity.subActivities, at: path + [steps.count]),
+                    details: activity.details
                 ))
             }
             return steps
@@ -330,7 +331,8 @@ extension ModernResultReader {
                     start: activity.start,
                     attachments: activity.attachments,
                     subActivities: rebuild(activity.subActivities, path),
-                    isKnownIssue: retitles[path]?.isKnownIssue ?? false
+                    isKnownIssue: retitles[path]?.isKnownIssue ?? false,
+                    details: activity.details
                 )
             }
         }
