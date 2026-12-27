@@ -52,6 +52,15 @@ final class ModernPayloadStore: PayloadProviding {
         return fileNamesByUUID[uuid]
     }
 
+    /// Which attempt of its test made an attachment, or nil if the manifest does
+    /// not say.
+    func repetitionNumber(uuid: String) -> Int? {
+        ensureExported()
+        lock.lock()
+        defer { lock.unlock() }
+        return repetitionNumbersByUUID[uuid]
+    }
+
     /// Whether the bundle's attachments were exported and this one was not. That
     /// is so if Xcode left it out on purpose (#614), but also if its payload is
     /// missing from the bundle. A failed export left nothing out: it is a fault.
@@ -165,6 +174,7 @@ final class ModernPayloadStore: PayloadProviding {
     private let lock = NSLock()
     private var exportDirectory: URL?
     private var fileNamesByUUID: [String: String] = [:]
+    private var repetitionNumbersByUUID: [String: Int] = [:]
     private var exportAttempted = false
 
     private func sourceURL(for uuid: String) -> URL? {
@@ -217,7 +227,9 @@ final class ModernPayloadStore: PayloadProviding {
                     }
                     // Files are named "<attachment-uuid>.<ext>"; the uuid is
                     // the join key back to the activities document.
-                    fileNamesByUUID[(file as NSString).deletingPathExtension] = file
+                    let uuid = (file as NSString).deletingPathExtension
+                    fileNamesByUUID[uuid] = file
+                    repetitionNumbersByUUID[uuid] = attachment.repetitionNumber
                 }
             }
         } catch {
