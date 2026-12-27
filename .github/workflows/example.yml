@@ -1,0 +1,63 @@
+# An example to copy: run your tests, turn the result into one HTML file, and
+# upload that file, also when tests fail. Change the lines marked CHANGE.
+# docs/github-actions.md explains it, and says who can open the report.
+name: Example
+
+# CHANGE: most projects want `push` and `pull_request` without `paths`. This
+# repository runs it by hand, once a month so that there is always a report to
+# look at, and when a pull request changes this file.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 5 3 * *'
+  pull_request:
+    paths: [ .github/workflows/example.yml ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    # CHANGE: your project (or -workspace), scheme and simulator. Leave out the
+    # -only-testing lines to run all your tests.
+    - name: Run the tests
+      run: |
+        xcodebuild test \
+          -project XCTestHTMLReportSampleApp/SampleApp.xcodeproj \
+          -scheme MainScheme \
+          -destination 'platform=iOS Simulator,name=iPhone 17' \
+          -only-testing:SampleAppUITests/FirstSuite/testOne \
+          -only-testing:SampleAppUITests/FirstSuite/testAttachScreenshot \
+          -only-testing:SampleAppUITests/RetryTests/testInUnknownState \
+          -resultBundlePath TestResults.xcresult
+
+    # `!cancelled()` makes this step and the next run after failed tests too.
+    # codesign checks that the download is signed by this project.
+    - name: Make the report
+      if: ${{ !cancelled() }}
+      env:
+        VERSION: 4.0.1
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/xchtmlreport.zip" \
+          "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/download/v${VERSION}/xchtmlreport-${VERSION}.zip"
+        unzip -q "$RUNNER_TEMP/xchtmlreport.zip" -d "$RUNNER_TEMP"
+        codesign --verify --strict \
+          -R='anchor apple generic and certificate leaf[subject.OU] = "352UZEKYPP"' \
+          "$RUNNER_TEMP/release/xchtmlreport"
+        "$RUNNER_TEMP/release/xchtmlreport" -i TestResults.xcresult
+
+    # `archive: false` uploads the file as it is, without a zip around it.
+    - name: Upload the report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        path: index.html
+        archive: false
+        if-no-files-found: error

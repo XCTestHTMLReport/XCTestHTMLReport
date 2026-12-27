@@ -227,6 +227,13 @@ Failed tests do not change the exit code; `xcodebuild` reports those. Pass
 `--lenient` to exit 0 instead of 3. Exit 0 is not a guarantee that nothing is
 missing: [what each version detects](docs/options.md#exit-codes)
 
+## GitHub Actions
+
+Copy [this workflow](.github/workflows/example.yml) and change the project, scheme
+and simulator. It runs your tests, makes the report also when tests fail, and
+uploads it as one HTML file. [How it works, and who can open the
+report](docs/github-actions.md)
+
 ## Fastlane Support
 
 There is a third-party plugin, https://github.com/TitouanVanBelle/fastlane-plugin-xchtmlreport,
