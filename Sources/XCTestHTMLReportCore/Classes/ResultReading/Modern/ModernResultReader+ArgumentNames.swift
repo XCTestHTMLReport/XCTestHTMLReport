@@ -51,7 +51,7 @@ extension ModernResultReader {
         func collapsed(_ name: String) -> ArgumentKey {
             ArgumentKey(name: collapsingWhitespace(name), isCollapsed: true)
         }
-        var runKeys = descriptions.map { $0.map(collapsed) }
+        var runKeys = descriptions.map { $0.map { collapsed(replacingLineFeeds($0)) } }
         var nodeKeys = nodes.map { collapsed($0.name ?? "") }
         for (name, ownNodes) in nodesByName {
             let ownRuns = runsByName[name] ?? []

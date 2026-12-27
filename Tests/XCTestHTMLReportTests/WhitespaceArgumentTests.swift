@@ -87,6 +87,17 @@ final class WhitespaceArgumentTests: XCTestCase {
         )
     }
 
+    /// A space and a combining mark are one character, a line feed and a mark two.
+    func testARunThatIsMissingWithAMarkAfterALineFeed() throws {
+        let titles = try titles(
+            nodes: [Node("a \u{301}b", [1]), Node("a \u{301}b", [2]), Node("q", [3])],
+            runs: [Run("a\n\u{301}b", 1), Run("q", 3)]
+        )
+        XCTAssertEqual(
+            titles, ["1", "F.swift:1: boom", "3", "F.swift:3: boom", "F.swift:2: boom"]
+        )
+    }
+
     // MARK: Names that are cut
 
     /// The nodes with the same name are in the order of the first runs.
