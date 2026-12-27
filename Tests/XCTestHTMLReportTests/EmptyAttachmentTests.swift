@@ -288,9 +288,11 @@ final class EmptyAttachmentTests: XCTestCase {
             )
         }
     }
+}
 
-    // MARK: - Images
+// MARK: - Images
 
+extension EmptyAttachmentTests {
     /// There is nothing to convert or to downsize.
     func testAnEmptyImageIsNoFailedConversion() {
         for mode in modes {
@@ -314,12 +316,96 @@ final class EmptyAttachmentTests: XCTestCase {
             }
         }
     }
+
+    /// A browser would draw an image of no bytes as a broken one (#653).
+    func testAnEmptyImageIsARowWithoutAPreview() {
+        for mode in modes {
+            for (ext, label) in [
+                ("png", "Screenshot"), ("jpg", "Screenshot"), ("jpeg", "Screenshot"),
+                ("heic", "Screenshot"), ("gif", "Image"),
+            ] {
+                for downsize in [false, true] {
+                    let context = "\(mode), \(ext), downsize: \(downsize)"
+                    let step = step(
+                        attaching: [
+                            emptyAttachment(ext), emptyAttachment(ext, name: "<Home>"),
+                        ],
+                        file: EmptyPayloadProvider(), mode: mode, downsize: downsize
+                    )
+                    XCTAssertNil(TestScreenshotFlow(activities: [step]), context)
+                    XCTAssertTrue(step.html.contains(">\(label) (empty)</span>"), context)
+                    XCTAssertTrue(step.html.contains(">&lt;Home&gt; (empty)</span>"), context)
+                    XCTAssertFalse(step.html.contains("<img"), context)
+                    XCTAssertFalse(step.html.contains("preview-button"), context)
+                }
+            }
+        }
+    }
+
+    /// The other images of the test stay in the strip.
+    func testOnlyTheEmptyImageIsLeftOutOfTheStrip() throws {
+        let step = step(
+            attaching: [SyntheticResult.pngAttachment(), emptyAttachment("png")],
+            file: SyntheticResult.payloads(addingEmpty: "empty"), mode: .inline, downsize: false
+        )
+        let flow = try XCTUnwrap(TestScreenshotFlow(activities: [step]))
+        XCTAssertEqual(flow.screenshots.map(\.attachment.filename), ["screenshot.png"])
+        XCTAssertEqual(flow.screenshotsTail.map(\.attachment.filename), ["screenshot.png"])
+    }
+
+    /// An image that lost its bytes, or that could not be exported, is a fault.
+    func testALostImageIsNotCalledEmpty() throws {
+        for mode in modes {
+            for payload in [Payload.emptied, .missing] {
+                let (attachment, faults) = try legacyAttachment(
+                    payload: payload, storedSize: "0", filename: "image.png", mode: mode
+                )
+                XCTAssertTrue(faults.contains(.payloadExportFailed), "\(mode), \(payload)")
+                XCTAssertFalse(attachment.html.contains("(empty)"), "\(mode), \(payload)")
+            }
+            let (attachment, faults) = try legacyAttachment(
+                payload: .empty, storedSize: "0", filename: "image.png", mode: mode
+            )
+            XCTAssertEqual(faults, [], "\(mode)")
+            XCTAssertTrue(attachment.html.contains("Screenshot (empty)"), "\(mode)")
+        }
+    }
+
+    /// Other files are offered as before.
+    func testAnEmptyFileKeepsItsPreview() {
+        for ext in ["txt", "mp4", "zip"] {
+            let step = step(
+                attaching: [emptyAttachment(ext)],
+                file: EmptyPayloadProvider(), mode: .linking, downsize: false
+            )
+            XCTAssertTrue(step.html.contains("preview-button"), ext)
+            XCTAssertFalse(step.html.contains("(empty)"), ext)
+        }
+    }
 }
 
 // MARK: - Support
 
 private extension EmptyAttachmentTests {
     typealias JSON = [String: Any]
+
+    func emptyAttachment(_ ext: String, name: String? = nil) -> ParsedAttachment {
+        ParsedAttachment(
+            name: name, filename: "empty.\(ext)", filenameExtension: ext,
+            payloadReference: "empty", isEmpty: true
+        )
+    }
+
+    func step(
+        attaching attachments: [ParsedAttachment], file: PayloadProviding,
+        mode: Summary.RenderingMode, downsize: Bool
+    ) -> Activity {
+        Activity(
+            activity: SyntheticResult.activity(title: "step", attachments: attachments),
+            identifierPath: .root, file: file, renderingMode: mode,
+            downsizeImagesEnabled: downsize, downsizeScaleFactor: 0.5
+        )
+    }
 
     enum Payload {
         /// The payload of an attachment without bytes, with its own id.
@@ -362,7 +448,7 @@ private extension EmptyAttachmentTests {
     /// An attachment of a real bundle as the report draws it, after its payload
     /// and the size stored for it were changed, and what was wrong with it.
     func legacyAttachment(
-        in bundle: URL? = nil, payload: Payload, storedSize: String?,
+        in bundle: URL? = nil, payload: Payload, storedSize: String?, filename: String? = nil,
         mode: Summary.RenderingMode, downsize: Bool = false
     ) throws -> (attachment: Attachment, faults: [Fault.Kind]) {
         let bundle = try bundle ?? scratchFixture("SanityResults")
@@ -372,7 +458,7 @@ private extension EmptyAttachmentTests {
                 .lazy.compactMap(\.payloadReference).first
         )
         let stored = bundle.appendingPathComponent("Data/data.\(reference)")
-        var edit = AttachmentEdit(size: storedSize)
+        var edit = AttachmentEdit(size: storedSize, filename: filename)
         switch payload {
         case .empty:
             edit.id = ParsedAttachment.emptyPayloadID

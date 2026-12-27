@@ -157,6 +157,8 @@ struct Attachment: HTML {
     /// Whether `-z` made this report link a smaller copy in place of the
     /// exported original, so that nothing in the report needs the original.
     let replacesOriginal: Bool
+    /// Whether the bundle says that the payload has no bytes.
+    private let isEmpty: Bool
 
     init(
         attachment: ParsedAttachment,
@@ -210,6 +212,7 @@ struct Attachment: HTML {
         self.type = type
         self.content = content
         self.imageConversionFailed = imageConversionFailed
+        isEmpty = attachment.isEmpty
         if downsizeImagesEnabled, type.isImage, case let .url(link) = content {
             replacesOriginal = link.lastPathComponent != filename
         } else {
@@ -312,8 +315,14 @@ struct Attachment: HTML {
         return isGenerated ? "" : fileExtension
     }
 
+    /// Whether this is an image without any bytes, which a browser would draw as
+    /// a broken one (#653). One that could not be exported is a fault instead.
+    var isEmptyImage: Bool {
+        isEmpty && (type.isImage || type == .gif) && !failedToResolve
+    }
+
     var isScreenshot: Bool {
-        type.isImage && !imageConversionFailed
+        type.isImage && !imageConversionFailed && !isEmptyImage
     }
 
     // PRAGMA MARK: - HTML
@@ -322,6 +331,9 @@ struct Attachment: HTML {
         if imageConversionFailed {
             // An <img> would show as broken; a link still reaches the original.
             return HTMLTemplates.link
+        }
+        if isEmptyImage {
+            return HTMLTemplates.emptyImage
         }
         switch type {
         case .png, .jpeg, .heic:

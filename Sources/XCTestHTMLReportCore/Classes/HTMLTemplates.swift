@@ -3406,6 +3406,14 @@ struct HTMLTemplates
   </p>
   """
 
+  /// An image without any bytes. There is nothing to preview (#653).
+  static let emptyImage = """
+  <p class=\"attachment list-item\">
+    <span class=\"icon screenshot-icon\" style=\"margin-left: [[PADDING]]px\"></span>
+    <span class=\"row-name\">[[NAME]] (empty)</span>
+  </p>
+  """
+
   static let gif = """
   <p class=\"attachment list-item\">
     <span class=\"icon screenshot-icon\" style=\"margin-left: [[PADDING]]px\"></span>

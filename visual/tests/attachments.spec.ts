@@ -171,6 +171,19 @@ for (const report of reports) {
     await expect(page.locator('#screenshot')).toBeVisible();
     await expect(link(page), 'nor one left from another attachment').toBeHidden();
   });
+
+  // A browser draws an image without bytes as a broken one (#653).
+  test(`${report}: an empty image is said to be empty, and not drawn`, async ({ page }) => {
+    await page.goto(`${origin}/${report}.html`);
+    const row = page.locator('.attachment', { hasText: 'empty.png' });
+    await expect(row.locator('.row-name')).toHaveText('empty.png (empty)');
+    await expect(row.locator('.preview-button')).toHaveCount(0);
+    const strip = page.locator('.screenshot-flow, .screenshot-tail');
+    await expect(strip, 'shot.png, in both places').toHaveCount(2);
+    for (const image of await strip.all()) {
+      await expect(image).toHaveAttribute('alt', 'shot.png');
+    }
+  });
 }
 
 // Browsers differ on what these clicks do to a link that saves, and only some
