@@ -27,16 +27,16 @@ final class MergedArgumentOrderTests: XCTestCase {
         )
     }
 
-    /// The URL tells that the retry is the second argument's, so it was not
-    /// before that one's first run.
+    /// The URL tells that the retry is the second argument's, so that one's first
+    /// run was before it. Else the second and third run could be swapped.
     func testArgumentsWithTheSameDescription() throws {
         try assertLines(
             of: ["same": [
-                .retry(1, line: 1), .retry(1, of: 1, line: 11), .plain(at: 1, line: 9),
+                .retry(1, line: 1), .retry(1, of: 1, line: 11), .plain(at: 4, line: 9),
                 .retry(2, of: 1, line: 12),
             ]],
-            runs: [9, 1, 11, 12].map { Run("same", $0) },
-            [9: 9, 1: 1, 11: 11, 12: 12]
+            runs: [1, 11, 12, 9].map { Run("same", $0) },
+            [1: 1, 11: 11, 12: 12, 9: 9]
         )
     }
 
