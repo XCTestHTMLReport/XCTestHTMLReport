@@ -274,10 +274,10 @@ class ResultFile {
     /// Records a fault if a payload has fewer bytes than the bundle states, as
     /// `xcresulttool` exports what is left of it without an error (#654). The
     /// report still shows that part.
-    private func reportIfCut(_ stagedURL: URL, reference: String) {
+    private func reportIfCut(_ file: URL, reference: String) {
         guard
             let stated = payloadLockTable.sync(execute: { statedSizes[reference] }),
-            let size = Self.size(ofFileAt: stagedURL), size < stated
+            let size = Self.size(ofFileAt: file), size < stated
         else {
             return
         }
@@ -334,13 +334,13 @@ extension ResultFile: PayloadProviding {
             // there *is* this payload and our export producing nothing is not
             // a degradation (#449).
             if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
+                reportIfCut(destination, reference: reference)
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger.warning("Can't export payload with id \(reference)")
             faultCollector.record(.payloadExportFailed, "payload id \(reference)")
             return nil
         }
-        reportIfCut(stagedURL, reference: reference)
 
         do {
             // `rename(2)` replaces whatever file is there in one step, so a
@@ -350,6 +350,7 @@ extension ResultFile: PayloadProviding {
             if rename(stagedURL.path, destination.path) != 0 {
                 try Self.copyIntoPlace(stagedURL, at: destination)
             }
+            reportIfCut(destination, reference: reference)
             return relativeUrl.appendingPathComponent(resolvedName)
         } catch {
             // Belt and braces against any remaining source of contention (a
@@ -357,6 +358,7 @@ extension ResultFile: PayloadProviding {
             // payload is sitting at the destination, it was exported, and this
             // move losing the race is not a degradation.
             if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
+                reportIfCut(destination, reference: reference)
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger
