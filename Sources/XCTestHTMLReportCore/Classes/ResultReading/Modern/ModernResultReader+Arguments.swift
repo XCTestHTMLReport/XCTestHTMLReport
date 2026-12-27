@@ -101,7 +101,8 @@ extension ModernResultReader {
 
     /// One run as the activities document has it.
     private struct Run {
-        let name: String?
+        /// Which argument it is of.
+        var key: ArgumentKey?
         let activities: [ActivityNode]
         let failures: [String]
         let knownIssues: [String]
@@ -173,22 +174,69 @@ extension ModernResultReader {
         }
     }
 
-    /// What the runs below a node did, by the name of their argument. Several
-    /// can have the same. It is `nil` for a test without arguments, which has its
-    /// messages or repetitions right in the node.
-    private func executionsByArgument(
-        of node: TestNode
-    ) -> (names: [String?], executions: [String?: [Execution]]) {
+    /// The runs as both documents have them.
+    private struct RunsByArgument {
+        let runs: [Run]
+        /// The key of each `Arguments` node. Several can have the same. It is
+        /// `nil` for a test without arguments, which has its messages or
+        /// repetitions right in the node.
+        let keys: [ArgumentKey?]
+        /// What the runs with each key did.
+        let executions: [ArgumentKey?: [Execution]]
+    }
+
+    private func runsByArgument(
+        _ runs: [TestActivities.TestRun], of node: TestNode
+    ) -> RunsByArgument {
         let arguments = (node.children ?? []).filter { $0.nodeType == "Arguments" }
+        var keys = Self.argumentKeys(of: runs, and: arguments)
+        var keyedRuns = zip(runs, keys.runs).map { run($0, key: $1) }
         guard !arguments.isEmpty else {
-            return ([nil], [nil: executions(of: node)])
+            return RunsByArgument(
+                runs: keyedRuns, keys: [nil], executions: [nil: executions(of: node)]
+            )
         }
-        let named = arguments.map { (name: Self.collapsingWhitespace($0.name ?? ""), node: $0) }
-        return (
-            named.map(\.name),
-            Dictionary(grouping: named) { $0.name }
-                .mapValues { $0.flatMap { executions(of: $0.node) } }
+        let own = arguments.map(executions)
+        let runsByName = Dictionary(grouping: keyedRuns.indices) {
+            keyedRuns[$0].key?.withoutPosition
+        }
+        for (name, nodes) in Dictionary(
+            grouping: own.indices,
+            by: { keys.nodes[$0].withoutPosition }
         )
+            where nodes.contains(where: { keys.nodes[$0].position > 0 })
+        {
+            let indices = runsByName[name] ?? []
+            let orderedCount = nodes.reduce(0) { count, node in
+                let ownRuns = indices.map { keyedRuns[$0] }.filter { $0.key == keys.nodes[node] }
+                return count + fittingCount(of: ownRuns, to: own[node])
+            }
+            // By what happened in them, more runs fit without the order of the
+            // nodes. So it is none.
+            if fittingCount(
+                of: indices.map { keyedRuns[$0] }, to: nodes.flatMap { own[$0] }
+            ) > orderedCount {
+                nodes.forEach { keys.nodes[$0] = name }
+                indices.forEach { keyedRuns[$0].key = name }
+            }
+        }
+        return RunsByArgument(
+            runs: keyedRuns, keys: keys.nodes,
+            executions: Dictionary(grouping: zip(keys.nodes, own)) { $0.0 }
+                .mapValues { $0.flatMap(\.1) }
+        )
+    }
+
+    /// Whether each run has the result and the texts of another execution, and no
+    /// execution is left over.
+    private func fits(_ runs: [Run], _ executions: [Execution]) -> Bool {
+        runs.count == executions.count && fittingCount(of: runs, to: executions) == runs.count
+    }
+
+    /// How many runs at most have the result and the texts of another execution.
+    private func fittingCount(of runs: [Run], to executions: [Execution]) -> Int {
+        assignment(of: runs, to: Self.droppingTextsWithoutRow(executions, of: runs))
+            .compactMap { $0 }.count
     }
 
     /// Whether a node, a test or one of its `Device` nodes, tells of just these
@@ -201,16 +249,11 @@ extension ModernResultReader {
             return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
                 && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
         }
-        let runsByName = Dictionary(grouping: runs.map(run), by: \.name)
-        var pending: [String?: [Execution]] = [:]
-        for (name, executions) in executionsByArgument(of: node).executions {
-            pending[name] = Self.droppingTextsWithoutRow(executions, of: runsByName[name] ?? [])
-        }
-        return Set(runsByName.keys) == Set(pending.keys)
-            && runsByName.allSatisfy { name, runs in
-                let executions = pending[name] ?? []
-                return runs.count == executions.count
-                    && !assignment(of: runs, to: executions).contains(nil)
+        let own = runsByArgument(runs, of: node)
+        let runsByKey = Dictionary(grouping: own.runs, by: \.key)
+        return Set(runsByKey.keys) == Set(own.executions.keys)
+            && own.executions.allSatisfy { key, executions in
+                fits(runsByKey[key] ?? [], executions)
             }
     }
 
@@ -219,7 +262,7 @@ extension ModernResultReader {
     func fitting(
         of runs: [TestActivities.TestRun], to repetitions: [TestNode]
     ) -> (_ run: Int, _ repetition: Int, _ roughly: Bool) -> Bool {
-        let runs = runs.map(run)
+        let runs = runs.map { run($0) }
         let executions = Self.droppingTextsWithoutRow(
             repetitions.flatMap(executions), of: runs
         )
@@ -327,15 +370,15 @@ extension ModernResultReader {
     /// Whether a row of these runs has the text of a known issue. Without one,
     /// the report does not show the text at all.
     func nameKnownIssues(_ runs: [TestActivities.TestRun]) -> Bool {
-        runs.map(run).contains { run in
+        runs.map { run($0) }.contains { run in
             run.knownIssues.contains { $0 != Self.expectedFailureWithoutReason }
         }
     }
 
-    private func run(_ run: TestActivities.TestRun) -> Run {
+    private func run(_ run: TestActivities.TestRun, key: ArgumentKey? = nil) -> Run {
         let activities = run.activities ?? []
         return Run(
-            name: Self.argumentName(of: run),
+            key: key,
             activities: activities,
             failures: failureTitles(in: activities),
             knownIssues: expectedFailureTitles(in: activities)
@@ -347,18 +390,19 @@ extension ModernResultReader {
         of node: TestNode, runs: [TestActivities.TestRun]
     ) -> ArgumentParts {
         let children = node.children ?? []
-        var (names, pending) = executionsByArgument(of: node)
+        let own = runsByArgument(runs, of: node)
+        var pending = own.executions
         var parts = [ArgumentPart?](repeating: nil, count: runs.count)
 
         // A message on the test itself could be about any of the runs.
         let holdsRuns = children.contains { ["Arguments", "Repetition"].contains($0.nodeType) }
         let ownMessages = holdsRuns ? failureMessages(of: node) : []
         if ownMessages.isEmpty {
-            pair(runs, with: &pending, into: &parts)
+            pair(own.runs, from: runs, with: &pending, into: &parts)
         }
 
         let status = Self.status(node.result)
-        let unplaced = names.flatMap { pending.removeValue(forKey: $0) ?? [] }
+        let unplaced = own.keys.flatMap { pending.removeValue(forKey: $0) ?? [] }
         let rest = ArgumentPart(
             status: status,
             // A known issue is no failure, and here nothing would tell its
@@ -382,12 +426,11 @@ extension ModernResultReader {
     /// Runs that match nothing are taken in order, and only if there is an
     /// execution for each.
     private func pair(
-        _ runs: [TestActivities.TestRun],
-        with pending: inout [String?: [Execution]],
+        _ runs: [Run],
+        from testRuns: [TestActivities.TestRun],
+        with pending: inout [ArgumentKey?: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
-        let testRuns = runs
-        let runs = runs.map(run)
         var unmatched = Array(runs.indices)
         func place(_ index: Int, _ execution: Execution) {
             parts[index] = ArgumentPart(
@@ -398,8 +441,8 @@ extension ModernResultReader {
         }
         pairByPosition(runs, with: &pending, place)
         unmatched.removeAll { parts[$0] != nil }
-        for (name, indices) in Dictionary(grouping: unmatched, by: { runs[$0].name }) {
-            let executions = pending[name] ?? []
+        for (key, indices) in Dictionary(grouping: unmatched, by: { runs[$0].key }) {
+            let executions = pending[key] ?? []
             let own = indices.map { runs[$0] }
             var assigned = assignment(of: own, to: executions)
             // If each run fits by what happened in it, an order in which some only
@@ -417,25 +460,25 @@ extension ModernResultReader {
                 place(index, executions[own])
             }
             let taken = Set(assigned)
-            pending[name] = executions.indices.filter { !taken.contains($0) }
+            pending[key] = executions.indices.filter { !taken.contains($0) }
                 .map { executions[$0] }
         }
         unmatched.removeAll { parts[$0] != nil }
         unmatched.removeAll { index in
             let run = runs[index]
             guard
-                let match = pending[run.name]?
+                let match = pending[run.key]?
                     .firstIndex(where: { matches($0, run, by: .partial) }),
-                let execution = pending[run.name]?.remove(at: match)
+                let execution = pending[run.key]?.remove(at: match)
             else {
                 return false
             }
             place(index, execution)
             return true
         }
-        let leftOver = Dictionary(grouping: unmatched) { runs[$0].name }
-        for (name, indices) in leftOver where pending[name]?.count == indices.count {
-            zip(indices, pending.removeValue(forKey: name) ?? []).forEach(place)
+        let leftOver = Dictionary(grouping: unmatched) { runs[$0].key }
+        for (key, indices) in leftOver where pending[key]?.count == indices.count {
+            zip(indices, pending.removeValue(forKey: key) ?? []).forEach(place)
         }
     }
 
@@ -467,21 +510,21 @@ extension ModernResultReader {
     /// argument has a row of, because it tells none of them apart.
     private func pairByPosition(
         _ runs: [Run],
-        with pending: inout [String?: [Execution]],
+        with pending: inout [ArgumentKey?: [Execution]],
         _ place: (Int, Execution) -> Void
     ) {
-        for (name, indices) in Dictionary(grouping: runs.indices, by: { runs[$0].name }) {
-            guard let executions = pending[name] else {
+        for (key, indices) in Dictionary(grouping: runs.indices, by: { runs[$0].key }) {
+            guard let executions = pending[key] else {
                 continue
             }
             if executions.count == indices.count, Self.isRunOrder(executions),
                zip(indices, executions).allSatisfy({ matches($1, runs[$0], by: .position) })
             {
                 zip(indices, executions).forEach(place)
-                pending[name] = nil
+                pending[key] = nil
                 continue
             }
-            pending[name] = Self.droppingWarningsWithoutRow(
+            pending[key] = Self.droppingWarningsWithoutRow(
                 executions, of: indices.map { runs[$0] }
             )
         }
@@ -681,18 +724,5 @@ extension ModernResultReader {
                 ? [activity.title ?? ""]
                 : expectedFailureTitles(in: activity.childActivities ?? [])
         }
-    }
-
-    /// A run's arguments, spelled as the name of their `Arguments` node: the
-    /// values with ", " between them.
-    private static func argumentName(of run: TestActivities.TestRun) -> String? {
-        run.arguments.map { arguments in
-            collapsingWhitespace(arguments.compactMap(\.value).joined(separator: ", "))
-        }
-    }
-
-    /// The `Arguments` node has a space where the run has a line break.
-    private static func collapsingWhitespace(_ text: String) -> String {
-        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
