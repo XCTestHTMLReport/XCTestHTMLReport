@@ -6,7 +6,7 @@
 //  attachment that is missing for any other reason still is one.
 //
 //  It also leaves out the "Complete Issue Description.txt" that Xcode itself adds
-//  to a failure, such as an uncaught `NSException` (#633).
+//  to an issue, such as an uncaught `NSException` or a long runtime warning (#633).
 //
 //  The crafted documents have the shape Xcode 27.1 gave macOS unit tests that
 //  recorded an `XCTIssue` with an attachment inside `XCTExpectFailure`, and that
@@ -307,7 +307,7 @@ private extension LeftOutAttachmentTests {
         known(title, attachments).merging(["isAssociatedWithFailure": true]) { $1 }
     }
 
-    /// The attachment Xcode adds to a failure that has more to say than its
+    /// The attachment Xcode adds to an issue with a detailed description or a long
     /// message. The bundle has no payload for it.
     var issueDescription: JSON {
         ["uuid": "description", "name": "Complete Issue Description.txt", "lifetime": ""]

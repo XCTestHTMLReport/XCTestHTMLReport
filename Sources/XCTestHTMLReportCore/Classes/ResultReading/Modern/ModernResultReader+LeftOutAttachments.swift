@@ -4,7 +4,7 @@
 //
 //  The attachments which `xcresulttool export attachments` leaves out on purpose
 //  while the activities still list them: those of expected failures, and the
-//  description Xcode adds to a failure.
+//  description Xcode adds to an issue.
 //
 
 import Foundation
@@ -65,8 +65,9 @@ extension ModernResultReader {
     }
 
     /// Whether this is the "Complete Issue Description.txt" that Xcode 27.1 lists
-    /// with a failure that has a detailed description, such as the stack of an
-    /// uncaught `NSException`, or a very long message.
+    /// with any issue that has a detailed description, such as the stack of an
+    /// uncaught `NSException`, or a message of more than 256 characters. Most are
+    /// runtime warnings, also in a test that passes.
     ///
     /// The bundle records no such attachment, so there is no payload to lose. The
     /// missing `payloadId` alone does not say so: a recorded attachment can lack
