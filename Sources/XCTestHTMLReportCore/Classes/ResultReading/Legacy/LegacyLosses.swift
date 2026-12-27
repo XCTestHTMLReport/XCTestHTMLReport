@@ -183,9 +183,12 @@ struct LegacyLosses {
                 check("name", of: entry, as: String.self, "name of a \(what)")
                 check("identifier", of: entry, as: String.self, "identifier of a \(what)")
                 check("duration", of: entry, as: Double.self, "duration of a \(what)")
-                // Otherwise this is already a `missingActivities`.
-                if let metadata, !LegacyResultReader.lostItsSummary(metadata) {
-                    check("summaryRef", of: entry, as: AnyReference.self, "reference to a test")
+                if let metadata {
+                    checkStatus(metadata.testStatus)
+                    // Otherwise this is already a `missingActivities`.
+                    if !LegacyResultReader.lostItsSummary(metadata) {
+                        check("summaryRef", of: entry, as: AnyReference.self, "reference to a test")
+                    }
                 }
                 if !isTest {
                     checkTests("subtests", of: entry)
@@ -199,6 +202,14 @@ struct LegacyLosses {
             default:
                 note("test", unexpected: Self.unexpectedType(of: entry, not: "ActionTestMetadata"))
             }
+        }
+    }
+
+    /// A status the reader does not know is no failure in the report, whatever
+    /// it stands for (#640).
+    private mutating func checkStatus(_ stored: String) {
+        if LegacyResultReader.status(stored) == .unknown {
+            note("status of a test", unexpected: stored.isEmpty ? nil : "value \(stored)")
         }
     }
 

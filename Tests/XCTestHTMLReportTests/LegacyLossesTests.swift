@@ -418,6 +418,49 @@ final class LegacyLossesTests: XCTestCase {
     }
 }
 
+// MARK: - Status
+
+extension LegacyLossesTests {
+    /// It does not count as a failure, so the totals alone would hide one (#640).
+    func testAnUnknownStatusIsAFault() throws {
+        var failures = 0
+        let read = try read("TestResults", damaging: "ActionTestMetadata") { test in
+            if (test["testStatus"] as? JSON)?["_value"] as? String == "Failure" {
+                failures += 1
+                test["testStatus"] = self.string("Failurx")
+            }
+        }
+        XCTAssertGreaterThan(failures, 1)
+        XCTAssertEqual(read.faults.map(\.kind), [.undecodableData])
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(
+            detail.hasPrefix("status of a test (\(failures)) of unexpected value Failurx: "), detail
+        )
+        XCTAssertTrue(
+            detail.hasSuffix(". A newer Xcode may have written it; try --result-reader modern"),
+            detail
+        )
+    }
+
+    func testAnEmptyStatusIsAFault() throws {
+        let read = try read("SanityResults", damaging: "ActionTestMetadata") {
+            $0["testStatus"] = self.string("")
+        }
+        XCTAssertEqual(read.faults.map(\.kind), [.undecodableData])
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(detail.hasPrefix("status of a test: "), detail)
+    }
+
+    func testEveryStatusXcodeWritesIsKnown() throws {
+        for status in ["Success", "Failure", "Expected Failure", "Skipped"] {
+            let read = try read("SanityResults", damaging: "ActionTestMetadata") {
+                $0["testStatus"] = self.string(status)
+            }
+            XCTAssertEqual(read.faults, [], status)
+        }
+    }
+}
+
 // MARK: - Documents Xcode does not write into the fixtures
 
 extension LegacyLossesTests {
