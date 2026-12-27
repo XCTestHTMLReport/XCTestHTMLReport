@@ -41,8 +41,10 @@ extension ModernResultReader {
             run.arguments.map { $0.compactMap(\.value).joined(separator: ", ") }
         }
         let nodesByName = Dictionary(grouping: nodes.indices) { nodes[$0].name ?? "" }
+        // Another version of the tool may not cut the names.
+        let areCut = !nodesByName.keys.contains(where: isLongerThanACutName)
         let written = descriptions.map { description in
-            description.map { name(of: $0) { nodesByName[$0] != nil } }
+            description.map { replacingLineFeeds(areCut ? String($0.prefix(cutLength)) : $0) }
         }
         let runsByName = Dictionary(grouping: runs.indices) { written[$0] }
 
@@ -82,18 +84,12 @@ extension ModernResultReader {
         return (runKeys, nodeKeys)
     }
 
-    /// The name a node has for a description. It is only cut if a node has the
-    /// name then and none has the whole one: another version of the tool may not
-    /// cut the names.
-    ///
-    /// The tool cuts first, so `\r\n` is one of the 256 characters.
-    private static func name(of description: String, isName: (String) -> Bool) -> String {
-        let whole = replacingLineFeeds(description)
-        guard !isName(whole) else {
-            return whole
-        }
-        let cut = replacingLineFeeds(String(description.prefix(256)))
-        return isName(cut) ? cut : whole
+    /// How many characters of the descriptions the name of a node has at most. The
+    /// tool cuts before it replaces line feeds, so `\r\n` is one of them.
+    private static let cutLength = 256
+
+    private static func isLongerThanACutName(_ name: String) -> Bool {
+        name.replacingOccurrences(of: "\r ", with: "\r\n").count > cutLength
     }
 
     /// How many runs a node without configurations tells of.

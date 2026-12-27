@@ -156,6 +156,16 @@ final class WhitespaceArgumentTests: XCTestCase {
         )
     }
 
+    /// The first 256 characters of the one run are the name of the node whose run
+    /// is missing.
+    func testARunThatIsMissingWithLongNamesThatAreNotCut() throws {
+        let start = String(repeating: "x", count: 256)
+        let titles = try titles(
+            nodes: [Node(start, [1]), Node(start + " b", [2])], runs: [Run(start + "  b", 2)]
+        )
+        XCTAssertEqual(titles, ["2", "F.swift:2: boom", "F.swift:1: boom"])
+    }
+
     /// Whose lines are whose is not certain then, so none of them is placed. The
     /// other arguments keep their own, and no failure gets lost.
     func testARunWithALongDescriptionThatIsMissing() throws {

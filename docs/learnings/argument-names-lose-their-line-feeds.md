@@ -32,6 +32,6 @@ Descriptions that begin alike then have nodes with the same name, in the order o
 the first runs too: no exception among the more than 900 names that could be
 checked in 20 bundles.
 
-Compare the whole description first and the cut one second. If the numbers of runs
-differ, do not use the cut one at all: with a run missing, nothing tells which of
-the nodes is whose.
+If a node has a longer name, the tool does not cut them, so do not cut the
+descriptions either. If the numbers of runs differ, do not use the cut name at
+all: with a run missing, nothing tells which of the nodes is whose.
