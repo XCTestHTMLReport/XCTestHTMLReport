@@ -22,9 +22,10 @@ therefore ends within WINDOW_SECONDS plus FETCH_DEADLINE_SECONDS for
 versions.json and for each file. pages.yml's verify job timeout allows for that,
 so the explanation below is always printed.
 
-Files named after the versions must be on the live site too. That catches the
-clip of a re-run: its first attempt deployed the site without one, and the
-second attempt has the same commit.
+Files named after the versions must be on the live site too. This only asks
+whether they are there. If recording fails and a re-run succeeds, Pages keeps
+the first attempt with its earlier clip, and that passes: the next merge
+records again.
 
 Usage: verify_live_site.py <site-url> <expected-versions-json> [<file>...]
 """

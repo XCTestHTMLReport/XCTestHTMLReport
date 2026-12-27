@@ -145,8 +145,8 @@ class VerifyLiveSiteTests(unittest.TestCase):
                              verify_job_timeout_seconds())
 
     def test_a_missing_file_fails_and_names_the_fix(self):
-        """The clip of a re-run is never deployed, though versions.json is the
-        same as before."""
+        """What a second deployment of a commit adds never goes live, though
+        versions.json is the same as before."""
         clock = Clock()
         asked = []
 
