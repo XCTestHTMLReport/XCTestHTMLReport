@@ -72,9 +72,9 @@ number in `nodeIdentifier`, and runs with the same number stay as they were:
 | arguments with the same description, repeated | only if they ran in parallel, and then roughly |
 | the same in a `.serialized` suite, equal values | after sorting by the `&disc=` of the URL |
 | the same in a `.serialized` suite, different values | no, and the reader does not sort them |
-| repeated runs in a merged bundle | no |
+| repeated runs in a merged bundle | no, see below |
 
-**In a merged bundle the names tell most of the order** (#630). `tests` sorts the
+**In a merged bundle the names tell most of the order** (#630, #649). `tests` sorts the
 runs of `activities` by name, and by number within `Repetition`. Checked with 28
 merged bundles, some of two devices, for tests without arguments:
 
@@ -87,6 +87,18 @@ merged bundles, some of two devices, for tests without arguments:
   another can stand between them, often in serialized suites.
 - The manifest of `export attachments` has the `repetitionNumber` of each
   attachment. It is absent for an unrepeated run.
+
+All of this holds for each `Arguments` node too, checked with 1536 of them in 24
+merged bundles:
+
+- The position of an unrepeated run counts only the runs of that node, and only
+  those of the same configuration of the test plan.
+- Runs with the same name stay in order even if they are of different arguments
+  with one description. So only the runs of one argument in one test run are in
+  the order of their numbers, and the URL (`?args=` and `&disc=`) tells whose a
+  repetition is. The activities do not say it.
+- The same rules, with the numbers of the attachments, also order arguments with
+  one description that were repeated in parallel in a single test run.
 
 What stays open is how two repeated test runs are mixed. The texts tell it, or
 the attachments. **Do not go by the time:** the rows of a run can span more than

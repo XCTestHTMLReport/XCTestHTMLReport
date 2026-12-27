@@ -9,8 +9,8 @@
 import Foundation
 
 extension ModernResultReader {
-    /// The repetitions of one node in the order the activities document most
-    /// likely has their runs in.
+    /// The repetitions of one node, by their indices, in the order the activities
+    /// document most likely has their runs in.
     ///
     /// Arguments with the same description share a node. It lists them by
     /// repetition: the first of each, then the second of each. In a serialized
@@ -19,13 +19,16 @@ extension ModernResultReader {
     /// any order, which shows if one repetition does not list them in theirs.
     /// The list is then the closer one.
     ///
-    /// In a merged bundle with repetitions neither is reliable.
-    static func inRunOrder(_ repetitions: [TestNode]) -> [TestNode] {
-        let byArgument = Dictionary(grouping: repetitions, by: duplicateNumber)
-            .sorted { $0.key < $1.key }
-            .map(\.value)
+    /// In a merged bundle with repetitions neither is reliable. See
+    /// `certainRepetitions(of:among:)`.
+    static func likelyRunOrder(of repetitions: [TestNode]) -> [Int] {
+        let byArgument = Dictionary(grouping: repetitions.indices) {
+            duplicateNumber(of: repetitions[$0])
+        }
+        .sorted { $0.key < $1.key }
+        .map(\.value)
         let isOneRun = byArgument.allSatisfy {
-            $0.map(repetitionNumber) == Array(1 ... $0.count)
+            $0.map { repetitionNumber(of: repetitions[$0]) } == Array(1 ... $0.count)
         }
         let isUnrepeated = repetitions.allSatisfy { repetitionNumber(of: $0) == 0 }
         let isSerialized = zip(repetitions, repetitions.dropFirst()).allSatisfy {
@@ -33,7 +36,7 @@ extension ModernResultReader {
                 || duplicateNumber(of: $0) <= duplicateNumber(of: $1)
         }
         return (isOneRun || isUnrepeated) && !isSerialized
-            ? repetitions : byArgument.flatMap { $0 }
+            ? Array(repetitions.indices) : byArgument.flatMap { $0 }
     }
 
     /// `nil` for a node that is no repetition, or does not say.
