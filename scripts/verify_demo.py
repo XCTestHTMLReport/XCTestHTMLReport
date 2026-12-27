@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Refuse a demo bundle that no longer shows what the demo report is for.
+"""Refuse a demo bundle that is not the demo DemoApp/README.md describes.
 
 prepare_demo.sh ignores the exit status of `xcodebuild`, because tests in
 DemoApp fail on purpose, and the Demo Site workflow caches and publishes the
-bundle it leaves. So a run that lost its simulator, or its recordings, has to be
-caught here.
+bundle it leaves. So a run that lost its simulator or its recordings, or in which
+a test failed that should not, has to be caught here: once cached, a wrong demo
+would stay on the site until the cache key changes.
 
-It asks only for what the demo's sources decide: how many tests there are, and
-that every kind of result is there at least once. It does not ask which test
-ended how.
+The test fixtures must not be held to exact results (see
+docs/learnings/generated-fixture-counts-are-not-exact.md). This is no fixture:
+the shop's sources decide how each run ends, and refusing a bundle costs only a
+new run, while the old site stays up.
 
 Usage: verify_demo.py <bundle.xcresult>
 """
@@ -20,11 +22,42 @@ import subprocess
 import sys
 import tempfile
 
-# 8 in ShopUITests and 4 in ShopTests. A floor: change it when tests are added.
-MINIMUM_TESTS = 12
-RESULTS = ("Passed", "Failed", "Skipped", "Expected Failure")
-# The recordings of the earlier demo lasted 0.07 seconds.
+PASSED = [("Passed", "")]
+DISCOUNT_TEST = "BasketTests/testDiscountCodeCountsOnlyOnce()"
+DISCOUNT_FAILURE = (
+    '("$24.30") is not equal to ("$27.00") - SAVE10 was used twice and took 10% off twice'
+)
+ARGUMENTS_TEST = "PriceTests/deliveryIsFreeFrom30Dollars(coffees:delivery:)"
+
+# Every test of the shop, with the result of each of its runs and the text its
+# message must contain. Change it together with the tests.
+EXPECTED = {
+    "BasketTests/testAddTwoProducts()": PASSED,
+    "BasketTests/testRemoveProduct()": PASSED,
+    DISCOUNT_TEST: [("Failed", DISCOUNT_FAILURE), ("Failed", DISCOUNT_FAILURE)],
+    "CheckoutTests/testOrderNeedsAddress()": PASSED,
+    "CheckoutTests/testPlaceOrder()": [
+        ("Failed", "The shop did not confirm the order within 6 seconds"),
+        ("Passed", ""),
+    ],
+    "SearchTests/testSearchFindsProduct()": PASSED,
+    "SearchTests/testSearchIgnoresAccents()": [
+        ("Expected Failure", "Known problem: the search does not ignore accents yet")
+    ],
+    "SearchTests/testScanBarcode()": [
+        ("Skipped", "Scanning a barcode needs a camera, and the simulator has none")
+    ],
+    "PriceTests/emptyBasketCostsNothing()": PASSED,
+    ARGUMENTS_TEST: PASSED,
+    "PriceTests/unknownCodeGivesNoDiscount()": PASSED,
+    "PriceTests/pricesShowTwoDigitsForCents()": PASSED,
+}
+MESSAGES = ("Failure Message", "Skip Message", "Expected Failure")
+
+# What a recording must show at least. The earlier demo's had one frame, shown
+# for 0.07 seconds; the shop's have hundreds, over 8 seconds and more.
 MINIMUM_SECONDS = 2
+MINIMUM_FRAMES = 20
 
 
 def nodes(roots, kind):
@@ -35,50 +68,117 @@ def nodes(roots, kind):
         yield from nodes(node.get("children", []), kind)
 
 
-def recording_seconds(path):
-    """The length an .mp4 declares in its `mvhd` box, or 0 without one."""
-    with open(path, "rb") as handle:
-        data = handle.read()
-    start = data.find(b"mvhd") + 4
-    if start < 4:
-        return 0
-    layout, skip = (">IQ", 20) if data[start] == 1 else (">II", 12)
+def boxes(data, *path):
+    """The contents of every MP4 box at `path`, such as `moov`, `trak`."""
+    at = 0
+    while at + 8 <= len(data):
+        size, kind = struct.unpack_from(">I4s", data, at)
+        header = 8
+        if size == 1 and at + 16 <= len(data):
+            size, header = struct.unpack_from(">Q", data, at + 8)[0], 16
+        elif size == 0:
+            size = len(data) - at
+        if size < header:
+            return
+        if kind == path[0]:
+            content = data[at + header : at + size]
+            if len(path) == 1:
+                yield content
+            else:
+                yield from boxes(content, *path[1:])
+        at += size
+
+
+def picture(data):
+    """How many seconds of picture an .mp4 has, and in how many frames.
+
+    Read from the frames of the video track. The length the file declares for
+    itself will not do: it is how long the recorder ran, and the recorder adds a
+    frame only when the screen changes, so a frozen screen declares seconds too.
+    """
     try:
-        timescale, duration = struct.unpack_from(layout, data, start + skip)
-    except struct.error:
-        return 0
-    return duration / timescale if timescale else 0
+        for media in boxes(data, b"moov", b"trak", b"mdia"):
+            if next(boxes(media, b"hdlr"))[8:12] != b"vide":
+                continue
+            header = next(boxes(media, b"mdhd"))
+            timescale = struct.unpack_from(">I", header, 20 if header[0] == 1 else 12)[0]
+            times = next(boxes(media, b"minf", b"stbl", b"stts"))
+            entries = struct.unpack_from(">I", times, 4)[0]
+            runs = [struct.unpack_from(">II", times, 8 + 8 * i) for i in range(entries)]
+            return sum(n * each for n, each in runs) / timescale, sum(n for n, _ in runs)
+    except (StopIteration, struct.error, IndexError, ZeroDivisionError):
+        pass
+    return 0, 0
 
 
-def problems(tree, files, seconds):
-    """What is missing, as sentences. `files` are the names of the exported
-    attachments, `seconds` the lengths of the recordings among them."""
+def runs_of(case):
+    """The result and the messages of each run of a test."""
+    return [
+        (run.get("result"), [m["name"] for kind in MESSAGES for m in nodes([run], kind)])
+        for run in list(nodes([case], "Repetition")) or [case]
+    ]
+
+
+def as_expected(runs, expected):
+    return len(runs) == len(expected) and all(
+        result == wanted and (len(texts) == 1 and text in texts[0] if text else not texts)
+        for (result, texts), (wanted, text) in zip(runs, expected)
+    )
+
+
+def problems(tree, screenshots, recordings):
+    """What is wrong, as sentences.
+
+    `screenshots` holds a (test, run) for each picture, and `recordings` the
+    seconds and frames of each recording by (test, run). Runs count from 1.
+    """
     found = []
-    cases = list(nodes(tree.get("testNodes", []), "Test Case"))
-    if len(cases) < MINIMUM_TESTS:
-        found.append(f"{len(cases)} tests, expected at least {MINIMUM_TESTS}")
+    cases = {c.get("nodeIdentifier"): c for c in nodes(tree.get("testNodes", []), "Test Case")}
+    found += [f"{test} did not run" for test in EXPECTED if test not in cases]
+    found += [f"{test} is not in EXPECTED" for test in cases if test not in EXPECTED]
+    for test, expected in EXPECTED.items():
+        if test in cases and not as_expected(runs_of(cases[test]), expected):
+            got = ", ".join(
+                " ".join([str(result), *(f"({text})" for text in texts)])
+                for result, texts in runs_of(cases[test])
+            )
+            found.append(f"{test} ended differently than it should: {got}")
 
-    results = {case.get("result") for case in cases}
-    found += [f"no test with the result {r}" for r in RESULTS if r not in results]
+    if ARGUMENTS_TEST in cases and len(list(nodes([cases[ARGUMENTS_TEST]], "Arguments"))) < 2:
+        found.append(f"{ARGUMENTS_TEST} lists no arguments")
 
-    if not any(
-        {"Failed", "Passed"} <= {run.get("result") for run in nodes([case], "Repetition")}
-        for case in cases
-    ):
-        found.append("no test that failed first and passed when it was run again")
-    if not any(len(list(nodes([case], "Arguments"))) > 1 for case in cases):
-        found.append("no test with several arguments")
-
-    if not any(name.endswith(".png") for name in files):
-        found.append("no screenshot")
-    if not seconds:
-        found.append("no screen recording")
-    elif max(seconds) < MINIMUM_SECONDS:
-        found.append(
-            f"the longest screen recording lasts {max(seconds):.2f} s, "
-            f"expected at least {MINIMUM_SECONDS} s"
-        )
+    # Xcode keeps the recording of a run that failed.
+    for test, expected in EXPECTED.items():
+        for run, (result, _) in enumerate(expected, start=1):
+            if result != "Failed":
+                continue
+            seconds, frames = recordings.get((test, run), (0, 0))
+            if seconds < MINIMUM_SECONDS or frames < MINIMUM_FRAMES:
+                found.append(
+                    f"the recording of {test}, run {run}, is missing or shows too little: "
+                    f"{frames} frames over {seconds:.2f} s"
+                )
+            if test == DISCOUNT_TEST and (test, run) not in screenshots:
+                found.append(f"{test}, run {run}, has no screenshot")
     return found
+
+
+def attachments(directory):
+    """The screenshots and recordings `xcresulttool export attachments` wrote,
+    in the form `problems` takes."""
+    with open(os.path.join(directory, "manifest.json"), encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    screenshots, recordings = set(), {}
+    for test in manifest:
+        for item in test["attachments"]:
+            run = (test["testIdentifier"], item.get("repetitionNumber", 1))
+            name = item["exportedFileName"]
+            if name.endswith(".png"):
+                screenshots.add(run)
+            elif name.endswith(".mp4"):
+                with open(os.path.join(directory, name), "rb") as handle:
+                    recordings[run] = picture(handle.read())
+    return screenshots, recordings
 
 
 def xcresulttool(*args):
@@ -103,18 +203,13 @@ def main():
     tree = json.loads(xcresulttool("get", "test-results", "tests", "--path", bundle))
     with tempfile.TemporaryDirectory() as directory:
         xcresulttool("export", "attachments", "--path", bundle, "--output-path", directory)
-        files = os.listdir(directory)
-        seconds = [
-            recording_seconds(os.path.join(directory, name))
-            for name in files
-            if name.endswith(".mp4")
-        ]
+        screenshots, recordings = attachments(directory)
 
-    found = problems(tree, files, seconds)
+    found = problems(tree, screenshots, recordings)
     if found:
         fail(f"{bundle} is not fit for the demo: {'; '.join(found)}")
-    lengths = ", ".join(f"{s:.0f} s" for s in sorted(seconds))
-    print(f"{bundle}: every kind of result is there; recordings of {lengths}")
+    lengths = ", ".join(f"{seconds:.0f} s" for seconds, _ in recordings.values())
+    print(f"{bundle}: every test ended as it should; recordings of {lengths}")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ shop without moving a fixture or a count.
 | Mixed | `testPlaceOrder` | The shop is slow to confirm every other order, so the first run fails and the retry passes |
 | Expected failure | `testSearchIgnoresAccents` | A known gap: "jalapeno" does not find "Jalapeño peppers" |
 | Skipped | `testScanBarcode` | The simulator has no camera |
-| Several arguments | `deliveryIsFreeFrom30Dollars` | One test, run with three baskets |
+| Several arguments | `deliveryIsFreeFrom30Dollars` | One test, run with three baskets. The page lists them as three rows called "Iteration 1" |
 | Passed | All others | |
 
 Please do not fix the first three. Use no names, logos or data of real people
@@ -33,5 +33,6 @@ open _site/index.html
 ```
 
 The first command runs the test plan `Demo.xctestplan` on a simulator and then
-`scripts/verify_demo.py`, which refuses results that lack one of the rows above,
-a picture or a recording. The app needs Xcode 16 or later.
+`scripts/verify_demo.py`, which refuses results that differ from the table above
+or lack a recording. When you add or change a test, change the list in that
+script as well. The app needs Xcode 16 or later.
