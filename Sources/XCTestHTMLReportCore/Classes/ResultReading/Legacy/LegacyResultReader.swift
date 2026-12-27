@@ -466,7 +466,11 @@ struct LegacyResultReader: ResultReader {
             subActivities: []
         )
     }
+}
 
+// MARK: - Attachments
+
+extension LegacyResultReader {
     private func parseAttachment(_ attachment: ActionTestAttachment) -> ParsedAttachment {
         // The port carries no UTI (answer 4). Map it down to an extension
         // here so both backends type attachments identically instead of
@@ -475,6 +479,9 @@ struct LegacyResultReader: ResultReader {
             forUTI: attachment.uniformTypeIdentifier,
             filename: attachment.filename
         )
+        let isEmpty = attachment.payloadRef.map {
+            file.noteSize(attachment.payloadSize, ofPayload: $0.id)
+        }
         return ParsedAttachment(
             name: attachment.name,
             // Content-addressed, not `attachment.filename`: the legacy pretty
@@ -486,7 +493,8 @@ struct LegacyResultReader: ResultReader {
                 ParsedAttachment.exportFileName(payloadId: $0.id, filenameExtension: ext)
             },
             filenameExtension: ext,
-            payloadReference: attachment.payloadRef?.id
+            payloadReference: attachment.payloadRef?.id,
+            isEmpty: isEmpty ?? false
         )
     }
 

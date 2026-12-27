@@ -71,6 +71,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestActivitySummary", "start"),
             ("ActionTestAttachment", "name"),
             ("ActionTestAttachment", "payloadRef"),
+            ("ActionTestAttachment", "payloadSize"),
             ("ActionTestFailureSummary", "message"),
             ("ActionTestSummary", "skipNoticeSummary"),
             ("ActionTestMetadata", "duration"),
@@ -116,6 +117,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestAttachment", "name", "name of an attachment"),
             ("ActionTestAttachment", "filename", "file name of an attachment"),
             ("ActionTestAttachment", "payloadRef", "content of an attachment"),
+            ("ActionTestAttachment", "payloadSize", "size of an attachment"),
             ("ActionTestFailureSummary", "message", "message of a failure"),
             ("ActionTestFailureSummary", "issueType", "type of a failure"),
             ("ActionTestFailureSummary", "fileName", "file of a failure"),
@@ -193,6 +195,7 @@ final class LegacyLossesTests: XCTestCase {
             ("SanityResults", "ActionTestMetadata", "duration", "duration of a test"),
             ("SanityResults", "ActionTestSummaryGroup", "duration", "duration of a group"),
             ("TestResults", "ActionTestFailureSummary", "lineNumber", "line of a failure"),
+            ("TestResults", "ActionTestAttachment", "payloadSize", "size of an attachment"),
             (
                 "RetryResults", "ActionTestRepetitionPolicySummary", "iteration",
                 "repetition number"
@@ -206,6 +209,23 @@ final class LegacyLossesTests: XCTestCase {
                 }
                 assertOnlyUndecodable(damaged, startingWith: expected, "\(type).\(key) \(text)")
             }
+        }
+    }
+
+    /// A size is only ever written in digits, and a wrong one may hide that an
+    /// attachment has lost its bytes. So more counts as damaged here.
+    func testASizeThatIsNoWholeNumberIsAFault() throws {
+        for text in ["", " ", "nan", "-1", "1.5"] {
+            let damaged = try read("SanityResults", damaging: "ActionTestAttachment") {
+                $0["payloadSize"] = self.int(text)
+            }
+            assertOnlyUndecodable(damaged, startingWith: "size of an attachment", "'\(text)'")
+        }
+        for text in ["0", "5", "4294967296"] {
+            let sound = try read("SanityResults", damaging: "ActionTestAttachment") {
+                $0["payloadSize"] = self.int(text)
+            }
+            XCTAssertEqual(sound.faults, [], text)
         }
     }
 
@@ -395,6 +415,49 @@ final class LegacyLossesTests: XCTestCase {
         }
         XCTAssertEqual(read.result?.runs.count, 1)
         XCTAssertEqual(read.faults, [])
+    }
+}
+
+// MARK: - Status
+
+extension LegacyLossesTests {
+    /// It does not count as a failure, so the totals alone would hide one (#640).
+    func testAnUnknownStatusIsAFault() throws {
+        var failures = 0
+        let read = try read("TestResults", damaging: "ActionTestMetadata") { test in
+            if (test["testStatus"] as? JSON)?["_value"] as? String == "Failure" {
+                failures += 1
+                test["testStatus"] = self.string("Failurx")
+            }
+        }
+        XCTAssertGreaterThan(failures, 1)
+        XCTAssertEqual(read.faults.map(\.kind), [.undecodableData])
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(
+            detail.hasPrefix("status of a test (\(failures)) of unexpected value Failurx: "), detail
+        )
+        XCTAssertTrue(
+            detail.hasSuffix(". A newer Xcode may have written it; try --result-reader modern"),
+            detail
+        )
+    }
+
+    func testAnEmptyStatusIsAFault() throws {
+        let read = try read("SanityResults", damaging: "ActionTestMetadata") {
+            $0["testStatus"] = self.string("")
+        }
+        XCTAssertEqual(read.faults.map(\.kind), [.undecodableData])
+        let detail = try XCTUnwrap(read.faults.first?.detail)
+        XCTAssertTrue(detail.hasPrefix("status of a test: "), detail)
+    }
+
+    func testEveryStatusXcodeWritesIsKnown() throws {
+        for status in ["Success", "Failure", "Expected Failure", "Skipped"] {
+            let read = try read("SanityResults", damaging: "ActionTestMetadata") {
+                $0["testStatus"] = self.string(status)
+            }
+            XCTAssertEqual(read.faults, [], status)
+        }
     }
 }
 

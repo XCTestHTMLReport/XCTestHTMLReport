@@ -199,16 +199,9 @@ extension ModernResultReader {
                 && configurations.allSatisfy { tells($0, of: own[$0.nodeIdentifier] ?? []) }
         }
         let runsByName = Dictionary(grouping: runs.map(run), by: \.name)
-        // The activities do not show a skip, so its message has no row to fit.
         var pending: [String?: [Execution]] = [:]
         for (name, executions) in executionsByArgument(of: node).executions {
-            let told = executions.map {
-                $0.status != .skipped ? $0 : Execution(
-                    status: .skipped, messages: [], texts: [], locatedTexts: [], realTexts: [],
-                    textsWithoutReason: [], warnings: $0.warnings, number: $0.number
-                )
-            }
-            pending[name] = Self.droppingWarningsWithoutRow(told, of: runsByName[name] ?? [])
+            pending[name] = Self.droppingTextsWithoutRow(executions, of: runsByName[name] ?? [])
         }
         return Set(runsByName.keys) == Set(pending.keys)
             && runsByName.allSatisfy { name, runs in
@@ -216,6 +209,21 @@ extension ModernResultReader {
                 return runs.count == executions.count
                     && !assignment(of: runs, to: executions).contains(nil)
             }
+    }
+
+    /// Whether a run can be a repetition of a test without arguments, by their
+    /// indices. If only roughly, the repetition can have messages without a row.
+    func fitting(
+        of runs: [TestActivities.TestRun], to repetitions: [TestNode]
+    ) -> (_ run: Int, _ repetition: Int, _ roughly: Bool) -> Bool {
+        let runs = runs.map(run)
+        let executions = Self.droppingTextsWithoutRow(
+            repetitions.flatMap(executions), of: runs
+        )
+        return { run, repetition, roughly in
+            let rules = Self.closeRules + (roughly ? [.partial] : [])
+            return rules.contains { matches(executions[repetition], runs[run], by: $0) }
+        }
     }
 
     /// The execution of each run by its texts, `nil` for a run left without one.
@@ -227,7 +235,7 @@ extension ModernResultReader {
     /// have thousands of attempts, and the stack of a thread does not hold a call
     /// for each.
     private func assignment(of runs: [Run], to executions: [Execution]) -> [Int?] {
-        let rules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
+        let rules = Self.closeRules
         var runOfExecution = [Int?](repeating: nil, count: executions.count)
         var executionOfRun = [Int?](repeating: nil, count: runs.count)
         func firstFree(for run: Int, by rules: [MatchRule]) -> Int? {
@@ -407,6 +415,19 @@ extension ModernResultReader {
         }
     }
 
+    /// The executions of one argument without the texts that no row can have.
+    /// The activities do not show a skip, so its message is one of them.
+    private static func droppingTextsWithoutRow(
+        _ executions: [Execution], of runs: [Run]
+    ) -> [Execution] {
+        droppingWarningsWithoutRow(executions.map {
+            $0.status != .skipped ? $0 : Execution(
+                status: .skipped, messages: [], texts: [], locatedTexts: [], realTexts: [],
+                textsWithoutReason: [], warnings: $0.warnings, number: $0.number
+            )
+        }, of: runs)
+    }
+
     /// The executions of one argument without each warning that none of its runs
     /// has a row of.
     private static func droppingWarningsWithoutRow(
@@ -451,6 +472,9 @@ extension ModernResultReader {
         /// message without a row.
         case partial
     }
+
+    /// The rules that look at all a run had, the surest first.
+    private static let closeRules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
 
     /// Whether a run can be this execution: the same result, and a message for
     /// each failure row.

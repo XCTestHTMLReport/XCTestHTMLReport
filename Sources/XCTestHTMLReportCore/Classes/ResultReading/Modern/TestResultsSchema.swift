@@ -160,6 +160,8 @@ struct AttachmentManifestEntry: Decodable {
         let suggestedHumanReadableName: String?
         let isAssociatedWithFailure: Bool?
         let timestamp: Double?
+        /// From 1. Absent if the test was not repeated in its test run.
+        let repetitionNumber: Int?
     }
 
     let testIdentifier: String?

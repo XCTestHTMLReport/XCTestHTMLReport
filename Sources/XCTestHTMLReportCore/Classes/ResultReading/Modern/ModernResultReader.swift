@@ -240,11 +240,12 @@ struct ModernResultReader: ResultReader {
             // The parent node's own `result` summarises the retries and is not
             // the legacy status: a test that failed then passed reports
             // "Passed" here while legacy reports mixed. Derive from children.
+            let runIndices = runIndices(of: repetitions, in: runs ?? [])
             iterations = repetitions.enumerated().map { index, repetition in
                 parseIteration(
                     repetition,
                     number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
-                    nodes: activities(in: runs, for: identifier, iteration: index)
+                    nodes: activities(in: runs, for: identifier, iteration: runIndices[index])
                 )
             }
         }
@@ -297,7 +298,7 @@ struct ModernResultReader: ResultReader {
     /// "Retry 2"; every other repetition is "Repetition 1" and so on, also in
     /// a merged bundle. The name is the only place the format says it, so a
     /// rename turns this off, and a rescued test then counts as failed.
-    private static func isFromRetryRun(_ node: TestNode) -> Bool {
+    static func isFromRetryRun(_ node: TestNode) -> Bool {
         guard node.nodeType == "Repetition", let name = node.name else {
             return false
         }
@@ -318,7 +319,7 @@ struct ModernResultReader: ResultReader {
         }
         let run: TestActivities.TestRun?
         if let index = iteration {
-            // The document carries one testRun per repetition, in order.
+            // The document carries one testRun per repetition.
             // An index the document cannot satisfy is a document anomaly,
             // not a format limitation: falling back to `runs.first` here
             // would silently render repetition 1's activities under
@@ -483,7 +484,8 @@ struct ModernResultReader: ResultReader {
                 ParsedAttachment.exportFileName(payloadId: $0, filenameExtension: ext)
             },
             filenameExtension: ext,
-            payloadReference: attachment.uuid
+            payloadReference: attachment.uuid,
+            isEmpty: attachment.payloadId == ParsedAttachment.emptyPayloadID
         )
     }
 }

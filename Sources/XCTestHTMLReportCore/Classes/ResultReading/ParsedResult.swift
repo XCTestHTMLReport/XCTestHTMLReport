@@ -463,6 +463,16 @@ public struct ParsedAttachment {
     public let filenameExtension: String?
     /// Opaque handle the backend's payload provider resolves to bytes.
     public let payloadReference: String?
+    /// Whether the bundle says that the payload has no bytes, so that an empty
+    /// file is all there is to export (#638).
+    public var isEmpty = false
+
+    /// The store id of a payload without bytes. The id of a payload is `0~` and
+    /// the base64url BLAKE2b-512 of its bytes as stored, which may be compressed.
+    /// Should an Xcode make its ids otherwise, an empty attachment is a fault
+    /// again with the legacy reader, and an empty HEIC image with the modern one.
+    static let emptyPayloadID = "0~eGoC90IBWQPGxv2FJVLScpEvR0DhWEdhiobiF_cfVBnSXhAxr-"
+        + "5YUxOJZESTTrBLkDpoWxRIt1XVb3Aa_pvizg=="
 
     /// The on-disk name an exported payload gets, derived from the payload's
     /// content-addressed store id — the one attachment identifier both formats
