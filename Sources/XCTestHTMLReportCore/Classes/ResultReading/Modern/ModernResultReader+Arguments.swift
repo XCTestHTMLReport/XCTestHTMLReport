@@ -94,6 +94,9 @@ extension ModernResultReader {
         var warnings: [String]
         /// Its number in its own test run, from 1, or 0 if it was not repeated.
         let number: Int?
+        /// Where it comes from, and its position there among the repetitions.
+        let node: TestNode
+        let position: Int
     }
 
     /// One run as the activities document has it.
@@ -226,6 +229,33 @@ extension ModernResultReader {
         }
     }
 
+    /// An assignment of runs to executions to start from.
+    private struct KnownAssignment {
+        private(set) var executionOfRun: [Int?]
+        private(set) var runOfExecution: [Int?]
+        let certainRunOfExecution: [Int?]
+
+        /// - Parameters:
+        ///   - certain: The runs that keep the execution they have here.
+        ///   - usual: The execution of each run otherwise. It keeps it if that is
+        ///     free, and no run needs it that could have no other.
+        init(certain: [Int: Int], usual: [Int?], executionCount: Int) {
+            executionOfRun = usual.map { _ in nil }
+            runOfExecution = [Int?](repeating: nil, count: executionCount)
+            for (run, index) in certain {
+                executionOfRun[run] = index
+                runOfExecution[index] = run
+            }
+            certainRunOfExecution = runOfExecution
+            for case let (run, index?) in zip(usual.indices, usual)
+                where executionOfRun[run] == nil && runOfExecution[index] == nil
+            {
+                executionOfRun[run] = index
+                runOfExecution[index] = run
+            }
+        }
+    }
+
     /// The execution of each run by its texts, `nil` for a run left without one.
     ///
     /// The surest matches come first, so that no run takes the messages of
@@ -234,10 +264,17 @@ extension ModernResultReader {
     /// takes that of another which can have another. Not recursive: a test can
     /// have thousands of attempts, and the stack of a thread does not hold a call
     /// for each.
-    private func assignment(of runs: [Run], to executions: [Execution]) -> [Int?] {
+    ///
+    /// - Parameter known: What is known before the search.
+    private func assignment(
+        of runs: [Run], to executions: [Execution], known: KnownAssignment? = nil
+    ) -> [Int?] {
         let rules = Self.closeRules
-        var runOfExecution = [Int?](repeating: nil, count: executions.count)
-        var executionOfRun = [Int?](repeating: nil, count: runs.count)
+        var runOfExecution: [Int?] = known?.runOfExecution ?? executions.map { _ in nil }
+        var executionOfRun: [Int?] = known?.executionOfRun ?? runs.map { _ in nil }
+        // What a search reached in vain leads nowhere in a later one either, and
+        // none may go through what is certain.
+        var reachedInVain = known?.certainRunOfExecution ?? runOfExecution
         func firstFree(for run: Int, by rules: [MatchRule]) -> Int? {
             executions.indices.first { index in
                 runOfExecution[index] == nil
@@ -252,8 +289,6 @@ extension ModernResultReader {
                 }
             }
         }
-        // What a search reached in vain leads nowhere in a later one either.
-        var reachedInVain = [Int?](repeating: nil, count: executions.count)
         for start in runs.indices where executionOfRun[start] == nil {
             var reachedFrom = reachedInVain
             var queue = [start]
@@ -342,7 +377,8 @@ extension ModernResultReader {
     ///
     /// By position where the two documents list them in the same order, else by
     /// what happened in it: a merged bundle can have them in different orders.
-    /// There, position only decides between executions that fit equally well.
+    /// There, the names and numbers of the repetitions can make some certain.
+    /// Position only decides between executions that fit equally well.
     /// Runs that match nothing are taken in order, and only if there is an
     /// execution for each.
     private func pair(
@@ -350,6 +386,7 @@ extension ModernResultReader {
         with pending: inout [String?: [Execution]],
         into parts: inout [ArgumentPart?]
     ) {
+        let testRuns = runs
         let runs = runs.map(run)
         var unmatched = Array(runs.indices)
         func place(_ index: Int, _ execution: Execution) {
@@ -363,7 +400,19 @@ extension ModernResultReader {
         unmatched.removeAll { parts[$0] != nil }
         for (name, indices) in Dictionary(grouping: unmatched, by: { runs[$0].name }) {
             let executions = pending[name] ?? []
-            let assigned = assignment(of: indices.map { runs[$0] }, to: executions)
+            let own = indices.map { runs[$0] }
+            var assigned = assignment(of: own, to: executions)
+            // If each run fits by what happened in it, an order in which some only
+            // fit roughly is none.
+            let certain = certainExecutions(
+                of: indices.map { testRuns[$0] }, among: executions,
+                mayFitRoughly: assigned.contains(nil)
+            )
+            if !certain.isEmpty {
+                assigned = assignment(of: own, to: executions, known: KnownAssignment(
+                    certain: certain, usual: assigned, executionCount: executions.count
+                ))
+            }
             for case let (index, own?) in zip(indices, assigned) {
                 place(index, executions[own])
             }
@@ -388,6 +437,29 @@ extension ModernResultReader {
         for (name, indices) in leftOver where pending[name]?.count == indices.count {
             zip(indices, pending.removeValue(forKey: name) ?? []).forEach(place)
         }
+    }
+
+    /// The executions of one argument that are certain to be one of its runs, by
+    /// the index of the run.
+    private func certainExecutions(
+        of runs: [TestActivities.TestRun], among executions: [Execution], mayFitRoughly: Bool
+    ) -> [Int: Int] {
+        let inDocument = executions.indices.sorted {
+            executions[$0].position < executions[$1].position
+        }
+        // Several nodes with this name each have an order of their own.
+        guard
+            inDocument.map({ executions[$0].position }) == Array(executions.indices),
+            let certain = certainRepetitions(
+                of: runs, among: inDocument.map { executions[$0].node },
+                mayFitRoughly: mayFitRoughly
+            )
+        else {
+            return [:]
+        }
+        return Dictionary(uniqueKeysWithValues: zip(runs.indices, certain).compactMap { run, own in
+            own.map { (run, inDocument[$0]) }
+        })
     }
 
     /// Places the runs of each argument whose executions are certain to be in the
@@ -423,7 +495,8 @@ extension ModernResultReader {
         droppingWarningsWithoutRow(executions.map {
             $0.status != .skipped ? $0 : Execution(
                 status: .skipped, messages: [], texts: [], locatedTexts: [], realTexts: [],
-                textsWithoutReason: [], warnings: $0.warnings, number: $0.number
+                textsWithoutReason: [], warnings: $0.warnings, number: $0.number,
+                node: $0.node, position: $0.position
             )
         }, of: runs)
     }
@@ -570,8 +643,8 @@ extension ModernResultReader {
     /// itself if it has none.
     private func executions(of argument: TestNode) -> [Execution] {
         let repetitions = (argument.children ?? []).filter { $0.nodeType == "Repetition" }
-        let ordered = Self.inRunOrder(repetitions)
-        return (ordered.isEmpty ? [argument] : ordered).map { node in
+        let ordered = Self.likelyRunOrder(of: repetitions).map { ($0, repetitions[$0]) }
+        return (ordered.isEmpty ? [(0, argument)] : ordered).map { position, node in
             let children = node.children ?? []
             let nodes = children.filter { $0.nodeType == "Failure Message" }
             let messages = failureMessages(of: node)
@@ -587,7 +660,9 @@ extension ModernResultReader {
                     ? messages.filter(\.isKnownIssue).map(\.text)
                     .filter { Self.removingLocation($0) != $0 }.map(Self.removingLocation) : nil,
                 warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name),
-                number: Self.repetitionNumber(of: node)
+                number: Self.repetitionNumber(of: node),
+                node: node,
+                position: position
             )
         }
     }

@@ -2,43 +2,25 @@
 //  ModernResultReader+AttemptOrder.swift
 //  XCTestHTMLReportCore
 //
-//  Which run of the activities document each attempt of a test without
-//  arguments is, in a merged bundle (#630).
+//  Which run of the activities document each attempt of a test is, in a merged
+//  bundle (#630, #649).
 //
 
 import Foundation
 
 extension ModernResultReader {
-    /// For each repetition, the index of its run.
+    /// For each repetition of a test without arguments, the index of its run.
     ///
     /// The tests document takes the runs as the activities document lists them
     /// and sorts them by name. So the two agree if the test was repeated in one
-    /// test run only. For a merged bundle, `AttemptOrder` finds each way in
-    /// which the runs can have been sorted into the repetitions. A run moves
-    /// only if it is the same repetition in all of them. The others stay at
-    /// their position, or take what is left, in order.
+    /// test run only. In a merged bundle a run moves only if it is certain which
+    /// repetition it is. The others stay at their position, or take what is
+    /// left, in order.
     func runIndices(
         of repetitions: [TestNode], in runs: [TestActivities.TestRun]
     ) -> [Int] {
         let positions = Array(repetitions.indices)
-        let numbers = repetitions.map(Self.repetitionNumber)
-        guard
-            repetitions.count == runs.count,
-            numbers != positions.map({ $0 + 1 }), !numbers.allSatisfy({ $0 == 0 }),
-            let order = AttemptOrder(repetitions)
-        else {
-            return positions
-        }
-        let attached = runs.map { attachedRepetitionNumber(in: $0.activities ?? []) }
-        let fits = fitting(of: runs, to: repetitions)
-        // A crash can be a message without a row, which only fits roughly.
-        let certain = [false, true].lazy.compactMap { roughly in
-            order.certainRepetitions { run, repetition in
-                (attached[run] == nil || attached[run] == numbers[repetition])
-                    && fits(run, repetition, roughly)
-            }
-        }.first
-        guard let certain else {
+        guard let certain = certainRepetitions(of: runs, among: repetitions) else {
             return positions
         }
 
@@ -53,6 +35,39 @@ extension ModernResultReader {
         }
         var rest = left.sorted().makeIterator()
         return runOfRepetition.map { $0 ?? rest.next() ?? 0 }
+    }
+
+    /// The index of the repetition each run is, `nil` where that is not certain.
+    ///
+    /// `AttemptOrder` finds each way in which the runs can have been sorted into
+    /// the repetitions. A run is certain if it is the same repetition in all of
+    /// them.
+    ///
+    /// - Parameters:
+    ///   - repetitions: All of one node, in the order of the document.
+    ///   - mayFitRoughly: Whether to look for a way in which repetitions have
+    ///     messages without a row, such as a crash, if there is no other.
+    /// - Returns: `nil` if the two agree by position, or no way is found.
+    func certainRepetitions(
+        of runs: [TestActivities.TestRun], among repetitions: [TestNode],
+        mayFitRoughly: Bool = true
+    ) -> [Int?]? {
+        let numbers = repetitions.map(Self.repetitionNumber)
+        guard
+            repetitions.count == runs.count,
+            numbers != repetitions.indices.map({ $0 + 1 }), !numbers.allSatisfy({ $0 == 0 }),
+            let order = AttemptOrder(repetitions)
+        else {
+            return nil
+        }
+        let attached = runs.map { attachedRepetitionNumber(in: $0.activities ?? []) }
+        let fits = fitting(of: runs, to: repetitions)
+        return (mayFitRoughly ? [false, true] : [false]).lazy.compactMap { roughly in
+            order.certainRepetitions { run, repetition in
+                (attached[run] == nil || attached[run] == numbers[repetition])
+                    && fits(run, repetition, roughly)
+            }
+        }.first
     }
 
     /// The number of the repetition that made the attachments of a run, as the
@@ -71,28 +86,31 @@ extension ModernResultReader {
 // MARK: - AttemptOrder
 
 /// The ways in which the runs of a merged bundle can have been sorted into the
-/// repetitions of a test.
+/// repetitions of a test, or of the arguments with one description.
 ///
 /// - A run that was not repeated has the number 0, and its name is its position
 ///   among the runs: `Repetition 4` is the fourth of them.
-/// - The runs of one test run are in the order of their numbers. Other test
-///   runs can stand between them.
-/// - Runs with the same name stay in their order.
+/// - The runs of one argument in one test run are in the order of their numbers.
+///   Others can stand between them.
+/// - Runs with the same name stay in their order, whatever their argument.
 ///
-/// So the first of each number make up a lane, the second of each another, and
-/// so on, separately for retries. The runs fill each lane from its start, and
-/// no lane gets ahead of the one before it.
+/// So the repetitions with one name are a row that fills from its start. The
+/// first of each number of an argument make up a lane, the second of each
+/// another, and so on, separately for retries. Those fill from their start too.
 private struct AttemptOrder {
     /// `nil` if the names or numbers are not of that kind.
     init?(_ repetitions: [TestNode]) {
-        var levels: [Bool: [Int: [Int]]] = [:]
+        var byName: [Name: [Int]] = [:]
+        var byArgument: [Argument: [Int: [Int]]] = [:]
         for (index, repetition) in repetitions.enumerated() {
             guard let number = ModernResultReader.repetitionNumber(of: repetition) else {
                 return nil
             }
             guard number == 0 else {
                 let isRetry = ModernResultReader.isFromRetryRun(repetition)
-                levels[isRetry, default: [:]][number, default: []].append(index)
+                let argument = Argument(url: repetition.nodeIdentifierURL, isRetry: isRetry)
+                byName[Name(number: number, isRetry: isRetry), default: []].append(index)
+                byArgument[argument, default: [:]][number, default: []].append(index)
                 continue
             }
             let words = (repetition.name ?? "").split(separator: " ")
@@ -104,21 +122,30 @@ private struct AttemptOrder {
                 return nil
             }
         }
-        for byNumber in levels.values {
-            let sorted = byNumber.sorted { $0.key < $1.key }
-            let sizes = sorted.map(\.value.count)
-            guard
-                sorted.map(\.key) == Array(1 ... sorted.count),
-                zip(sizes, sizes.dropFirst()).allSatisfy({ $0 >= $1 })
-            else {
+        var lanes: [[Int]] = []
+        for byNumber in byArgument.values {
+            guard let own = Self.lanes(of: byNumber) else {
                 return nil
             }
-            for lane in 0 ..< sizes[0] {
-                lanes.append(sorted.map(\.value).filter { $0.count > lane }.map { $0[lane] })
-                isFirstLane.append(lane == 0)
+            lanes += own
+        }
+        // Each repetition is in one row and in one lane. To know how many of each
+        // row are taken is to know it of each lane, so the fewer ones will do.
+        let rows = Array(byName.values)
+        let others: [[Int]]
+        (chains, others) = lanes.count <= rows.count ? (lanes, rows) : (rows, lanes)
+        count = repetitions.count
+        var places = [Place?](repeating: nil, count: count)
+        for (chain, members) in chains.enumerated() {
+            for (depth, repetition) in members.enumerated() {
+                places[repetition] = Place(chain: chain, depth: depth)
             }
         }
-        count = repetitions.count
+        for members in others {
+            for (repetition, next) in zip(members, members.dropFirst()) {
+                placeBefore[next] = places[repetition]
+            }
+        }
     }
 
     /// The repetition of each run that is the same in every way that fits, and
@@ -126,8 +153,8 @@ private struct AttemptOrder {
     ///
     /// - Returns: `nil` if no way fits, or there are too many to look at.
     func certainRepetitions(fits: (_ run: Int, _ repetition: Int) -> Bool) -> [Int?]? {
-        // How many of each lane can be taken before each run.
-        var reachable: [Set<[Int]>] = [[lanes.map { _ in 0 }]]
+        // How many of each chain can be taken before each run.
+        var reachable: [Set<[Int]>] = [[chains.map { _ in 0 }]]
         var steps: [[Step]] = []
         var stepCount = 0
         for run in 0 ..< count {
@@ -160,6 +187,22 @@ private struct AttemptOrder {
 
     // MARK: Private
 
+    private struct Name: Hashable {
+        let number: Int
+        let isRetry: Bool
+    }
+
+    /// The URL tells arguments with the same description apart.
+    private struct Argument: Hashable {
+        let url: String?
+        let isRetry: Bool
+    }
+
+    private struct Place {
+        let chain: Int
+        let depth: Int
+    }
+
     /// One run taken for one repetition.
     private struct Step {
         let start: [Int]
@@ -174,23 +217,43 @@ private struct AttemptOrder {
     private let count: Int
     /// The repetition of a run, by the position of the run.
     private var fixed: [Int: Int] = [:]
-    private var lanes: [[Int]] = []
-    private var isFirstLane: [Bool] = []
+    /// The rows or the lanes, whichever are fewer.
+    private let chains: [[Int]]
+    /// The place of the repetition before one, in its row if the chains are the
+    /// lanes, else in its lane.
+    private var placeBefore: [Int: Place] = [:]
+
+    /// The first of each number, the second of each, and so on. `nil` if a number
+    /// is missing.
+    private static func lanes(of byNumber: [Int: [Int]]) -> [[Int]]? {
+        let sorted = byNumber.sorted { $0.key < $1.key }
+        let sizes = sorted.map(\.value.count)
+        guard
+            sorted.map(\.key) == Array(1 ... sorted.count),
+            zip(sizes, sizes.dropFirst()).allSatisfy({ $0 >= $1 })
+        else {
+            return nil
+        }
+        return (0 ..< sizes[0]).map { lane in
+            sorted.map(\.value).filter { $0.count > lane }.map { $0[lane] }
+        }
+    }
 
     private func steps(from taken: [Int], at run: Int) -> [Step] {
         if let repetition = fixed[run] {
             return [Step(start: taken, end: taken, repetition: repetition)]
         }
-        return lanes.indices.compactMap { lane in
-            guard
-                taken[lane] < lanes[lane].count,
-                isFirstLane[lane] || taken[lane] < taken[lane - 1]
-            else {
+        return chains.indices.compactMap { chain in
+            guard taken[chain] < chains[chain].count else {
+                return nil
+            }
+            let repetition = chains[chain][taken[chain]]
+            if let before = placeBefore[repetition], taken[before.chain] <= before.depth {
                 return nil
             }
             var end = taken
-            end[lane] += 1
-            return Step(start: taken, end: end, repetition: lanes[lane][taken[lane]])
+            end[chain] += 1
+            return Step(start: taken, end: end, repetition: repetition)
         }
     }
 }
