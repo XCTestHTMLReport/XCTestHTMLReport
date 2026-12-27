@@ -197,9 +197,13 @@ final class ModernPayloadStore: PayloadProviding {
             return nil
         }
         let source = directory.appendingPathComponent(name)
-        // Without an id nothing says which of the two an empty file is.
+        // Without an id nothing says which of the two an empty file is. The stored
+        // file is looked at because `xcresulttool` takes an attached `.zst` file
+        // for its own compression: one of an empty file is exported as nothing,
+        // though its bytes are there. Of a cut one it exports no file at all.
         if let id = payloadIDsByUUID[uuid], !ParsedAttachment.isEmptyPayload(id: id),
-           ResultFile.size(ofFileAt: source) == 0
+           ResultFile.size(ofFileAt: source) == 0,
+           ResultFile.storedSize(ofPayload: id, in: url) ?? 0 == 0
         {
             Logger.warning("The bundle lost the content of attachment \(uuid)")
             return nil

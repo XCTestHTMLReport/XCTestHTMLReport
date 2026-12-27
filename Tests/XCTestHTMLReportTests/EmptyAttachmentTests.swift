@@ -65,18 +65,32 @@ final class EmptyAttachmentTests: XCTestCase {
         }
     }
 
+    /// Xcode exports what is in the file, 14 bytes of 23. Nothing is lost.
+    func testAnAttachedZstandardFileIsNoFault() throws {
+        for mode in modes {
+            let (attachment, faults) = try legacyAttachment(
+                payload: .zst, storedSize: "23", mode: mode
+            )
+            XCTAssertEqual(faults, [], "\(mode)")
+            XCTAssertFalse(attachment.failedToResolve, "\(mode)")
+        }
+    }
+
     /// Such a part can be left in the bundle by an earlier report. It is linked if
     /// the payload cannot be exported any more, which must not hide the loss. A
     /// `.jpeg` may be smaller because `-z` made it, which is no loss.
     func testAPartThatAnEarlierReportLeftIsAFault() throws {
-        for (left, name, isCut) in [
-            ("he", "0~gone.txt", true), ("hello", "0~gone.txt", false), (
-                "he",
-                "0~gone.jpeg",
-                false
-            ),
+        // Cut too, and `xcresulttool` cannot export it. Without the stored file
+        // nothing is reported.
+        for (left, name, stored, isCut) in [
+            ("he", "0~gone.txt", 7, true), ("he", "0~gone.txt", 0, false),
+            ("hello", "0~gone.txt", 7, false), ("he", "0~gone.jpeg", 7, false),
         ] {
             let bundle = try scratchFixture("SanityResults")
+            if stored > 0 {
+                try zstdFile(of: "hello").prefix(stored)
+                    .write(to: bundle.appendingPathComponent("Data/data.0~gone"))
+            }
             try Data(left.utf8).write(to: bundle.appendingPathComponent(name))
             let faults = FaultCollector()
             let file = ResultFile(url: bundle, faultCollector: faults)
@@ -85,6 +99,41 @@ final class EmptyAttachmentTests: XCTestCase {
             XCTAssertNotNil(file.exportPayload(reference: "0~gone", fileName: name), name)
             XCTAssertEqual(faults.faults.map(\.kind), isCut ? [.payloadExportFailed] : [], name)
         }
+    }
+
+    /// With `-z` another attachment that shares a `.jpeg` payload replaces the
+    /// exported file with a smaller image, at any time after it was moved there. The
+    /// thread does that all the time, so measuring that file fails here.
+    func testAFileThatDownsizingReplacedIsNotTakenForACutOne() throws {
+        let bundle = try scratchFixture("TestResults")
+        let probe = ResultFile(url: bundle, faultCollector: FaultCollector())
+        let attachments = try XCTUnwrap(LegacyResultReader(file: probe).read()).attachments
+        let id = try XCTUnwrap(attachments.compactMap(\.payloadReference).first)
+        // 31 times "a", stored compressed. The size of an uncompressed one would
+        // tell that it is complete, whatever is measured.
+        try Data([0x28, 0xB5, 0x2F, 0xFD, 0x20, 31, 31 << 3 | 0b011, 0, 0, 0x61])
+            .write(to: bundle.appendingPathComponent("Data/data.\(id)"))
+        XCTAssertEqual(probe.exportPayloadData(reference: id)?.count, 31)
+
+        let faults = FaultCollector()
+        let file = ResultFile(url: bundle, faultCollector: faults)
+        file.noteSize(31, ofPayload: id)
+        let destination = bundle.appendingPathComponent("\(id).jpeg")
+        let lock = NSLock()
+        var isDone = false
+        let stopped = expectation(description: "stopped")
+        Thread.detachNewThread {
+            while lock.withLock({ !isDone }) {
+                truncate(destination.path, 2)
+            }
+            stopped.fulfill()
+        }
+        for _ in 0 ..< 20 {
+            XCTAssertNotNil(file.exportPayload(reference: id, fileName: "\(id).jpeg"))
+        }
+        lock.withLock { isDone = true }
+        wait(for: [stopped], timeout: 120)
+        XCTAssertEqual(faults.faults.map(\.detail), [])
     }
 
     /// Attachments with the same content share a payload. If they do not agree on
@@ -170,10 +219,7 @@ final class EmptyAttachmentTests: XCTestCase {
             XCTAssertEqual(healthy.faults, [], "\(mode)")
             // Named after its payload.
             let lost = try XCTUnwrap(healthy.attachments.first { $0.type == .html }).filename
-            let id = (lost as NSString).deletingPathExtension
-            let stored = bundle.appendingPathComponent("Data/data.\(id)")
-            XCTAssertTrue(FileManager.default.fileExists(atPath: stored.path))
-            try Data().write(to: stored)
+            try replacePayload(of: lost, in: bundle, with: Data())
             try? FileManager.default.removeItem(at: bundle.appendingPathComponent(lost))
 
             let damaged = try modernAttachments(in: bundle, mode: mode)
@@ -184,6 +230,32 @@ final class EmptyAttachmentTests: XCTestCase {
             )
             for attachment in damaged.attachments {
                 XCTAssertEqual(attachment.failedToResolve, attachment.filename == lost, "\(mode)")
+            }
+        }
+    }
+
+    /// Xcode exports what is in the file, which is nothing here.
+    func testTheModernReaderAcceptsAZstandardFileOfNothing() throws {
+        for mode in modes {
+            let bundle = try scratchFixture("TestResults")
+            let healthy = try modernAttachments(in: bundle, mode: .inline)
+            let html = try XCTUnwrap(healthy.attachments.first { $0.type == .html }).filename
+            try replacePayload(of: html, in: bundle, with: zstdFile(of: ""))
+
+            let read = try modernAttachments(in: bundle, mode: mode)
+
+            XCTAssertEqual(read.faults, [], "\(mode)")
+            XCTAssertFalse(read.attachments.contains(where: \.failedToResolve), "\(mode)")
+            // The replaced one is really exported as nothing.
+            let attachment = try XCTUnwrap(read.attachments.first { $0.filename == html })
+            switch attachment.content {
+            case let .data(data):
+                XCTAssertEqual(data, Data())
+            case let .url(link):
+                let exported = bundle.appendingPathComponent(link.lastPathComponent)
+                XCTAssertEqual(try Data(contentsOf: exported), Data())
+            case .none:
+                XCTFail("The attachment has no content")
             }
         }
     }
@@ -260,6 +332,23 @@ private extension EmptyAttachmentTests {
         case cut
         /// A HEIC image.
         case heic
+        /// An attached `.zst` file, which is exported decompressed.
+        case zst
+    }
+
+    /// A `.zst` file with up to 31 bytes: a header, then one uncompressed block.
+    func zstdFile(of content: String) -> Data {
+        let content = Data(content.utf8)
+        return Data([0x28, 0xB5, 0x2F, 0xFD, 0x20, UInt8(content.count)])
+            + Data([UInt8(content.count << 3 | 1), 0, 0]) + content
+    }
+
+    /// `filename` is that of the exported file, which is named after the payload.
+    func replacePayload(of filename: String, in bundle: URL, with data: Data) throws {
+        let id = (filename as NSString).deletingPathExtension
+        let stored = bundle.appendingPathComponent("Data/data.\(id)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stored.path))
+        try data.write(to: stored)
     }
 
     /// What Xcode 27.1 stores for `Data()`.
@@ -294,6 +383,8 @@ private extension EmptyAttachmentTests {
             try Data().write(to: stored)
         case .cut:
             try Data("he".utf8).write(to: stored)
+        case .zst:
+            try zstdFile(of: "fourteen bytes").write(to: stored)
         case .heic:
             edit.filename = "image.heic"
             try HEICConversionTests.rotatedHEIC.write(to: stored)

@@ -166,6 +166,12 @@ class ResultFile {
         return (attributes[.size] as? NSNumber)?.uint64Value
     }
 
+    /// The size of the file the bundle keeps a payload in, which may be
+    /// compressed. `nil` if there is no such file.
+    static func storedSize(ofPayload id: String, in bundle: URL) -> UInt64? {
+        size(ofFileAt: bundle.appendingPathComponent("Data/data.\(id)"))
+    }
+
     /// Puts a copy of `source` at `destination` in one step, for when the two
     /// are on different volumes and `rename(2)` cannot.
     ///
@@ -274,10 +280,16 @@ class ResultFile {
     /// Records a fault if a payload has fewer bytes than the bundle states, as
     /// `xcresulttool` exports what is left of it without an error (#654). The
     /// report still shows that part.
+    ///
+    /// The exported file alone does not say so. `xcresulttool` takes an attached
+    /// `.zst` file for its own compression and exports what is in it, which may be
+    /// smaller. So the stored file is looked at: if it has the stated size, it is
+    /// complete. If it is not where it is expected, nothing is reported.
     private func reportIfCut(_ file: URL, reference: String) {
         guard
             let stated = payloadLockTable.sync(execute: { statedSizes[reference] }),
-            let size = Self.size(ofFileAt: file), size < stated
+            let size = Self.size(ofFileAt: file), size < stated,
+            let stored = Self.storedSize(ofPayload: reference, in: url), stored != stated
         else {
             return
         }
