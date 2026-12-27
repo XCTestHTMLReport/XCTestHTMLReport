@@ -7,7 +7,7 @@ and uploads it, also when tests fail. This repository runs that same file.
 
 1. Copy the file to `.github/workflows/` in your repository.
 2. Change the lines marked `CHANGE`: when it runs, your project, scheme and
-   simulator.
+   simulator, and the two time limits.
 
 It downloads the 4.0.1 release binary and checks its signature. It does not use
 Homebrew, which [may still install 3.0.0](../README.md#installation). For a newer
@@ -17,6 +17,9 @@ version, change `VERSION`.
 
 - Failed tests fail the job in the step that runs them. The report is still made
   and uploaded, because the steps after it have `if: ${{ !cancelled() }}`.
+- Tests that take longer than `LIMIT_MINUTES` are stopped, which also fails the
+  job. The report then shows the tests that ran until then. Keep the job's
+  `timeout-minutes` higher: a job that reaches it is cancelled, without a report.
 - `xchtmlreport` does not fail because of failed tests. It exits 3 when it
   notices that a part of the result could not be read, and 1 when it could not
   write the report. It does not notice everything, so 0 is no guarantee that the
