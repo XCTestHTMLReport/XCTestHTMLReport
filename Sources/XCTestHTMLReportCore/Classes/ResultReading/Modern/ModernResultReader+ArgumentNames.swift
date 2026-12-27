@@ -3,7 +3,7 @@
 //  XCTestHTMLReportCore
 //
 //  Which runs of the activities document are of which `Arguments` node, by the
-//  descriptions of the values (#660).
+//  descriptions of the values (#660, #670).
 //
 
 import Foundation
@@ -25,27 +25,31 @@ struct ArgumentKey: Hashable {
 extension ModernResultReader {
     /// The key of each run and of each node, `nil` for a run without arguments.
     ///
-    /// The name of a node has a space for each line feed of the description, and
-    /// all other white space as it is. A name is taken as it is if both documents
-    /// have as many runs with it. In what is left, white space is collapsed: a
-    /// run can be missing, or the tool can write the names in another way.
+    /// The name of a node has the first 256 characters of the description, with a
+    /// space for each line feed and all other white space as it is. A name is
+    /// taken as it is if both documents have as many runs with it. In what is
+    /// left, white space is collapsed and nothing is cut: a run can be missing, or
+    /// the tool can write the names in another way.
     ///
-    /// So `"a b"` and `"a\nb"` have two nodes with the same name. Those are in
-    /// the order in which the arguments first ran.
+    /// So `"a b"` and `"a\nb"` have two nodes with the same name, as have two long
+    /// descriptions that begin alike. Those are in the order in which the
+    /// arguments first ran.
     static func argumentKeys(
         of runs: [TestActivities.TestRun], and nodes: [TestNode]
     ) -> (runs: [ArgumentKey?], nodes: [ArgumentKey]) {
         let descriptions = runs.map { run in
             run.arguments.map { $0.compactMap(\.value).joined(separator: ", ") }
         }
-        let written = descriptions.map { $0.map(replacingLineFeeds) }
-        let runsByName = Dictionary(grouping: runs.indices) { written[$0] }
         let nodesByName = Dictionary(grouping: nodes.indices) { nodes[$0].name ?? "" }
+        let written = descriptions.map { description in
+            description.map { name(of: $0) { nodesByName[$0] != nil } }
+        }
+        let runsByName = Dictionary(grouping: runs.indices) { written[$0] }
 
         func collapsed(_ name: String) -> ArgumentKey {
             ArgumentKey(name: collapsingWhitespace(name), isCollapsed: true)
         }
-        var runKeys = written.map { $0.map(collapsed) }
+        var runKeys = descriptions.map { $0.map(collapsed) }
         var nodeKeys = nodes.map { collapsed($0.name ?? "") }
         for (name, ownNodes) in nodesByName {
             let ownRuns = runsByName[name] ?? []
@@ -76,6 +80,20 @@ extension ModernResultReader {
             }
         }
         return (runKeys, nodeKeys)
+    }
+
+    /// The name a node has for a description. It is only cut if a node has the
+    /// name then and none has the whole one: another version of the tool may not
+    /// cut the names.
+    ///
+    /// The tool cuts first, so `\r\n` is one of the 256 characters.
+    private static func name(of description: String, isName: (String) -> Bool) -> String {
+        let whole = replacingLineFeeds(description)
+        guard !isName(whole) else {
+            return whole
+        }
+        let cut = replacingLineFeeds(String(description.prefix(256)))
+        return isName(cut) ? cut : whole
     }
 
     /// How many runs a node without configurations tells of.
