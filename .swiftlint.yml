@@ -6,6 +6,7 @@ included:
   - Sources
   - Tests
   - XCTestHTMLReportSampleApp
+  - DemoApp
 
 excluded:
   - .build

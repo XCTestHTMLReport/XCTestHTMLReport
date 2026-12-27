@@ -1,0 +1,38 @@
+{
+  "configurations" : [
+    {
+      "id" : "6D0E5A1C-0665-4C1B-9A57-3C1B0D3A0665",
+      "name" : "Demo",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "codeCoverage" : false,
+    "language" : "en",
+    "maximumTestRepetitions" : 2,
+    "preferredScreenCaptureFormat" : "screenRecording",
+    "region" : "US",
+    "testRepetitionMode" : "retryOnFailure"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Shop.xcodeproj",
+        "identifier" : "D30000000000000000000003",
+        "name" : "ShopUITests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Shop.xcodeproj",
+        "identifier" : "D30000000000000000000002",
+        "name" : "ShopTests"
+      }
+    }
+  ],
+  "version" : 1
+}

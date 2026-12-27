@@ -64,11 +64,15 @@ postinstall = "hk install --mise"
 # nobody has to remember paths. Each entry is a thin pointer: the scripts stay
 # independently runnable by path, own their flags, and document themselves in
 # their READMEs. Flags pass through: `mise run version-compare -- --head`.
-# Tasks run from the repository root, which is what all three scripts expect.
+# Tasks run from the repository root, which is what the scripts expect.
 
 [tasks.fixtures]
 description = "Generate the .xcresult fixture bundles from the sample app"
 run = "./prepareTestResults.sh"
+
+[tasks.demo]
+description = "Run the demo shop's tests, whose report is the demo site"
+run = "./scripts/prepare_demo.sh"
 
 [tasks.viewer-compare]
 description = "Xcode's own report viewer vs ours, side by side over one bundle"

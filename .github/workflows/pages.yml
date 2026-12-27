@@ -45,10 +45,10 @@ jobs:
     runs-on: macos-latest
     outputs:
       versions: ${{ steps.assemble.outputs.versions }}
-    # One to two minutes on a fixture cache hit. A miss generates the fixtures
-    # here, which has taken up to sixteen minutes on its own and puts a healthy
-    # run near twenty. Timing out would cancel the deploy and skip the cache
-    # save, so the ceiling is well clear of that. The default is six hours.
+    # One to two minutes on a cache hit. A miss runs the demo shop's tests here,
+    # which took the whole job to thirteen minutes when it was measured. Timing
+    # out would cancel the deploy and skip the cache save, so the ceiling is well
+    # clear of that. The default is six hours.
     timeout-minutes: 45
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,60 +73,47 @@ jobs:
       with:
         xcode-version: latest-stable
 
-    # Same shared action, same key, same paths as test.yml — deliberately. A
-    # merge to main runs both workflows, and whichever reaches the cache first
-    # serves the other, so publishing the demo usually costs no simulator boot
-    # at all. Any divergence here would silently forfeit that (#436, #392).
-    - name: Compute fixture cache key
-      id: fixture-key
+    # The demo has a sample app and a cache entry of its own. The fixtures
+    # `swift test` reads are not needed here, so this workflow neither builds
+    # nor restores them.
+    - name: Compute demo cache key
+      id: cache-key
       uses: ./.github/actions/fixture-cache-key # zizmor: ignore[self-repository] -- actionlint rejects $/ until rhysd/actionlint#711
 
-    - name: Restore cached fixtures
-      id: fixture-cache
+    - name: Restore the cached demo results
+      id: demo-cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          Tests/XCTestHTMLReportTests/Resources/TestResults.xcresult
-          Tests/XCTestHTMLReportTests/Resources/SanityResults.xcresult
-          Tests/XCTestHTMLReportTests/Resources/RetryResults.xcresult
-          Tests/XCTestHTMLReportTests/Resources/CrashResults.xcresult
-        key: ${{ steps.fixture-key.outputs.key }}
+        path: DemoApp/DemoResults.xcresult
+        key: ${{ steps.cache-key.outputs.demo-key }}
 
-    - name: Generate test fixtures
-      if: steps.fixture-cache.outputs.cache-hit != 'true'
-      run: ./prepareTestResults.sh
+    - name: Run the demo shop's tests
+      if: steps.demo-cache.outputs.cache-hit != 'true'
+      run: ./scripts/prepare_demo.sh
 
-    # All three bundles, not just the one rendered below: the post-job save
-    # writes the same three paths under the key test.yml restores from, so a
-    # stub Sanity or Retry bundle slipping through here would poison every PR
-    # run until the key rotates (#454). Failing here also stops that save — the
-    # cache action's post step runs under `post-if: success()` — and stops the
-    # render, since a cache hit that restored an empty bundle would otherwise
-    # publish an empty demo. The same script test.yml, toolchain-drift.yml and
-    # pages-release.yml call, so the four gates cannot drift apart; the script
-    # itself explains why presence alone is not evidence.
-    - name: Verify fixtures
-      run: ./scripts/verify_fixtures.sh
+    # On a cache hit too: a restored bundle that is empty would otherwise
+    # publish an empty demo. Failing here also stops the cache action from
+    # saving, because its post step runs under `post-if: success()`.
+    - name: Verify the demo results
+      run: python3 scripts/verify_demo.py DemoApp/DemoResults.xcresult
 
     # Release, because the demo should be the binary users are handed rather
     # than a debug build that merely renders the same bytes.
     - name: Build
       run: swift build -c release --product xchtmlreport
 
-    # `-i` inlines attachments as base64, yielding one self-contained ~9 MB
-    # index.html. The default linking mode would emit 460 KB whose src
-    # attributes point back into the .xcresult bundle; publishing that would
-    # mean 404ing every screenshot, video and log on the demo site.
+    # `-i` inlines attachments as base64, yielding one self-contained
+    # index.html. The default linking mode would emit src attributes that point
+    # back into the .xcresult bundle; publishing that would mean 404ing every
+    # screenshot, video and log on the demo site.
     #
-    # TestResults is the richest fixture on purpose — failures, retries,
-    # screenshots, screen recordings, and attachment filenames full of quotes
-    # and angle brackets. The demo showing red tests is the point: the failure
-    # UI is what people come here to look at.
+    # The demo showing a red test is the point: the failure UI is what people
+    # come here to look at. DemoApp/README.md says which tests fail and why.
     - name: Render demo report
       run: |
         .build/release/xchtmlreport -i \
           -o _site \
-          Tests/XCTestHTMLReportTests/Resources/TestResults.xcresult
+          DemoApp/DemoResults.xcresult
 
     # Removes the store's .git, generates the version listing, and refuses to
     # continue if the assembled tree does not match versions.json. deploy-pages
