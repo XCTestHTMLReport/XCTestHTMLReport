@@ -74,6 +74,24 @@ number in `nodeIdentifier`, and runs with the same number stay as they were:
 | the same in a `.serialized` suite, different values | no, and the reader does not sort them |
 | repeated runs in a merged bundle | no |
 
+**In a merged bundle the names tell most of the order** (#630). `tests` sorts the
+runs of `activities` by name, and by number within `Repetition`. Checked with 28
+merged bundles, some of two devices, for tests without arguments:
+
+- Runs with the same name and number stay in the order of the activities. So of
+  two repeated test runs, the first `Retry 1` is the earlier one in there.
+- An unrepeated run has its position in the activities as its name:
+  `Repetition 4` with the `nodeIdentifier` 0 is the fourth run. With several
+  devices, only the runs of the same device count.
+- The runs of one test run are in the order of their numbers, but those of
+  another can stand between them, often in serialized suites.
+- The manifest of `export attachments` has the `repetitionNumber` of each
+  attachment. It is absent for an unrepeated run.
+
+What stays open is how two repeated test runs are mixed. The texts tell it, or
+the attachments. **Do not go by the time:** the rows of a run can span more than
+its `durationInSeconds`, and merged test runs can have run at the same time.
+
 **Arguments with different values can share a description** (`Codable` ones with
 the same `testDescription`). They have no `&disc=`, only another `?args=` hash.
 Grouping by the whole URL, in order of first appearance, gives the right order
