@@ -53,7 +53,8 @@ async function findFailure(page) {
 async function jumpToFailure({ jump, test }) {
   await jump.click();
   await expect(test.locator('.list-item').first()).toBeInViewport();
-  await expect(test.locator('.activity').first()).toBeVisible();
+  // The steps, or the attempts of a test that ran more than once.
+  await expect(test.locator('.activity, .iteration').first()).toBeVisible();
 }
 
 // Opens the steps around the recording, from the outside in.
@@ -119,8 +120,10 @@ async function clip(browser, path) {
   await expect(page.locator('#attachment-sheet')).toBeHidden();
 
   await caption('Show only the failed tests', 1200, async () => {
+    const failed = view.locator('.test-summary.failed');
+    const all = await failed.count();
     await view.locator('.pill[data-filter="failed"]').click();
-    await expect(view.locator('.test-summary.failed:visible')).not.toHaveCount(0);
+    await expect(failed.filter({ visible: true })).toHaveCount(all);
     await expect(view.locator('.test-summary:not(.failed):visible')).toHaveCount(0);
   });
 
