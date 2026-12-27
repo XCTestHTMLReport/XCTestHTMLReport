@@ -66,17 +66,24 @@ final class EmptyAttachmentTests: XCTestCase {
     }
 
     /// Such a part can be left in the bundle by an earlier report. It is linked if
-    /// the payload cannot be exported any more, which must not hide the loss.
+    /// the payload cannot be exported any more, which must not hide the loss. A
+    /// `.jpeg` may be smaller because `-z` made it, which is no loss.
     func testAPartThatAnEarlierReportLeftIsAFault() throws {
-        for (left, isCut) in [("he", true), ("hello", false)] {
+        for (left, name, isCut) in [
+            ("he", "0~gone.txt", true), ("hello", "0~gone.txt", false), (
+                "he",
+                "0~gone.jpeg",
+                false
+            ),
+        ] {
             let bundle = try scratchFixture("SanityResults")
-            try Data(left.utf8).write(to: bundle.appendingPathComponent("0~gone.txt"))
+            try Data(left.utf8).write(to: bundle.appendingPathComponent(name))
             let faults = FaultCollector()
             let file = ResultFile(url: bundle, faultCollector: faults)
             file.noteSize(5, ofPayload: "0~gone")
 
-            XCTAssertNotNil(file.exportPayload(reference: "0~gone", fileName: "0~gone.txt"), left)
-            XCTAssertEqual(faults.faults.map(\.kind), isCut ? [.payloadExportFailed] : [], left)
+            XCTAssertNotNil(file.exportPayload(reference: "0~gone", fileName: name), name)
+            XCTAssertEqual(faults.faults.map(\.kind), isCut ? [.payloadExportFailed] : [], name)
         }
     }
 

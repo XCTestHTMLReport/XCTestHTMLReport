@@ -334,13 +334,20 @@ extension ResultFile: PayloadProviding {
             // there *is* this payload and our export producing nothing is not
             // a degradation (#449).
             if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
-                reportIfCut(destination, reference: reference)
+                // An earlier report may have left a cut one. A `.jpeg` may be
+                // smaller because `-z` replaced it with its own result.
+                if destination.pathExtension != "jpeg" {
+                    reportIfCut(destination, reference: reference)
+                }
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger.warning("Can't export payload with id \(reference)")
             faultCollector.record(.payloadExportFailed, "payload id \(reference)")
             return nil
         }
+        // Not the file at the destination: with `-z`, another attachment that
+        // shares the payload may already have replaced that with a smaller image.
+        reportIfCut(stagedURL, reference: reference)
 
         do {
             // `rename(2)` replaces whatever file is there in one step, so a
@@ -350,7 +357,6 @@ extension ResultFile: PayloadProviding {
             if rename(stagedURL.path, destination.path) != 0 {
                 try Self.copyIntoPlace(stagedURL, at: destination)
             }
-            reportIfCut(destination, reference: reference)
             return relativeUrl.appendingPathComponent(resolvedName)
         } catch {
             // Belt and braces against any remaining source of contention (a
@@ -358,7 +364,6 @@ extension ResultFile: PayloadProviding {
             // payload is sitting at the destination, it was exported, and this
             // move losing the race is not a degradation.
             if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
-                reportIfCut(destination, reference: reference)
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger
