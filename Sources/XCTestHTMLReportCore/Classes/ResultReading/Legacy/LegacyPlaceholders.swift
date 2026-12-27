@@ -2,7 +2,7 @@
 //  LegacyPlaceholders.swift
 //  XCTestHTMLReportCore
 //
-//  The groups Xcode stores for XCTest tests that did not run (#572).
+//  The groups Xcode stores although no test ran in them (#572, #629).
 //
 
 import Foundation
@@ -20,6 +20,14 @@ import Foundation
 /// `setUp` raised an exception: XCTest runs none of its tests then, and Xcode
 /// stores no failure, so the empty class is all there is to see of it. In a
 /// filtered or relaunched run the two look the same, and the class is lost.
+///
+/// An empty Swift Testing suite stands for no test either: it declares none, or
+/// none was left to run. It is beside the level Xcode adds, where no XCTest
+/// class can be, or nested in another suite. If an issue in one of its traits
+/// kept its tests from running, the process crashed and the target has failed.
+///
+/// With parallel testing Xcode does not add that level. An empty group right
+/// under the target may then be a class that raised, so it stays.
 ///
 /// This reads the stored JSON, not XCResultKit's objects, because XCResultKit
 /// drops an entry it cannot decode. There, a class whose tests could not be
@@ -47,12 +55,14 @@ enum LegacyPlaceholders {
         else {
             return target
         }
+        let hasWrapper = values("tests", of: target).contains(where: isWrapper)
         return replacing("tests", of: target) { entry in
             guard isWrapper(entry) else {
-                return entry
+                return withoutEmptyGroups(entry, keepingClassesAt: hasWrapper ? nil : 0)
             }
+            // The test bundle is level 1, and its classes are level 2.
             let isFiltered = string("name", of: entry) == "Selected tests"
-            return withoutEmptyGroups(entry, removingClasses: isFiltered)
+            return withoutEmptyGroups(entry, keepingClassesAt: isFiltered ? nil : 2)
         }
     }
 
@@ -72,20 +82,22 @@ enum LegacyPlaceholders {
     }
 
     /// `nil` for a group with no test at any depth. Anything that is not a
-    /// group stays, known or not. The wrapper is level 0, the test bundle in it
-    /// level 1, and the classes come below.
+    /// group stays, known or not. So does a group stored empty at `classLevel`,
+    /// counted from the target's own entries: it may be a class that raised. A
+    /// class holds no groups, so one that held some is a suite.
     private static func withoutEmptyGroups(
-        _ entry: Object, level: Int = 0, removingClasses: Bool
+        _ entry: Object, level: Int = 0, keepingClassesAt classLevel: Int?
     ) -> Object? {
         guard (entry["_type"] as? Object)?["_name"] as? String == "ActionTestSummaryGroup" else {
             return entry
         }
         let group = replacing("subtests", of: entry) {
-            withoutEmptyGroups($0, level: level + 1, removingClasses: removingClasses)
+            withoutEmptyGroups($0, level: level + 1, keepingClassesAt: classLevel)
         }
         let isEmpty = values("subtests", of: group).isEmpty
             && values("failureSummaries", of: group).isEmpty
-        return isEmpty && (level < 2 || removingClasses) ? nil : group
+        let mayBeClass = level == classLevel && values("subtests", of: entry).isEmpty
+        return isEmpty && !mayBeClass ? nil : group
     }
 
     // MARK: The format's envelopes
