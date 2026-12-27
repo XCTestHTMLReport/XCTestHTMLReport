@@ -2,15 +2,17 @@
 //  ModernResultReader+LeftOutAttachments.swift
 //  XCTestHTMLReportCore
 //
-//  The attachments of expected failures, which `xcresulttool export
-//  attachments` leaves out on purpose while the activities still list them.
+//  The attachments which `xcresulttool export attachments` leaves out on purpose
+//  while the activities still list them: those of expected failures, and the
+//  description Xcode adds to an issue.
 //
 
 import Foundation
 
 extension ModernResultReader {
-    /// `document` without the attachments Xcode does not export because the
-    /// issue they were added to was expected (#614).
+    /// `document` without the attachments Xcode does not export: the ones it
+    /// made up itself (#633, see `isIssueDescription`), and those added to an
+    /// issue that was expected (#614).
     ///
     /// The legacy reader shows neither such an issue nor its attachments. What
     /// a test attaches beside the issue, also inside `XCTExpectFailure`, has a
@@ -29,13 +31,14 @@ extension ModernResultReader {
             return document
         }
         let messages = Self.unlocatedMessages(in: test)
-        guard !messages.isEmpty else {
-            return document
-        }
-        let titles = messages.union([Self.expectedFailureWithoutReason])
+        let titles = messages.isEmpty
+            ? [] : messages.union([Self.expectedFailureWithoutReason])
 
         func removing(from node: ActivityNode) -> ActivityNode {
             var node = node
+            node.attachments = node.attachments?.filter {
+                !(Self.isIssueDescription($0) && $0.uuid.map(payloadStore.leftOut) ?? false)
+            }
             let attachments = node.attachments ?? []
             if !attachments.isEmpty, titles.contains(node.title ?? ""),
                node.isAssociatedWithFailure != true, hasFrame(node), mayBeFailureRow(node),
@@ -59,6 +62,19 @@ extension ModernResultReader {
             return run
         }
         return document
+    }
+
+    /// Whether this is the "Complete Issue Description.txt" that Xcode 27.1 lists
+    /// with any issue that has a detailed description, such as the stack of an
+    /// uncaught `NSException`, or a message of more than 256 characters. Most are
+    /// runtime warnings, also in a test that passes.
+    ///
+    /// The bundle records no such attachment, so there is no payload to lose. The
+    /// missing `payloadId` alone does not say so: a recorded attachment can lack
+    /// it too, and is a fault then. But that one has the time it was added.
+    private static func isIssueDescription(_ attachment: ActivityAttachment) -> Bool {
+        attachment.payloadId == nil && attachment.timestamp == nil
+            && attachment.name == "Complete Issue Description.txt"
     }
 
     /// The messages of a test, in any of its runs, that can be of an expected

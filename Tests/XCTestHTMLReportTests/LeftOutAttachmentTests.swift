@@ -5,8 +5,12 @@
 //  failure, while the activities still list them. That is no fault (#614). An
 //  attachment that is missing for any other reason still is one.
 //
-//  The crafted documents have the shape Xcode 27.1 gave a macOS unit test that
-//  recorded an `XCTIssue` with an attachment inside `XCTExpectFailure`.
+//  It also leaves out the "Complete Issue Description.txt" that Xcode itself adds
+//  to an issue, such as an uncaught `NSException` or a long runtime warning (#633).
+//
+//  The crafted documents have the shape Xcode 27.1 gave macOS unit tests that
+//  recorded an `XCTIssue` with an attachment inside `XCTExpectFailure`, and that
+//  raised an `NSException`.
 //
 
 import XCTest
@@ -76,6 +80,71 @@ final class LeftOutAttachmentTests: XCTestCase {
 
         XCTAssertEqual(read.faults, [])
         XCTAssertEqual(read.rows, ["Expected failure [x]"])
+    }
+
+    // MARK: The description Xcode adds
+
+    func testTheDescriptionXcodeAddsToAFailureIsNoFault() throws {
+        let read = try read(
+            [message("boom", line: 7)], [run([described(failure("boom", "own"))])],
+            exported: ["own"]
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["F.swift:7: boom [own]"])
+    }
+
+    func testTheDescriptionOfAFailureInAStepIsNoFault() throws {
+        let step: JSON = [
+            "title": "step", "startTime": 1, "activityType": "userCreated",
+            "isAssociatedWithFailure": true,
+            "childActivities": [described(failure("boom"))],
+        ]
+        let read = try read([message("boom", line: 7)], [run([step])])
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["step", "F.swift:7: boom"])
+    }
+
+    /// The description must not keep the attachment beside it from being
+    /// excused, as that of an expected failure.
+    func testTheDescriptionOfAnExpectedFailureIsNoFault() throws {
+        let read = try read(
+            [message("F.swift:9: boom")], [run([described(known("Expected failure", "x"))])],
+            result: "Expected Failure"
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["Expected failure"])
+    }
+
+    /// Should a later Xcode export it, it is shown.
+    func testAnExportedDescriptionStays() throws {
+        let read = try read(
+            [message("boom", line: 7)], [run([described(failure("boom"))])],
+            exported: ["description"]
+        )
+
+        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.rows, ["F.swift:7: boom [description]"])
+    }
+
+    /// An attachment a test added can have the same name, and one that lost its
+    /// payload can have no `payloadId` either. Only Xcode's has no timestamp.
+    func testAMissingAttachmentLikeTheDescriptionIsAFault() throws {
+        let likes: [String: JSON] = [
+            "no payload": ["timestamp": 1],
+            "a payload": ["payloadId": "x"],
+            "a payload and a timestamp": ["payloadId": "x", "timestamp": 1],
+            "another name": ["name": "Screenshot.jpeg"],
+        ]
+        for (name, fields) in likes {
+            let own = issueDescription.merging(["uuid": "x"]) { $1 }.merging(fields) { $1 }
+            var row = described(failure("boom"))
+            row["attachments"] = [issueDescription, own]
+            let read = try read([message("boom", line: 7)], [run([row])])
+            XCTAssertEqual(read.faults, ["attachment x"], name)
+        }
     }
 
     // MARK: Still a fault
@@ -222,6 +291,10 @@ private extension LeftOutAttachmentTests {
     /// The row of an expected failure. Below it are its frame and a row for
     /// each attachment.
     func known(_ title: String, _ attachments: String...) -> JSON {
+        known(title, attachments)
+    }
+
+    func known(_ title: String, _ attachments: [String]) -> JSON {
         [
             "title": title, "startTime": 1,
             "attachments": attachments.map(attachment),
@@ -230,8 +303,23 @@ private extension LeftOutAttachmentTests {
         ]
     }
 
-    func failure(_ title: String, _ attachment: String) -> JSON {
-        known(title, attachment).merging(["isAssociatedWithFailure": true]) { $1 }
+    func failure(_ title: String, _ attachments: String...) -> JSON {
+        known(title, attachments).merging(["isAssociatedWithFailure": true]) { $1 }
+    }
+
+    /// The attachment Xcode adds to an issue with a detailed description or a long
+    /// message. The bundle has no payload for it.
+    var issueDescription: JSON {
+        ["uuid": "description", "name": "Complete Issue Description.txt", "lifetime": ""]
+    }
+
+    /// `row` with that attachment and the untimed row Xcode gives it.
+    func described(_ row: JSON) -> JSON {
+        var row = row
+        row["attachments"] = [issueDescription] + (row["attachments"] as? [JSON] ?? [])
+        row["childActivities"] = [["title": "Complete Issue Description"]]
+            + (row["childActivities"] as? [JSON] ?? [])
+        return row
     }
 
     /// What the report draws of the bundle's one test, each row with its
