@@ -483,7 +483,8 @@ struct ModernResultReader: ResultReader {
                 ParsedAttachment.exportFileName(payloadId: $0, filenameExtension: ext)
             },
             filenameExtension: ext,
-            payloadReference: attachment.uuid
+            payloadReference: attachment.uuid,
+            isEmpty: attachment.payloadId == ParsedAttachment.emptyPayloadID
         )
     }
 }

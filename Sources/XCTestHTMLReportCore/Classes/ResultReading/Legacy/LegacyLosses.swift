@@ -303,6 +303,8 @@ struct LegacyLosses {
             // be another one.
             check("filename", of: attachment, as: String.self, "file name of an attachment")
             check("payloadRef", of: attachment, as: AnyReference.self, "content of an attachment")
+            // Read as 0, it would excuse an attachment that lost its bytes.
+            check("payloadSize", of: attachment, as: Int.self, "size of an attachment")
         }
     }
 

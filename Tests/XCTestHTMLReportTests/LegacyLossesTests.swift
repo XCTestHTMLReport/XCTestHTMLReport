@@ -71,6 +71,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestActivitySummary", "start"),
             ("ActionTestAttachment", "name"),
             ("ActionTestAttachment", "payloadRef"),
+            ("ActionTestAttachment", "payloadSize"),
             ("ActionTestFailureSummary", "message"),
             ("ActionTestSummary", "skipNoticeSummary"),
             ("ActionTestMetadata", "duration"),
@@ -116,6 +117,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestAttachment", "name", "name of an attachment"),
             ("ActionTestAttachment", "filename", "file name of an attachment"),
             ("ActionTestAttachment", "payloadRef", "content of an attachment"),
+            ("ActionTestAttachment", "payloadSize", "size of an attachment"),
             ("ActionTestFailureSummary", "message", "message of a failure"),
             ("ActionTestFailureSummary", "issueType", "type of a failure"),
             ("ActionTestFailureSummary", "fileName", "file of a failure"),
@@ -193,6 +195,7 @@ final class LegacyLossesTests: XCTestCase {
             ("SanityResults", "ActionTestMetadata", "duration", "duration of a test"),
             ("SanityResults", "ActionTestSummaryGroup", "duration", "duration of a group"),
             ("TestResults", "ActionTestFailureSummary", "lineNumber", "line of a failure"),
+            ("TestResults", "ActionTestAttachment", "payloadSize", "size of an attachment"),
             (
                 "RetryResults", "ActionTestRepetitionPolicySummary", "iteration",
                 "repetition number"

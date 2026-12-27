@@ -180,7 +180,9 @@ struct Attachment: HTML {
                 renderingMode: renderingMode,
                 fileName: attachment.filename
             )
-            if type == .heic {
+            if attachment.isEmpty {
+                // No image to convert or to downsize, and none is lost (#638).
+            } else if type == .heic {
                 do {
                     // `nil` when there is no payload to convert, which
                     // `failedToResolve` already reports.
