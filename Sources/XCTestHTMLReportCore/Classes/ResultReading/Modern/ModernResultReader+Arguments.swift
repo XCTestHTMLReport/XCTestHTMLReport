@@ -207,12 +207,15 @@ extension ModernResultReader {
             where nodes.contains(where: { keys.nodes[$0].position > 0 })
         {
             let indices = runsByName[name] ?? []
-            let isOrdered = nodes.allSatisfy { node in
-                fits(indices.map { keyedRuns[$0] }.filter { $0.key == keys.nodes[node] }, own[node])
+            let orderedCount = nodes.reduce(0) { count, node in
+                let ownRuns = indices.map { keyedRuns[$0] }.filter { $0.key == keys.nodes[node] }
+                return count + fittingCount(of: ownRuns, to: own[node])
             }
-            // If each run fits by what happened in it, an order of the nodes in
-            // which some do not is none.
-            if !isOrdered, fits(indices.map { keyedRuns[$0] }, nodes.flatMap { own[$0] }) {
+            // By what happened in them, more runs fit without the order of the
+            // nodes. So it is none.
+            if fittingCount(
+                of: indices.map { keyedRuns[$0] }, to: nodes.flatMap { own[$0] }
+            ) > orderedCount {
                 nodes.forEach { keys.nodes[$0] = name }
                 indices.forEach { keyedRuns[$0].key = name }
             }
@@ -227,9 +230,13 @@ extension ModernResultReader {
     /// Whether each run has the result and the texts of another execution, and no
     /// execution is left over.
     private func fits(_ runs: [Run], _ executions: [Execution]) -> Bool {
-        runs.count == executions.count && !assignment(
-            of: runs, to: Self.droppingTextsWithoutRow(executions, of: runs)
-        ).contains(nil)
+        runs.count == executions.count && fittingCount(of: runs, to: executions) == runs.count
+    }
+
+    /// How many runs at most have the result and the texts of another execution.
+    private func fittingCount(of runs: [Run], to executions: [Execution]) -> Int {
+        assignment(of: runs, to: Self.droppingTextsWithoutRow(executions, of: runs))
+            .compactMap { $0 }.count
     }
 
     /// Whether a node, a test or one of its `Device` nodes, tells of just these

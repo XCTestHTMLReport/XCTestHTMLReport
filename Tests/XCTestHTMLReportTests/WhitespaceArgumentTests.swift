@@ -51,6 +51,20 @@ final class WhitespaceArgumentTests: XCTestCase {
         )
     }
 
+    /// The message of a crash has no row, so its run fits no node in full.
+    func testTheTextsCountMoreThanTheOrderIfARunCrashed() throws {
+        let titles = try titles(
+            nodes: [
+                Node("a b", [2], text: "two", hasCrashed: true), Node("a b", [1], text: "one"),
+            ],
+            runs: [Run("a\nb", 1, text: "one"), Run("a b", 2, text: "two")]
+        )
+        XCTAssertEqual(titles.filter { !$0.contains("Crash") }, [
+            "1", "F.swift:1: one", "2", "F.swift:2: two",
+        ])
+        XCTAssertEqual(titles.filter { $0.contains("Crash") }.count, 1)
+    }
+
     /// Names that are written in some other way are compared as before.
     func testNamesWithCollapsedWhiteSpaceStillMatch() throws {
         try assertLines(
@@ -78,11 +92,13 @@ final class WhitespaceArgumentTests: XCTestCase {
         let name: String
         let lines: [Int]
         let text: String
+        let hasCrashed: Bool
 
-        init(_ name: String, _ lines: [Int], text: String = "boom") {
+        init(_ name: String, _ lines: [Int], text: String = "boom", hasCrashed: Bool = false) {
             self.name = name
             self.lines = lines
             self.text = text
+            self.hasCrashed = hasCrashed
         }
 
         var json: JSON {
@@ -98,9 +114,11 @@ final class WhitespaceArgumentTests: XCTestCase {
                     "nodeIdentifier": "\(index + 1)", "result": "Failed", "children": [message],
                 ]
             }
+            let crash: [JSON] = hasCrashed
+                ? [["nodeType": "Failure Message", "name": "Crash: xctest at f()"]] : []
             return [
                 "nodeType": "Arguments", "name": name, "result": "Failed",
-                "children": lines.count == 1 ? messages : repetitions,
+                "children": (lines.count == 1 ? messages : repetitions) + crash,
             ]
         }
     }
