@@ -60,3 +60,41 @@ exactly the gaps it needs. Otherwise the failure counts.
 is what every report takes a test's outcome from. A test for this must build
 its input the way the format writes it: iterations put in order by hand pass
 either way.
+
+**The two modern documents do not list the runs of an argument alike** (#599,
+Xcode 27.1). `activities` has them as they ended. `tests` sorts them by the
+number in `nodeIdentifier`, and runs with the same number stay as they were:
+
+| Repetitions of one `Arguments` node | Same order in both |
+| --- | --- |
+| one argument, numbers 1, 2, 3 | yes |
+| all numbers 0: not repeated, also in a merged bundle | yes |
+| arguments with the same description, repeated | only if they ran in parallel, and then roughly |
+| the same in a `.serialized` suite, equal values | after sorting by the `&disc=` of the URL |
+| the same in a `.serialized` suite, different values | no, and the reader does not sort them |
+| repeated runs in a merged bundle | no |
+
+**Arguments with different values can share a description** (`Codable` ones with
+the same `testDescription`). They have no `&disc=`, only another `?args=` hash.
+Grouping by the whole URL, in order of first appearance, gives the right order
+in a serialized suite, but nothing says that a suite was serialized. A parallel
+test with two arguments often lists them in the same order in every round by
+chance, and sorting it then swaps lines that were right.
+
+**Where the order is open, only what happened in a run tells it apart.** Exactly
+one warning is a `Runtime Warning` node with its text, beside the messages. Two
+or more are a single node named `Multiple Runtime Warnings`, without any of
+their texts. The row of a warning in the activities looks like a known issue's.
+Two things follow for matching a run to its result:
+
+- The node for several warnings fits every run with two spare rows. Results that
+  name their one warning, or have none, must be tried first.
+- The row of a known issue without a reason is `Expected failure`, not its text.
+  A row that does have the text is a warning's. From Xcode 27.1 on, the message
+  of such a known issue opens with a location and one with a reason does not.
+
+**When asking whether results and runs belong together, look for a complete
+assignment, not for the first that fits.** A result can fit several runs, so an
+early run can take the one a later run needs. Two devices with the same ID were
+swapped without a fault that way: each one's own results were refused, and the
+other's then looked certain.
