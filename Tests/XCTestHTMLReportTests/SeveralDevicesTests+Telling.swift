@@ -361,6 +361,38 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// A device that is told apart must also have each line in its own run.
+    func testRunsOfADeviceToldApartKeepTheirLines() throws {
+        let several = node("Runtime Warning", "Multiple Runtime Warnings")
+        let nodes = [
+            device("M", [node("Arguments", "1", [
+                [message("boom", line: 7), several],
+                [message("boom", line: 9), several, node("Expected Failure", "why")],
+            ].map {
+                node("Repetition", "Repetition 1", $0, result: "Failed")
+                    .merging(["nodeIdentifier": "1"]) { $1 }
+            }, result: "Failed")], result: "Failed", duration: 1),
+            device("M", [node("Arguments", "1", result: "Passed")], result: "Passed", duration: 3),
+        ]
+        for nodes in [nodes, nodes.reversed()] {
+            let read = try read([test(nodes, result: "Failed")], runs: [
+                run("M/arm64", [
+                    known("why", 1), known("soft", 2), known("soft", 3), failure("boom", 4),
+                ], arguments: ["1"]),
+                run("M/arm64", [
+                    known("soft", 5), known("soft", 6), failure("boom", 7),
+                ], arguments: ["1"]),
+                run("M/x86_64", arguments: ["1"]),
+            ], devices: mac, hasNewerSchema: true)
+
+            XCTAssertEqual(
+                read.rows.map { $0.components(separatedBy: ", ").filter { $0.contains("boom") } },
+                [["! F.swift:9: boom", "! F.swift:7: boom"], []]
+            )
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
     /// `-test-iterations` can give a test thousands of attempts that are alike.
     /// The reader works on threads with a small stack, which must hold them.
     func testThousandsOfAttemptsAreToldApart() throws {

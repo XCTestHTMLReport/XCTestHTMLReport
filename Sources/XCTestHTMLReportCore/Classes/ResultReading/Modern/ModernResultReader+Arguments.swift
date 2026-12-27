@@ -211,49 +211,65 @@ extension ModernResultReader {
             pending[name] = Self.droppingWarningsWithoutRow(told, of: runsByName[name] ?? [])
         }
         return Set(runsByName.keys) == Set(pending.keys)
-            && runsByName.allSatisfy { canAssign($1, to: pending[$0] ?? []) }
+            && runsByName.allSatisfy { name, runs in
+                let executions = pending[name] ?? []
+                return runs.count == executions.count
+                    && !assignment(of: runs, to: executions).contains(nil)
+            }
     }
 
-    /// Whether each run can be another execution, with none left over.
+    /// The execution of each run by its texts, `nil` for a run left without one.
     ///
-    /// Giving each run the first that fits can miss this, because one with several
-    /// warnings fits many runs. Then a device's own node would seem not to be its
-    /// own, and another's could look certain.
-    private func canAssign(_ runs: [Run], to executions: [Execution]) -> Bool {
-        guard runs.count == executions.count else {
-            return false
-        }
-        func fits(_ index: Int, _ run: Int) -> Bool {
-            [MatchRule.exactTexts, .exactCount, .severalWarnings]
-                .contains { matches(executions[index], runs[run], by: $0) }
-        }
+    /// The surest matches come first, so that no run takes the messages of
+    /// another that fits them better. That alone can leave a run without one,
+    /// because an execution with several warnings fits many runs. So a run then
+    /// takes that of another which can have another. Not recursive: a test can
+    /// have thousands of attempts, and the stack of a thread does not hold a call
+    /// for each.
+    private func assignment(of runs: [Run], to executions: [Execution]) -> [Int?] {
+        let rules: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings]
         var runOfExecution = [Int?](repeating: nil, count: executions.count)
         var executionOfRun = [Int?](repeating: nil, count: runs.count)
-        // A run takes a free execution, or that of another run which can have
-        // another. Not recursive: a test can have thousands of attempts, and the
-        // stack of a thread does not hold a call for each.
-        for start in runs.indices {
-            var reachedFrom = [Int?](repeating: nil, count: executions.count)
+        func firstFree(for run: Int, by rules: [MatchRule]) -> Int? {
+            executions.indices.first { index in
+                runOfExecution[index] == nil
+                    && rules.contains { matches(executions[index], runs[run], by: $0) }
+            }
+        }
+        for rule in rules {
+            for run in runs.indices where executionOfRun[run] == nil {
+                if let index = firstFree(for: run, by: [rule]) {
+                    runOfExecution[index] = run
+                    executionOfRun[run] = index
+                }
+            }
+        }
+        // What a search reached in vain leads nowhere in a later one either.
+        var reachedInVain = [Int?](repeating: nil, count: executions.count)
+        for start in runs.indices where executionOfRun[start] == nil {
+            var reachedFrom = reachedInVain
             var queue = [start]
             var next = 0
             var free: Int?
             while free == nil, next < queue.count {
                 let run = queue[next]
                 next += 1
-                free = executions.indices.first { runOfExecution[$0] == nil && fits($0, run) }
+                free = firstFree(for: run, by: rules)
                 if let free {
                     reachedFrom[free] = run
                     continue
                 }
                 for index in executions.indices where reachedFrom[index] == nil {
-                    if let other = runOfExecution[index], fits(index, run) {
+                    if let other = runOfExecution[index],
+                       rules.contains(where: { matches(executions[index], runs[run], by: $0) })
+                    {
                         reachedFrom[index] = run
                         queue.append(other)
                     }
                 }
             }
-            guard free != nil else {
-                return false
+            if free == nil {
+                reachedInVain = reachedFrom
             }
             // Each run on the way takes the execution it reached.
             while let index = free, let run = reachedFrom[index] {
@@ -262,7 +278,7 @@ extension ModernResultReader {
                 executionOfRun[run] = index
             }
         }
-        return true
+        return executionOfRun
     }
 
     /// Whether a row of these runs has the text of a known issue. Without one,
@@ -337,21 +353,28 @@ extension ModernResultReader {
         }
         pairByPosition(runs, with: &pending, place)
         unmatched.removeAll { parts[$0] != nil }
-        // The surest matches first, so that no run takes the messages of
-        // another that fits them better.
-        for rule in MatchRule.byText {
-            unmatched.removeAll { index in
-                let run = runs[index]
-                guard
-                    let match = pending[run.name]?
-                        .firstIndex(where: { matches($0, run, by: rule) }),
-                    let execution = pending[run.name]?.remove(at: match)
-                else {
-                    return false
-                }
-                place(index, execution)
-                return true
+        for (name, indices) in Dictionary(grouping: unmatched, by: { runs[$0].name }) {
+            let executions = pending[name] ?? []
+            let assigned = assignment(of: indices.map { runs[$0] }, to: executions)
+            for case let (index, own?) in zip(indices, assigned) {
+                place(index, executions[own])
             }
+            let taken = Set(assigned)
+            pending[name] = executions.indices.filter { !taken.contains($0) }
+                .map { executions[$0] }
+        }
+        unmatched.removeAll { parts[$0] != nil }
+        unmatched.removeAll { index in
+            let run = runs[index]
+            guard
+                let match = pending[run.name]?
+                    .firstIndex(where: { matches($0, run, by: .partial) }),
+                let execution = pending[run.name]?.remove(at: match)
+            else {
+                return false
+            }
+            place(index, execution)
+            return true
         }
         let leftOver = Dictionary(grouping: unmatched) { runs[$0].name }
         for (name, indices) in leftOver where pending[name]?.count == indices.count {
@@ -427,9 +450,6 @@ extension ModernResultReader {
         /// A message for each failure, whatever else there is. A crash is a
         /// message without a row.
         case partial
-
-        /// The rules that need no position, the closest first.
-        static let byText: [MatchRule] = [.exactTexts, .exactCount, .severalWarnings, .partial]
     }
 
     /// Whether a run can be this execution: the same result, and a message for

@@ -167,6 +167,28 @@ extension ParameterizedFailureTests {
         )
     }
 
+    /// The first run fits both results, the second only the one listed first.
+    func testARunLeavesTheOnlyResultThatFitsAnother() throws {
+        let several = warning("Multiple Runtime Warnings")
+        let iteration = try read(
+            children: [argument("1", [
+                repetition([message("boom", line: 7), several], number: 1),
+                repetition([message("boom", line: 9), several, knownIssue("why")], number: 1),
+            ])],
+            runs: [
+                run(["1"], [
+                    known("why", 1), known("soft", 2), known("soft", 3), failure("boom", 4),
+                ]),
+                run(["1"], [known("soft", 5), known("soft", 6), failure("boom", 7)]),
+            ],
+            hasNewerSchema: true
+        )
+        XCTAssertEqual(
+            lines(iteration).filter { $0.hasSuffix("boom") },
+            ["! F.swift:9: boom", "! F.swift:7: boom"]
+        )
+    }
+
     /// The row of a known issue without a reason does not have its text, so a
     /// row that has it is a warning's.
     func testAWarningWithTheTextOfAKnownIssueKeepsItsRow() throws {
