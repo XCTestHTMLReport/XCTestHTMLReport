@@ -59,7 +59,7 @@ async function jumpToFailure(page, { jump, test }) {
 
   // The report leaves attempts closed. Take a failed one that was recorded if
   // there is one, so that the recording shown next is of the same failure.
-  const failed = test.locator('.iteration').filter({ has: page.locator(failedStep) });
+  const failed = test.locator('.iteration.failed');
   const recorded = failed.filter({ has: page.locator(recordingButton) });
   let shown = test;
   if (await failed.count()) shown = (await recorded.count() ? recorded : failed).first();
@@ -128,9 +128,19 @@ async function clip(browser, path) {
   });
 
   await caption('Open the screen recording from that test', 1800, async () => {
-    await (await openStepsTo(page, shown, recordingButton)).click();
-    await expect(page.locator('#video')).toBeVisible();
-    await expect.poll(() => page.locator('#video').evaluate((video) => video.currentTime),
+    const button = await openStepsTo(page, shown, recordingButton);
+    const video = page.locator('#video');
+    // Its last seconds: a recording starts on the Home Screen, before the app
+    // is open, and the failure is at the end. A shorter one plays in full.
+    await video.evaluate((element, seconds) => {
+      element.addEventListener('loadedmetadata', () => {
+        element.dataset.start = Math.max(0, element.duration - seconds);
+        element.currentTime = element.dataset.start;
+      }, { once: true });
+    }, 3);
+    await button.click();
+    await expect(video).toBeVisible();
+    await expect.poll(() => video.evaluate((element) => element.currentTime - element.dataset.start),
       'the recording must play').toBeGreaterThan(0);
   });
   await page.locator('#attachment-close').click();
