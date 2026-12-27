@@ -174,10 +174,17 @@ avoid:
   format does not have. The HTML report draws neither, on either reader; they
   appear in `--json` output only.
 
-**Not released yet:** in 4.0.0 and 4.0.1 the HTML report still draws the wrapper
-groups, the modern reader shows `(0.00s)` as the duration of every suite, and the
-legacy reader can name the folder the report was made in as the location of a
-failure without a file.
+**Not released yet:** these are fixed on `main`, but 4.0.0 and 4.0.1 still have
+them:
+
+- With several devices in a bundle, the modern reader lists the same tests under
+  every device, also those that ran only on another one, and exits 0.
+- For a test with arguments, the modern reader shows the average duration of its
+  runs, not the total.
+- The modern reader shows `(0.00s)` as the duration of every suite.
+- The legacy reader can name the folder the report was made in as the location of
+  a failure without a file.
+- The HTML report still draws the wrapper groups.
 
 One difference is not cosmetic. In a bundle merged from runs of different test
 plans, `xcresulttool` lists the tests of only one plan, so the modern reader

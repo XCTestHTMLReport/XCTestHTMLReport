@@ -32,6 +32,9 @@ Install it with [Homebrew](https://brew.sh/):
 brew install xctesthtmlreport
 ```
 
+This may still install 3.0.0; [here is how to get 4.0.1](#installation). The steps
+below work with both.
+
 Run your tests and keep the result. Use your own project (or `-workspace`),
 scheme and simulator:
 
@@ -163,9 +166,10 @@ This writes `index.html` next to the result bundle. It links to files inside the
 bundle, so keep the two together, or pass `-i` for one file that stands alone.
 That file is larger.
 
-Pass `-o <directory>` to write the report somewhere else. `xchtmlreport --help`
-lists every option, and [docs/options.md](docs/options.md) explains the ones that
-need more than a line.
+Pass `-o <directory>` to write the report somewhere else. With 3.0.0, also pass
+`-i`, or the report cannot find its pictures and files. `xchtmlreport --help` lists
+every option, and [docs/options.md](docs/options.md) explains the ones that need
+more than a line.
 
 Do not use `-d`. It is deprecated, and in 3.0.0 it makes the result bundle
 unreadable. [More about `-d`](docs/options.md#deleting-leftover-files--d-deprecated)
