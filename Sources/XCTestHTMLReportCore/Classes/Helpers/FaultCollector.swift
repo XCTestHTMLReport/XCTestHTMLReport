@@ -22,8 +22,11 @@ public struct Fault: Equatable {
         /// Something the bundle stores could not be decoded, so the report
         /// lacks it: a run, a test, or a part of one such as an activity, a
         /// failure or an attachment (#569). Recorded by the legacy reader, whose
-        /// decoder leaves such things out without saying so. Data the report
-        /// would not show is never flagged.
+        /// decoder leaves such things out without saying so. A test status the
+        /// reader does not know counts too, since it may hide a failure (#640).
+        /// Data the report would not show is not flagged, with one exception: a
+        /// group without tests is checked before it is taken out of the plan,
+        /// because a class whose list of tests is damaged also looks empty.
         case undecodableData
         /// An attachment survived parsing but resolved to no content, so the
         /// report references it with nothing behind it. Found by
