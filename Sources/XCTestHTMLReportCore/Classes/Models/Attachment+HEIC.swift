@@ -11,7 +11,7 @@ extension Attachment {
     ///
     /// In linking mode the JPEG is written into the bundle beside the exported
     /// `.heic`. That one stays, because `report.json` names it, except under
-    /// `-z`, which has always replaced the original.
+    /// `-z`, which deletes an original it exported itself.
     ///
     /// `linkingJPEG` covers other attachments and runs using the same files.
     static func convertingHEIC(

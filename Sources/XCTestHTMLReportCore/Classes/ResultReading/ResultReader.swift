@@ -21,6 +21,9 @@ protocol PayloadProviding {
     /// bundle-relative URL, or `nil` on failure.
     func exportPayload(reference: String, fileName: String?) -> URL?
     func exportPayloadData(reference: String) -> Data?
+    /// Whether `exportPayload` put this file into the bundle, rather than
+    /// finding one already there. Only then may `-z` delete it (#628).
+    func createdExport(named fileName: String) -> Bool
     /// `reference` is backend-internal (a log ref id on legacy, a `--type`
     /// selector on modern) and never names the file; `fileName` does, and the
     /// caller derives it from backend-neutral data so both backends write the

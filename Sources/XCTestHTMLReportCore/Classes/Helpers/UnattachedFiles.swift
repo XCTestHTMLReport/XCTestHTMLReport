@@ -27,8 +27,8 @@ func isOwnExportFileName(_ name: String) -> Bool {
 }
 
 /// Deletes this tool's own exports that the report being written does not
-/// link or name, such as the original image left behind by an earlier run
-/// without `-z`, and returns how many files it removed.
+/// link or name, such as, under `-z`, the original image left behind by an
+/// earlier run without it, and returns how many files it removed.
 ///
 /// Before #220 this deleted every file in the bundle and its `Data/`
 /// directory that the report did not link, which included `Info.plist`, the
@@ -84,11 +84,16 @@ func removeUnattachedFiles(runs: [Run]) -> Int {
 /// The last path component of every file the report links, exported attachments
 /// and run logs, and of every attachment `report.json` names. The two differ
 /// for a HEIC image: the page links its JPEG, the JSON names the original.
+///
+/// Under `-z` the JSON also names originals, but `-z` deletes those it exported
+/// itself, so the name keeps no file. One left by an earlier run may go too.
 private func linkedFileNames(runs: [Run]) -> Set<String> {
     var names: Set<String> = []
     for run in runs {
         for attachment in run.allAttachments {
-            names.insert(attachment.filename)
+            if !attachment.replacesOriginal {
+                names.insert(attachment.filename)
+            }
             if case let .url(url) = attachment.content {
                 names.insert(url.lastPathComponent)
             }

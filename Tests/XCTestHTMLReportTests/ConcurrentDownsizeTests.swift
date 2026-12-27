@@ -24,8 +24,8 @@ final class ConcurrentDownsizeTests: XCTestCase {
         try assertInterruptedRunsLinkLoadableImages(backend: .modern, otherDownsizes: true)
     }
 
-    /// Only the `-z` run is checked: replacing the original is what `-z` does,
-    /// so it can still take it from a report written without `-z`.
+    /// Only the `-z` run is checked: it deletes the original it has exported,
+    /// even when a run without `-z` that started meanwhile links it (#628).
     func testARunWithoutDownsizingDoesNotDisturbOneWithIt() throws {
         for backend in [ResultBackend.legacy, .modern] {
             try assertInterruptedRunsLinkLoadableImages(backend: backend, otherDownsizes: false)
@@ -282,6 +282,10 @@ private struct InterruptedProvider: PayloadProviding {
         return link
     }
 
+    func createdExport(named fileName: String) -> Bool {
+        base.createdExport(named: fileName)
+    }
+
     func exportPayloadData(reference: String) -> Data? {
         base.exportPayloadData(reference: reference)
     }
@@ -300,13 +304,20 @@ private struct DiskProvider: PayloadProviding {
     let url: URL
     let payload: Data
     var hasData = true
+    let bundleExports = BundleExports()
 
     func exportPayload(reference _: String, fileName: String?) -> URL? {
         guard let fileName else {
             return nil
         }
-        try? payload.write(to: url.appendingPathComponent(fileName), options: .atomic)
+        let destination = url.appendingPathComponent(fileName)
+        bundleExports.willExport(to: destination)
+        try? payload.write(to: destination, options: .atomic)
         return URL(fileURLWithPath: "../in/R.xcresult").appendingPathComponent(fileName)
+    }
+
+    func createdExport(named fileName: String) -> Bool {
+        bundleExports.created(fileName)
     }
 
     func exportPayloadData(reference _: String) -> Data? {
@@ -323,7 +334,7 @@ private struct DiskProvider: PayloadProviding {
 }
 
 /// Answers `export attachments` with a single file.
-private struct OneAttachmentClient: XCResultToolInvoking {
+struct OneAttachmentClient: XCResultToolInvoking {
     let fileName: String
     let payload: Data
     let bundleDescription = "one attachment"

@@ -43,6 +43,11 @@ struct StubPayloadProvider: PayloadProviding {
         exports[reference]
     }
 
+    /// It never touches the filesystem.
+    func createdExport(named _: String) -> Bool {
+        false
+    }
+
     /// Mirrors `exportPayload`: resolves from the same `exports` map keyed by
     /// reference, and — like `exportPayload` — never touches the filesystem.
     /// The returned URL is a stand-in for where the log would be written, not

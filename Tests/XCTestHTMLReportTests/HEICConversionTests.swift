@@ -270,7 +270,7 @@ final class HEICConversionTests: XCTestCase {
     }
 }
 
-private extension HEICConversionTests {
+extension HEICConversionTests {
     // Constants rather than encoded here, so the tests need only a HEIC decoder.
 
     /// 60x40 pixels with EXIF orientation 6.
@@ -342,13 +342,19 @@ private extension HEICConversionTests {
 private struct DiskPayloadProvider: PayloadProviding {
     let url: URL
     let payload: Data
+    private let bundleExports = BundleExports()
 
     func exportPayload(reference: String, fileName: String?) -> URL? {
         let name = fileName ?? reference
         let destination = url.appendingPathComponent(name)
+        bundleExports.willExport(to: destination)
         try? FileManager.default.removeItem(at: destination)
         try? payload.write(to: destination)
         return URL(fileURLWithPath: "../in/R.xcresult").appendingPathComponent(name)
+    }
+
+    func createdExport(named fileName: String) -> Bool {
+        bundleExports.created(fileName)
     }
 
     func exportPayloadData(reference _: String) -> Data? {
