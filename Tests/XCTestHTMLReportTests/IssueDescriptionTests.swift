@@ -42,13 +42,24 @@ final class IssueDescriptionTests: XCTestCase {
         XCTAssertEqual(read.faults, [])
     }
 
-    func testTheOnlyTextLeftIsThatOfTheOnlyFailureLeft() throws {
+    func testTheOnlyTextBesidesAnExceptionIsThatOfTheOtherFailure() throws {
+        let stack = "failed: caught \"Name\", \"why\"\n(\n\t0 main\n)"
         let read = try read(
-            [run([failure("a", at: 1), failure("b", at: 2)])],
-            texts: [text("other"), text("a\n1")]
+            [run([failure("why (Name)", at: 1), failure("b", at: 2)])],
+            texts: [text("other"), text(stack)]
         )
 
-        XCTAssertEqual(read.details, ["a: a\n1", "b: other"])
+        XCTAssertEqual(read.details, ["why (Name): \(stack)", "b: other"])
+    }
+
+    /// Here the text of "Upload failed" quotes the message of the other failure.
+    func testATextThatBeginsWithAMessageIsNotCertainIfAnotherNamesNone() throws {
+        let read = try read(
+            [run([failure("Error", at: 1), failure("Upload failed", at: 2)])],
+            texts: [text("timeout"), text("Error\ncode 500")]
+        )
+
+        XCTAssertEqual(read.details, [])
     }
 
     func testFailuresWithOneMessageOnlyHaveATextIfItIsTheSame() throws {
@@ -139,10 +150,10 @@ final class IssueDescriptionTests: XCTestCase {
     func testATextThatOnlyRepeatsTheMessageIsNotShown() throws {
         let read = try read(
             [run([failure("long", at: 1), failure("b", at: 2)])],
-            texts: [text("two"), text("long")]
+            texts: [text("b\n2"), text("long")]
         )
 
-        XCTAssertEqual(read.details, ["b: two"])
+        XCTAssertEqual(read.details, ["b: b\n2"])
     }
 
     /// The manifest does not list the arguments in the order of their runs.
@@ -201,8 +212,8 @@ final class IssueDescriptionTests: XCTestCase {
         ))
     }
 
-    /// `SampleAppUnitTests.testFailure` records a failure whose text names it, and one
-    /// whose text does not. This fails if an Xcode changes how it hands them out.
+    /// `SampleAppUnitTests.testFailure` records two failures whose texts begin with
+    /// their messages. This fails if an Xcode changes how it hands them out.
     ///
     /// An Xcode whose activities do not list descriptions gives the modern reader
     /// nothing to show. Xcode 27.1 lists them, so from Xcode 27 on they must be there.
@@ -210,7 +221,7 @@ final class IssueDescriptionTests: XCTestCase {
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
         )
-        let texts = ["Test failed with details\n\t&lt;1&gt;", "Second details"]
+        let texts = ["Test failed with details\n\t&lt;1&gt;", "Test failed again\nSecond details"]
         XCTAssertEqual(try drawnTexts(of: url, .legacy), texts)
 
         let activities = try XCResultToolClient(bundleURL: url).run([

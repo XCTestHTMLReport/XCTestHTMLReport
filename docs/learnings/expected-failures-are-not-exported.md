@@ -35,8 +35,8 @@ and there is no text for an expected failure. Inside a run the texts are in the
 order in which the failures were *recorded*, but the activities are in that of
 their times. If threads or tasks record at once, the two differ, by 1 ms where we
 saw it, and pairing them by order put texts under the wrong failures. So
-`ModernResultReader.addingIssueDescriptions` only shows a text that names its
-failure or is the only one it can have. The legacy format has the text in the
+`ModernResultReader.addingIssueDescriptions` only shows a text that is
+certain without the order: see `pairing` there. The legacy format has the text in the
 failure itself, as `detailedDescription`, so it can check the modern reader.
 
 **A missing `payloadId` does not tell it apart.** A recorded screenshot whose

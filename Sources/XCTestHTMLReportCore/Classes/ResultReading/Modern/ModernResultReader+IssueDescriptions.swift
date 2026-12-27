@@ -150,42 +150,48 @@ extension ModernResultReader {
     /// The text of each failure of one run whose is certain, by the position of its
     /// row. `texts` are those of `rows`, in an order that says nothing.
     ///
-    /// A text that names the message of its failure is certain, unless failures with
-    /// that message have different ones. So is what is left if it is all the same,
-    /// above all the only text of a run.
+    /// The text of an uncaught exception is certain. So is what is left if it is all
+    /// the same, above all the only text of a run. Otherwise a text can begin with
+    /// the message of its failure. But it can also quote that of another one, so this
+    /// only counts if it holds for each failure that is left.
     private static func pairing(_ rows: [DescribedRow], with texts: [String]) -> [Int: String] {
-        var result: [Int: String] = [:]
-        var rest = texts
-        let titles = Dictionary(grouping: rows, by: \.title)
-        for (title, rows) in titles {
-            let own = texts.filter { names($0, title) }
-            guard let text = own.first, own.count == rows.count, Set(own).count == 1,
-                  !titles.keys.contains(where: { $0 != title && names(text, $0) })
-            else {
-                continue
-            }
+        var result = pairs(of: rows, and: texts, by: describesException)
+        let rows = rows.filter { result[$0.position] == nil }
+        let exceptions = Set(result.values)
+        let texts = texts.filter { !exceptions.contains($0) }
+        if let text = texts.first, Set(texts).count == 1 {
             rows.forEach { result[$0.position] = text }
-            rest.removeAll { $0 == text }
+            return result
         }
-        if let text = rest.first, Set(rest).count == 1 {
-            for row in rows where result[row.position] == nil {
-                result[row.position] = text
+        let named = pairs(of: rows, and: texts) { text, message in
+            text == message || text.hasPrefix(message + "\n")
+        }
+        return named.count == rows.count ? result.merging(named) { $1 } : result
+    }
+
+    /// The texts that belong to the message of one row only, by the position of that
+    /// row. Rows with the same message must all have the same text.
+    private static func pairs(
+        of rows: [DescribedRow], and texts: [String], by belongs: (String, String) -> Bool
+    ) -> [Int: String] {
+        var result: [Int: String] = [:]
+        let titles = Dictionary(grouping: rows) { $0.title ?? "" }
+        for (title, rows) in titles where !title.isEmpty {
+            let own = texts.filter { belongs($0, title) }
+            if let text = own.first, own.count == rows.count, Set(own).count == 1,
+               !titles.keys.contains(where: { $0 != title && belongs(text, $0) })
+            {
+                rows.forEach { result[$0.position] = text }
             }
         }
         return result
     }
 
-    /// Whether `text` begins with the lines of `message`, or is what XCTest writes
-    /// for the uncaught exception that `message` is of.
-    private static func names(_ text: String, _ message: String?) -> Bool {
-        guard let message, !message.isEmpty else {
-            return false
-        }
-        if text == message || text.hasPrefix(message + "\n") {
-            return true
-        }
-        // "reason (Name)" is described as `failed: caught "Name", "reason"` and the
-        // call stack. A reason can have parentheses too, but a name has none.
+    /// Whether `text` is what XCTest writes for the uncaught exception that
+    /// `message` is of: "reason (Name)" is described as
+    /// `failed: caught "Name", "reason"` and the call stack.
+    private static func describesException(_ text: String, _ message: String) -> Bool {
+        // A reason can have parentheses too, but a name has none.
         guard message.hasSuffix(")"), let name = message.range(of: " (", options: .backwards) else {
             return false
         }
