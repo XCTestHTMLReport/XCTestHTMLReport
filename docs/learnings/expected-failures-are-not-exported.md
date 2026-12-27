@@ -17,3 +17,16 @@ manifest is only excused if its row is that of an expected failure, which
 and the tool exits 3.
 
 The legacy reader shows neither the expected failure nor its attachments.
+
+## Nor the description it adds to a failure
+
+The activities also list a `Complete Issue Description.txt` for a failure with a
+detailed description, such as an uncaught `NSException`, or with a very long
+message, in XCTest and Swift Testing (#633). Xcode 27.1 makes it up: the
+database in the bundle has no such attachment, and it is never exported. No text
+the report used to show is lost, since the message is complete in its row.
+
+**A missing `payloadId` does not tell it apart.** A recorded screenshot whose
+payload was not stored has none either, and is a fault. But that has a
+`timestamp`, and the description has not. The name proves nothing by itself: a
+test can attach a file called the same, which is exported.
