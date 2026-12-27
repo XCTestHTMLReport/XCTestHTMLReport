@@ -63,7 +63,13 @@ final class VisualFixtureDumpTests: XCTestCase {
             Fixture(
                 name: "report-demo",
                 mode: .inline,
-                runs: [SyntheticResult.recordingRun],
+                runs: [SyntheticResult.recordingRun()],
+                payloads: SyntheticResult.recordingPayloads
+            ),
+            Fixture(
+                name: "report-demo-retried",
+                mode: .inline,
+                runs: [SyntheticResult.recordingRun(retried: true)],
                 payloads: SyntheticResult.recordingPayloads
             ),
         ]

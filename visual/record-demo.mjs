@@ -25,6 +25,7 @@ const out = resolve(outArg);
 const desktop = { width: 1280, height: 800 };
 const phone = { width: 390, height: 800 };
 const recordingButton = '.preview-button[data-kind="video"]';
+const failedStep = '.failure-message > p';
 
 async function openReport(browser, options) {
   const page = await browser.newPage(options);
@@ -50,29 +51,42 @@ async function findFailure(page) {
   };
 }
 
-async function jumpToFailure({ jump, test }) {
+// Jumps to the failed test and shows the step that failed. Returns the part of
+// the page to go on with: the test, or one attempt if it ran more than once.
+async function jumpToFailure(page, { jump, test }) {
   await jump.click();
   await expect(test.locator('.list-item').first()).toBeInViewport();
-  // The steps, or the attempts of a test that ran more than once.
-  await expect(test.locator('.activity, .iteration').first()).toBeVisible();
+
+  // The report leaves attempts closed. Take a failed one that was recorded if
+  // there is one, so that the recording shown next is of the same failure.
+  const failed = test.locator('.iteration').filter({ has: page.locator(failedStep) });
+  const recorded = failed.filter({ has: page.locator(recordingButton) });
+  let shown = test;
+  if (await failed.count()) shown = (await recorded.count() ? recorded : failed).first();
+
+  const step = await openStepsTo(page, shown, failedStep);
+  await step.scrollIntoViewIfNeeded();
+  await expect(step, 'the step that failed must be on screen').toBeInViewport();
+  return await recorded.count() ? shown : test;
 }
 
-// Opens the steps around the recording, from the outside in.
-async function showRecordingRow(page, test) {
-  const button = test.locator(recordingButton).first();
-  const closed = test.locator('.iterations, .activities, .sub-activities, .attachments')
-    .filter({ has: page.locator(recordingButton) })
+// Opens whatever is closed around the first match, from the outside in.
+async function openStepsTo(page, within, selector) {
+  const match = within.locator(selector).first();
+  await expect(match, `the failed test must have a ${selector}`).toBeAttached();
+  const closed = within.locator('.iterations, .activities, .sub-activities, .attachments')
+    .filter({ has: page.locator(selector) })
     .filter({ visible: false });
-  for (let left = await closed.count(); left > 0 && !(await button.isVisible()); left -= 1) {
+  for (let left = await closed.count(); left > 0 && !(await match.isVisible()); left -= 1) {
     await closed.first().locator('xpath=..').locator('> p > .drop-down-icon').click();
   }
-  await expect(button).toBeVisible();
-  return button;
+  await expect(match, `opening the steps must show ${selector}`).toBeVisible();
+  return match;
 }
 
 async function picture(browser, name, colorScheme, viewport) {
   const page = await openReport(browser, { viewport, colorScheme, deviceScaleFactor: 2 });
-  await jumpToFailure(await findFailure(page));
+  await jumpToFailure(page, await findFailure(page));
   await page.screenshot({ path: join(out, `${name}.png`) });
   await page.close();
 }
@@ -86,14 +100,14 @@ async function clip(browser, path) {
 
   // Over the empty right half of the summary, so it never covers a result.
   const caption = async (text, readFor, action) => {
-    const shown = await page.screencast.showOverlay(`<div style="position:fixed; right:48px;
+    const overlay = await page.screencast.showOverlay(`<div style="position:fixed; right:48px;
       top:112px; padding:14px 24px; border-radius:12px; background:#111; color:#fff;
       font:600 24px/1.35 -apple-system, system-ui, sans-serif; white-space:nowrap;
       box-shadow:0 6px 24px #0006">${text}</div>`);
     await page.waitForTimeout(700);
     await action?.();
     await page.waitForTimeout(readFor);
-    await shown.dispose();
+    await overlay.dispose();
   };
 
   await page.screencast.start({ path, size: desktop, quality: 100 });
@@ -108,10 +122,13 @@ async function clip(browser, path) {
 
   await caption('$ xchtmlreport -i TestResults.xcresult &nbsp;→&nbsp; index.html', 1500);
   await caption(`${total} ${total === 1 ? 'test' : 'tests'} on one page`, 900);
-  await caption('Click a failure to see where it broke', 1300, () => jumpToFailure(failure));
+  let shown;
+  await caption('Click a failure to see where it broke', 1300, async () => {
+    shown = await jumpToFailure(page, failure);
+  });
 
   await caption('Open the screen recording from that test', 1800, async () => {
-    await (await showRecordingRow(page, failure.test)).click();
+    await (await openStepsTo(page, shown, recordingButton)).click();
     await expect(page.locator('#video')).toBeVisible();
     await expect.poll(() => page.locator('#video').evaluate((video) => video.currentTime),
       'the recording must play').toBeGreaterThan(0);
@@ -140,9 +157,10 @@ async function clip(browser, path) {
 }
 
 function ffmpeg(...args) {
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: 'inherit' });
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
+ffmpeg('-version'); // Missing? Then say so now, not after the recording.
 mkdirSync(out, { recursive: true });
 const raw = join(out, 'raw.webm');
 // The full Chromium: the headless shell cannot play an .mp4 recording.

@@ -21,7 +21,10 @@ extension SyntheticResult {
     /// What `visual/record-demo.mjs` clicks through: two failed tests, of which
     /// only the second has a screen recording, inside a step of a step, and one
     /// that passed. Read with `recordingPayloads`.
-    static var recordingRun: ParsedRun {
+    ///
+    /// `retried` runs the recorded test twice. Both attempts fail, and only the
+    /// second was recorded.
+    static func recordingRun(retried: Bool = false) -> ParsedRun {
         let recording = ParsedAttachment(
             name: "Screen Recording",
             filename: "recording.mp4",
@@ -29,19 +32,24 @@ extension SyntheticResult {
             payloadReference: recordingReference
         )
         func test(
-            _ name: String, _ status: ParsedStatus, _ attachment: ParsedAttachment
+            _ name: String, _ status: ParsedStatus, _ attachments: [ParsedAttachment]
         ) -> ParsedNode {
             let failure = ParsedActivity(
                 title: "Synthetic.swift:42: assertion failed",
                 isFailure: true, start: nil, attachments: [], subActivities: []
             )
-            return .testCase(testCase(name: name, iterations: [iteration(
-                number: nil,
-                status: status,
-                activities: [activity(title: "Start Test", subActivities: [
-                    activity(title: "Inner step", attachments: [attachment]),
-                ])] + (status == .failed ? [failure] : [])
-            )]))
+            let isRetried = attachments.count > 1
+            let attempts = attachments.enumerated().map { index, attachment in
+                iteration(
+                    number: isRetried ? index + 1 : nil,
+                    status: status,
+                    activities: [activity(title: "Start Test", subActivities: [
+                        activity(title: "Inner step", attachments: [attachment]),
+                    ])] + (status == .failed ? [failure] : []),
+                    isFromRetryRun: isRetried
+                )
+            }
+            return .testCase(testCase(name: name, iterations: attempts))
         }
         return ParsedRun(
             destination: parsedRun.destination,
@@ -51,9 +59,12 @@ extension SyntheticResult {
                 identifier: "RecordingSuite",
                 duration: 4.5,
                 children: [
-                    test("testPasses()", .passed, pngAttachment()),
-                    test("testFailsFirst()", .failed, pngAttachment()),
-                    test("testFailsWithRecording()", .failed, recording),
+                    test("testPasses()", .passed, [pngAttachment()]),
+                    test("testFailsFirst()", .failed, [pngAttachment()]),
+                    test(
+                        "testFailsWithRecording()", .failed,
+                        retried ? [pngAttachment(), recording] : [recording]
+                    ),
                 ]
             )])]
         )
