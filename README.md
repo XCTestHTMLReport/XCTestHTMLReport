@@ -328,8 +328,10 @@ shows such a test, but does not count it as a failure.
 
 Exit 0 means no faults were *detected*. Versions up to 4.0.0 can also exit 0 when
 data in a bundle could not be decoded and is missing from the report, such as a run, a
-test, a failure or an attachment. `main` exits 3 then. Data the bundle does not hold
-at all cannot always be told from data that never existed, so exit 0 is not a guarantee.
+test, a failure or an attachment, or when an attachment lost its bytes. `main` exits 3
+then. Only the legacy reader notices an attachment that lost a part of its bytes. Data
+the bundle does not hold at all cannot always be told from data that never existed, so
+exit 0 is not a guarantee.
 
 Exit 1 covers failures to write the output. In 3.0.0 that includes `-o` pointing
 at a directory that does not exist. **Since 4.0** a missing `-o` directory is not one

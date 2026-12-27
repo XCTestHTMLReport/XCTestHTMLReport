@@ -32,6 +32,7 @@ class ResultFile {
     private var payloadLocks: [String: NSLock] = [:]
     /// See `noteSize(_:ofPayload:)`. Guarded by `payloadLockTable` too.
     private var isEmptyByPayload: [String: Bool] = [:]
+    private var statedSizes: [String: Int] = [:]
     private let bundleExports = BundleExports()
 
     private let firstExportLock = NSLock()
@@ -124,9 +125,10 @@ class ResultFile {
     /// The id has to agree: a wrong size alone would excuse lost bytes.
     @discardableResult
     func noteSize(_ size: Int?, ofPayload id: String) -> Bool {
-        let isEmpty = size == 0 && id == ParsedAttachment.emptyPayloadID
+        let isEmpty = size == 0 && ParsedAttachment.isEmptyPayload(id: id)
         payloadLockTable.sync {
             isEmptyByPayload[id] = isEmpty && isEmptyByPayload[id] != false
+            statedSizes[id] = max(size ?? 0, statedSizes[id] ?? 0)
         }
         return isEmpty
     }
@@ -147,14 +149,27 @@ class ResultFile {
     ///
     /// Not private so a test can pin each arm.
     static func exportProducedPayload(at url: URL, isEmpty: Bool = false) -> Bool {
-        guard
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            (attributes[.type] as? FileAttributeType) == .typeRegular,
-            let size = (attributes[.size] as? NSNumber)?.uint64Value
-        else {
+        guard let size = size(ofFileAt: url) else {
             return false
         }
         return size > 0 || isEmpty
+    }
+
+    /// `nil` if there is no regular file.
+    static func size(ofFileAt url: URL) -> UInt64? {
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            (attributes[.type] as? FileAttributeType) == .typeRegular
+        else {
+            return nil
+        }
+        return (attributes[.size] as? NSNumber)?.uint64Value
+    }
+
+    /// The size of the file the bundle keeps a payload in, which may be
+    /// compressed. `nil` if there is no such file.
+    static func storedSize(ofPayload id: String, in bundle: URL) -> UInt64? {
+        size(ofFileAt: bundle.appendingPathComponent("Data/data.\(id)"))
     }
 
     /// Puts a copy of `source` at `destination` in one step, for when the two
@@ -262,6 +277,27 @@ class ResultFile {
         payloadLockTable.sync { isEmptyByPayload[id] == true }
     }
 
+    /// Records a fault if a payload has fewer bytes than the bundle states, as
+    /// `xcresulttool` exports what is left of it without an error (#654). The
+    /// report still shows that part.
+    ///
+    /// The exported file alone does not say so. `xcresulttool` takes an attached
+    /// `.zst` file for its own compression and exports what is in it, which may be
+    /// smaller. So the stored file is looked at: if it has the stated size, it is
+    /// complete. If it is not where it is expected, nothing is reported.
+    private func reportIfCut(_ file: URL, reference: String) {
+        guard
+            let stated = payloadLockTable.sync(execute: { statedSizes[reference] }),
+            let size = Self.size(ofFileAt: file), size < stated,
+            let stored = Self.storedSize(ofPayload: reference, in: url), stored != stated
+        else {
+            return
+        }
+        let detail = "payload id \(reference) (\(size) of \(stated) bytes)"
+        Logger.warning("Can't export all of \(detail)")
+        faultCollector.record(.payloadExportFailed, detail)
+    }
+
     /// Lock guarding every export of `id`, created on first use.
     private func payloadLock(for id: String) -> NSLock {
         payloadLockTable.sync {
@@ -310,12 +346,20 @@ extension ResultFile: PayloadProviding {
             // there *is* this payload and our export producing nothing is not
             // a degradation (#449).
             if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
+                // An earlier report may have left a cut one. A `.jpeg` may be
+                // smaller because `-z` replaced it with its own result.
+                if destination.pathExtension != "jpeg" {
+                    reportIfCut(destination, reference: reference)
+                }
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger.warning("Can't export payload with id \(reference)")
             faultCollector.record(.payloadExportFailed, "payload id \(reference)")
             return nil
         }
+        // Not the file at the destination: with `-z`, another attachment that
+        // shares the payload may already have replaced that with a smaller image.
+        reportIfCut(stagedURL, reference: reference)
 
         do {
             // `rename(2)` replaces whatever file is there in one step, so a
@@ -355,6 +399,7 @@ extension ResultFile: PayloadProviding {
                 faultCollector.record(.payloadExportFailed, "payload id \(reference)")
                 return nil
             }
+            reportIfCut(stagedURL, reference: reference)
             do {
                 return try Data(contentsOf: stagedURL)
             } catch {
