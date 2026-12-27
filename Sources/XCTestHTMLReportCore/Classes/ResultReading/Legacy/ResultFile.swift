@@ -116,13 +116,19 @@ class ResultFile {
         return spans
     }
 
-    /// Notes the size the bundle states for a payload with one attachment. If it
-    /// is 0 with all that share the payload, exporting it writes an empty file,
-    /// which is then no failure (#638). Call it before the first export.
-    func noteSize(_ size: Int?, ofPayload id: String) {
+    /// Notes the size the bundle states for a payload with one attachment, and
+    /// says whether that attachment is empty. If all that share the payload are,
+    /// exporting it writes an empty file, which is then no failure (#638). Call
+    /// it before the first export.
+    ///
+    /// The id has to agree: a wrong size alone would excuse lost bytes.
+    @discardableResult
+    func noteSize(_ size: Int?, ofPayload id: String) -> Bool {
+        let isEmpty = size == 0 && id == ParsedAttachment.emptyPayloadID
         payloadLockTable.sync {
-            isEmptyByPayload[id] = size == 0 && isEmptyByPayload[id] != false
+            isEmptyByPayload[id] = isEmpty && isEmptyByPayload[id] != false
         }
+        return isEmpty
     }
 
     /// Whether an export actually produced a payload at `url`.

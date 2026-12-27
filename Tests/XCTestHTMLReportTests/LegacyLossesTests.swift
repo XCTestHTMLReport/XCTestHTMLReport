@@ -212,6 +212,23 @@ final class LegacyLossesTests: XCTestCase {
         }
     }
 
+    /// A size is only ever written in digits, and a wrong one may hide that an
+    /// attachment has lost its bytes. So more counts as damaged here.
+    func testASizeThatIsNoWholeNumberIsAFault() throws {
+        for text in ["", " ", "nan", "-1", "1.5"] {
+            let damaged = try read("SanityResults", damaging: "ActionTestAttachment") {
+                $0["payloadSize"] = self.int(text)
+            }
+            assertOnlyUndecodable(damaged, startingWith: "size of an attachment", "'\(text)'")
+        }
+        for text in ["0", "5", "4294967296"] {
+            let sound = try read("SanityResults", damaging: "ActionTestAttachment") {
+                $0["payloadSize"] = self.int(text)
+            }
+            XCTAssertEqual(sound.faults, [], text)
+        }
+    }
+
     /// Xcode 26 and 27.1 write the first three. The rest is what else may stand
     /// for a number, or for none.
     func testWhateverCanBeANumberIsNoFault() {

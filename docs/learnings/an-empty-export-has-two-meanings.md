@@ -8,11 +8,13 @@ legacy export fail, and the modern one leaves it out of the manifest.
 
 So ask the bundle, never the exported file:
 
-- The legacy format states a `payloadSize`. XCResultKit reads a damaged one as 0,
-  which is why `LegacyLosses` checks it.
-- The modern format states none. Its `payloadId` is `0~` and the base64url
-  BLAKE2b-512 of the content, so all empty payloads share one id,
-  `ParsedAttachment.emptyPayloadID`. Checked with Xcode 27.1 only.
+- Both formats give the payload's id: `0~` and the base64url BLAKE2b-512 of its
+  bytes **as stored**, which may be zstd-compressed. All empty payloads share one,
+  `ParsedAttachment.emptyPayloadID`, and nothing else has it. Checked with Xcode
+  27.1 only. (The id of an object that refers to others is not that hash.)
+- The legacy format also states a `payloadSize`. Do not trust it alone: a wrong 0
+  excuses lost bytes, and XCResultKit reads a damaged size as 0, which is why
+  `LegacyLosses` checks it. `ResultFile.noteSize` wants both to say empty.
 
 The modern reader uses that id only to leave an empty image unconverted. It still
 links the empty file of a payload that lost its bytes, and exits 0.
