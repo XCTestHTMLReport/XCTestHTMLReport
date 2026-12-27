@@ -57,9 +57,10 @@ public struct Fault: Equatable {
         /// which result of a test (#618). All of them show the same result, a
         /// failure if there was one.
         case undistinguishedDevices
-        /// XCResultKit could not produce an attachment's payload, or the
-        /// exported file could not be moved into the bundle. The attachment is
-        /// missing from the report.
+        /// An attachment's payload could not be exported, the bundle lost its
+        /// bytes (#654), or the exported file could not be moved into the
+        /// bundle. The attachment is missing from the report, or only a part of
+        /// it is there if the bundle holds no more.
         case payloadExportFailed
         /// XCResultKit could not produce a log section, or it could not be
         /// written next to the report. The log is missing from the report.

@@ -461,6 +461,9 @@ struct ModernResultReader: ResultReader {
 
     private func parseAttachment(_ attachment: ActivityAttachment) -> ParsedAttachment {
         let exported = attachment.uuid.flatMap { payloadStore?.exportedFileName(uuid: $0) }
+        if let uuid = attachment.uuid, let payloadID = attachment.payloadId {
+            payloadStore?.notePayloadID(payloadID, uuid: uuid)
+        }
         // Prefer the attachment's own filename; fall back to the exported
         // file. Both are `<something>.<ext>`, and this matches the order
         // `LegacyResultReader.filenameExtension(forUTI:filename:)` uses, so
@@ -485,7 +488,7 @@ struct ModernResultReader: ResultReader {
             },
             filenameExtension: ext,
             payloadReference: attachment.uuid,
-            isEmpty: attachment.payloadId == ParsedAttachment.emptyPayloadID
+            isEmpty: attachment.payloadId.map(ParsedAttachment.isEmptyPayload) ?? false
         )
     }
 }

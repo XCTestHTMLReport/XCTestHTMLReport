@@ -32,6 +32,7 @@ class ResultFile {
     private var payloadLocks: [String: NSLock] = [:]
     /// See `noteSize(_:ofPayload:)`. Guarded by `payloadLockTable` too.
     private var isEmptyByPayload: [String: Bool] = [:]
+    private var statedSizes: [String: Int] = [:]
     private let bundleExports = BundleExports()
 
     private let firstExportLock = NSLock()
@@ -124,9 +125,10 @@ class ResultFile {
     /// The id has to agree: a wrong size alone would excuse lost bytes.
     @discardableResult
     func noteSize(_ size: Int?, ofPayload id: String) -> Bool {
-        let isEmpty = size == 0 && id == ParsedAttachment.emptyPayloadID
+        let isEmpty = size == 0 && ParsedAttachment.isEmptyPayload(id: id)
         payloadLockTable.sync {
             isEmptyByPayload[id] = isEmpty && isEmptyByPayload[id] != false
+            statedSizes[id] = max(size ?? 0, statedSizes[id] ?? 0)
         }
         return isEmpty
     }
@@ -147,14 +149,21 @@ class ResultFile {
     ///
     /// Not private so a test can pin each arm.
     static func exportProducedPayload(at url: URL, isEmpty: Bool = false) -> Bool {
-        guard
-            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            (attributes[.type] as? FileAttributeType) == .typeRegular,
-            let size = (attributes[.size] as? NSNumber)?.uint64Value
-        else {
+        guard let size = size(ofFileAt: url) else {
             return false
         }
         return size > 0 || isEmpty
+    }
+
+    /// `nil` if there is no regular file.
+    static func size(ofFileAt url: URL) -> UInt64? {
+        guard
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+            (attributes[.type] as? FileAttributeType) == .typeRegular
+        else {
+            return nil
+        }
+        return (attributes[.size] as? NSNumber)?.uint64Value
     }
 
     /// Puts a copy of `source` at `destination` in one step, for when the two
@@ -262,6 +271,21 @@ class ResultFile {
         payloadLockTable.sync { isEmptyByPayload[id] == true }
     }
 
+    /// Records a fault if a payload has fewer bytes than the bundle states, as
+    /// `xcresulttool` exports what is left of it without an error (#654). The
+    /// report still shows that part.
+    private func reportIfCut(_ stagedURL: URL, reference: String) {
+        guard
+            let stated = payloadLockTable.sync(execute: { statedSizes[reference] }),
+            let size = Self.size(ofFileAt: stagedURL), size < stated
+        else {
+            return
+        }
+        let detail = "payload id \(reference) (\(size) of \(stated) bytes)"
+        Logger.warning("Can't export all of \(detail)")
+        faultCollector.record(.payloadExportFailed, detail)
+    }
+
     /// Lock guarding every export of `id`, created on first use.
     private func payloadLock(for id: String) -> NSLock {
         payloadLockTable.sync {
@@ -316,6 +340,7 @@ extension ResultFile: PayloadProviding {
             faultCollector.record(.payloadExportFailed, "payload id \(reference)")
             return nil
         }
+        reportIfCut(stagedURL, reference: reference)
 
         do {
             // `rename(2)` replaces whatever file is there in one step, so a
@@ -355,6 +380,7 @@ extension ResultFile: PayloadProviding {
                 faultCollector.record(.payloadExportFailed, "payload id \(reference)")
                 return nil
             }
+            reportIfCut(stagedURL, reference: reference)
             do {
                 return try Data(contentsOf: stagedURL)
             } catch {

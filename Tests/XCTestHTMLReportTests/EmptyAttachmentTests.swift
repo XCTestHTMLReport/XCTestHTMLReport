@@ -54,6 +54,17 @@ final class EmptyAttachmentTests: XCTestCase {
         }
     }
 
+    /// The export succeeds and writes what is left (#654). The report shows it.
+    func testAnAttachmentThatLostSomeOfItsBytesIsAFault() throws {
+        for mode in modes {
+            let (attachment, faults) = try legacyAttachment(
+                payload: .cut, storedSize: "5", mode: mode
+            )
+            XCTAssertEqual(faults, [.payloadExportFailed], "\(mode)")
+            XCTAssertFalse(attachment.failedToResolve, "\(mode)")
+        }
+    }
+
     /// Attachments with the same content share a payload. If they do not agree on
     /// its size, one of them has lost bytes.
     func testAPayloadIsOnlyEmptyIfAllItsAttachmentsSaySo() throws {
@@ -128,6 +139,62 @@ final class EmptyAttachmentTests: XCTestCase {
         XCTAssertEqual(attachments.map(\.isEmpty), [true, false])
     }
 
+    /// Xcode exports an empty file for an attachment that lost its bytes, as for
+    /// an empty one. Each attachment that shares the payload is affected (#654).
+    func testTheModernReaderReportsAnAttachmentThatLostItsBytes() throws {
+        for mode in modes {
+            let bundle = try scratchFixture("TestResults")
+            let healthy = try modernAttachments(in: bundle, mode: mode)
+            XCTAssertEqual(healthy.faults, [], "\(mode)")
+            // Named after its payload.
+            let lost = try XCTUnwrap(healthy.attachments.first { $0.type == .html }).filename
+            let id = (lost as NSString).deletingPathExtension
+            let stored = bundle.appendingPathComponent("Data/data.\(id)")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: stored.path))
+            try Data().write(to: stored)
+            try? FileManager.default.removeItem(at: bundle.appendingPathComponent(lost))
+
+            let damaged = try modernAttachments(in: bundle, mode: mode)
+
+            let count = healthy.attachments.filter { $0.filename == lost }.count
+            XCTAssertEqual(
+                damaged.faults, Array(repeating: .payloadExportFailed, count: count), "\(mode)"
+            )
+            for attachment in damaged.attachments {
+                XCTAssertEqual(attachment.failedToResolve, attachment.filename == lost, "\(mode)")
+            }
+        }
+    }
+
+    /// Only an empty file whose payload had bytes is a loss. Without an id, as
+    /// for an attachment nobody noted, nothing says so.
+    func testTheModernStoreAsksThePayloadIDAboutAnEmptyFile() {
+        let compressed = "0~dvXVJ2zzGOGW8kuYZHkyMCIVSklFfzFayvttIzE24eBEw7Svihv4n6Lg5as4cbdWsky"
+            + "AlmU8U4OXEszRGGirHA=="
+        let cases: [(id: String?, content: String, isLost: Bool)] = [
+            (ParsedAttachment.emptyPayloadID, "", false), (compressed, "", false),
+            (nil, "", false), ("0~other", "", true), ("0~other", "x", false),
+        ]
+        for (id, content, isLost) in cases {
+            let faults = FaultCollector()
+            let store = ModernPayloadStore(
+                client: ExportingClient(content: Data(content.utf8)),
+                bundleURL: URL(fileURLWithPath: "/nonexistent/R.xcresult"), faultCollector: faults
+            )
+            defer { store.removeTemporaryFiles() }
+            if let id {
+                store.notePayloadID(id, uuid: "a")
+            }
+            let context = "\(id ?? "no id"), \"\(content)\""
+            XCTAssertEqual(
+                store.exportPayloadData(reference: "a"), isLost ? nil : Data(content.utf8), context
+            )
+            XCTAssertEqual(
+                faults.faults.map(\.kind), isLost ? [.payloadExportFailed] : [], context
+            )
+        }
+    }
+
     // MARK: - Images
 
     /// There is nothing to convert or to downsize.
@@ -167,6 +234,8 @@ private extension EmptyAttachmentTests {
         case missing
         /// The bytes are lost and the id remains.
         case emptied
+        /// Two bytes are left, and the id remains.
+        case cut
         /// A HEIC image.
         case heic
     }
@@ -201,6 +270,8 @@ private extension EmptyAttachmentTests {
             edit.id = ParsedAttachment.emptyPayloadID
         case .emptied:
             try Data().write(to: stored)
+        case .cut:
+            try Data("he".utf8).write(to: stored)
         case .heic:
             edit.filename = "image.heic"
             try HEICConversionTests.rotatedHEIC.write(to: stored)
@@ -222,6 +293,24 @@ private extension EmptyAttachmentTests {
             downsizeImagesEnabled: downsize, downsizeScaleFactor: 0.5
         )
         return (attachment, faults.faults.map(\.kind))
+    }
+
+    /// The attachments of a real bundle as the report draws them.
+    func modernAttachments(
+        in bundle: URL, mode: Summary.RenderingMode
+    ) throws -> (attachments: [Attachment], faults: [Fault.Kind]) {
+        let faults = FaultCollector()
+        let client = XCResultToolClient(bundleURL: bundle)
+        let store = ModernPayloadStore(client: client, bundleURL: bundle, faultCollector: faults)
+        defer { store.removeTemporaryFiles() }
+        let reader = ModernResultReader(client: client, payloadStore: store, faultCollector: faults)
+        let attachments = try XCTUnwrap(reader.read()).attachments.map {
+            Attachment(
+                attachment: $0, file: store, renderingMode: mode,
+                downsizeImagesEnabled: false, downsizeScaleFactor: 0.5
+            )
+        }
+        return (attachments, faults.faults.map(\.kind))
     }
 
     func modernAttachments(payloadIDs: [String]) throws -> [ParsedAttachment] {
@@ -322,6 +411,28 @@ private extension EmptyAttachmentTests {
 
         func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
             try run(arguments)
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try JSONDecoder().decode(type, from: run(arguments))
+        }
+    }
+
+    /// Exports one attachment, `a`.
+    struct ExportingClient: XCResultToolInvoking {
+        let content: Data
+
+        var bundleDescription: String {
+            "Exporting.xcresult"
+        }
+
+        func run(_ arguments: [String]) throws -> Data {
+            let path = try XCTUnwrap(arguments.last)
+            let directory = URL(fileURLWithPath: path)
+            try content.write(to: directory.appendingPathComponent("a.txt"))
+            try Data(#"[{"attachments": [{"exportedFileName": "a.txt"}]}]"#.utf8)
+                .write(to: directory.appendingPathComponent("manifest.json"))
+            return Data()
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {

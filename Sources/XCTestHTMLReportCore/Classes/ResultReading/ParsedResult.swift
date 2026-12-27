@@ -469,10 +469,20 @@ public struct ParsedAttachment {
 
     /// The store id of a payload without bytes. The id of a payload is `0~` and
     /// the base64url BLAKE2b-512 of its bytes as stored, which may be compressed.
-    /// Should an Xcode make its ids otherwise, an empty attachment is a fault
-    /// again with the legacy reader, and an empty HEIC image with the modern one.
+    /// Should an Xcode make its ids otherwise, an empty attachment is a fault.
     static let emptyPayloadID = "0~eGoC90IBWQPGxv2FJVLScpEvR0DhWEdhiobiF_cfVBnSXhAxr-"
         + "5YUxOJZESTTrBLkDpoWxRIt1XVb3Aa_pvizg=="
+
+    /// The id of content without bytes that Xcode stored compressed: that of an
+    /// empty zstd frame. Seen in many bundles, though never with an attachment.
+    private static let compressedEmptyPayloadID = "0~dvXVJ2zzGOGW8kuYZHkyMCIVSklFfzFa"
+        + "yvttIzE24eBEw7Svihv4n6Lg5as4cbdWskyAlmU8U4OXEszRGGirHA=="
+
+    /// Whether the payload with this id had no bytes when it was stored. If one
+    /// for which this is false is exported as an empty file, its bytes are lost.
+    static func isEmptyPayload(id: String) -> Bool {
+        id == emptyPayloadID || id == compressedEmptyPayloadID
+    }
 
     /// The on-disk name an exported payload gets, derived from the payload's
     /// content-addressed store id — the one attachment identifier both formats

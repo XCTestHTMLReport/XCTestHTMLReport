@@ -71,6 +71,15 @@ final class ModernPayloadStore: PayloadProviding {
         return exportDirectory != nil && fileNamesByUUID[uuid] == nil
     }
 
+    /// Notes the id of an attachment's payload. It tells an attachment without
+    /// bytes from one that lost them, which are both exported as an empty file
+    /// (#654). Call it before the attachment is asked for.
+    func notePayloadID(_ id: String, uuid: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        payloadIDsByUUID[uuid] = id
+    }
+
     func exportPayload(reference: String, fileName: String?) -> URL? {
         guard let source = sourceURL(for: reference) else {
             faultCollector.record(.payloadExportFailed, "attachment \(reference)")
@@ -175,8 +184,11 @@ final class ModernPayloadStore: PayloadProviding {
     private var exportDirectory: URL?
     private var fileNamesByUUID: [String: String] = [:]
     private var repetitionNumbersByUUID: [String: Int] = [:]
+    private var payloadIDsByUUID: [String: String] = [:]
     private var exportAttempted = false
 
+    /// The exported file of an attachment, or nil if there is none or it lost
+    /// its bytes.
     private func sourceURL(for uuid: String) -> URL? {
         ensureExported()
         lock.lock()
@@ -184,7 +196,15 @@ final class ModernPayloadStore: PayloadProviding {
         guard let directory = exportDirectory, let name = fileNamesByUUID[uuid] else {
             return nil
         }
-        return directory.appendingPathComponent(name)
+        let source = directory.appendingPathComponent(name)
+        // Without an id nothing says which of the two an empty file is.
+        if let id = payloadIDsByUUID[uuid], !ParsedAttachment.isEmptyPayload(id: id),
+           ResultFile.size(ofFileAt: source) == 0
+        {
+            Logger.warning("The bundle lost the content of attachment \(uuid)")
+            return nil
+        }
+        return source
     }
 
     private func ensureExported() {
