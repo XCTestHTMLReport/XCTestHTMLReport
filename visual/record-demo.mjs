@@ -30,7 +30,8 @@ const failedStep = '.failure-message > p';
 async function openReport(browser, options) {
   const page = await browser.newPage(options);
   page.setDefaultTimeout(5000);
-  await page.goto(url);
+  // The report is one large file, and three pages load it at the same time.
+  await page.goto(url, { timeout: 60000 });
   return page;
 }
 

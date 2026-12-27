@@ -17,6 +17,7 @@ Run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,9 @@ import tempfile
 import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assemble_site.py")
+WORKFLOW = os.path.join(os.path.dirname(SCRIPT), os.pardir, ".github", "workflows",
+                        "pages.yml")
+SITE_URL = "https://xctesthtmlreport.github.io/XCTestHTMLReport/"
 
 
 class AssembleSiteTests(unittest.TestCase):
@@ -256,12 +260,111 @@ class AssembleSiteTests(unittest.TestCase):
                     self.assertFailedCleanly(result)
                     self.assertIn(name, result.stderr)
 
+    def test_anything_else_next_to_the_recording_fails(self):
+        self.build_store(["3.1.0"])
+        self.build_media()
+        write(os.path.join(self.site, "media", "index.html"), "")
+
+        result = self.assemble("--with-clip")
+
+        self.assertFailedCleanly(result)
+        self.assertIn("index.html", result.stderr)
+
+    def test_a_hanging_step_fails_the_clip_jobs_before_their_own_limit(self):
+        """After a job that reaches its limit, deploy still runs, but the run
+        ends as cancelled, not red, and does not say what was published."""
+        with open(WORKFLOW, encoding="utf-8") as handle:
+            jobs = dict(re.findall(r"^  ([\w-]+):\n((?:(?:    .*)?\n)+)",
+                                   handle.read().split("\njobs:\n")[1], re.MULTILINE))
+        for name in ("record", "add-clip"):
+            with self.subTest(job=name):
+                head, *steps = re.split(r"^    - ", jobs[name], flags=re.MULTILINE)
+                limits = [re.search(r"^      timeout-minutes: (\d+)$", step, re.MULTILINE)
+                          for step in steps]
+                self.assertGreater(len(steps), 4)
+                self.assertNotIn(None, limits)
+                job_limit = int(re.search(r"^    timeout-minutes: (\d+)$", head,
+                                          re.MULTILINE).group(1))
+                self.assertLess(sum(int(limit.group(1)) for limit in limits), job_limit)
+
     def test_a_site_without_a_recording_still_assembles_without_the_flag(self):
         """pages.yml publishes the report when recording failed, and the
         pages.yml of an older tag knows no flag."""
         self.build_store(["3.1.0"])
 
         self.assertEqual(self.assemble().returncode, 0)
+
+    # --- the start page ---------------------------------------------------
+
+    def read(self, *path):
+        with open(os.path.join(self.site, *path), encoding="utf-8") as handle:
+            return handle.read()
+
+    def assertStartPageLinksResolve(self):
+        """Every address on the page that is not on another site is a file of
+        this one, or a heading of the page."""
+        page = self.read("index.html")
+        addresses = re.findall(r'(?:href|src|poster|content)="([^"]*)"', page)
+        local = [a.removeprefix(SITE_URL) for a in addresses
+                 if a.startswith(SITE_URL)
+                 or re.fullmatch(r"#.+|[\w./-]+/|[\w./-]+\.(?:mp4|png|gif|html)", a)]
+        self.assertIn("report/", local)
+        for address in local:
+            with self.subTest(address=address):
+                if address.startswith("#"):
+                    self.assertIn(f'id="{address[1:]}"', page)
+                    continue
+                path = os.path.join(self.site, address)
+                if address == "" or address.endswith("/"):
+                    path = os.path.join(path, "index.html")
+                self.assertTrue(os.path.isfile(path), path)
+
+    def test_the_report_moves_and_the_start_page_takes_the_root(self):
+        self.build_store(["3.1.0"])
+        self.build_media()
+
+        result = self.assemble()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read("report", "index.html"), "<!doctype html>main")
+        self.assertEqual(self.read("v", "3.1.0", "index.html"), "<!doctype html>3.1.0")
+        self.assertIn('src="media/demo.mp4"', self.read("index.html"))
+        self.assertIn(f'content="{SITE_URL}media/report-light.png"', self.read("index.html"))
+        self.assertStartPageLinksResolve()
+
+    def test_without_a_complete_recording_the_start_page_does_not_mention_it(self):
+        for name in (None, *self.MEDIA):
+            with self.subTest(missing=name or "all"):
+                self.build_store(["3.1.0"])
+                shutil.rmtree(os.path.join(self.site, "report"), ignore_errors=True)
+                if name:
+                    self.build_media()
+                    os.remove(os.path.join(self.site, "media", name))
+
+                result = self.assemble()
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                page = self.read("index.html")
+                self.assertNotIn("media/", page)
+                self.assertNotIn("<video", page)
+                self.assertIn("</html>", page)
+                self.assertStartPageLinksResolve()
+
+    def test_assembling_again_with_a_clip_keeps_the_report(self):
+        """What the add-clip job does with the site the build job assembled."""
+        self.build_store(["3.1.0"])
+        self.assertEqual(self.assemble().returncode, 0)
+        self.build_media()
+
+        result = self.assemble("--with-clip")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read("report", "index.html"), "<!doctype html>main")
+        self.assertIn('src="media/demo.mp4"', self.read("index.html"))
+
+    def test_the_workflow_fetches_the_same_names_from_the_live_site(self):
+        with open(WORKFLOW, encoding="utf-8") as handle:
+            self.assertIn(f"for name in {' '.join(self.MEDIA)}; do", handle.read())
 
     def test_the_names_are_those_the_recording_script_writes(self):
         script = os.path.join(os.path.dirname(SCRIPT), os.pardir, "visual", "record-demo.mjs")

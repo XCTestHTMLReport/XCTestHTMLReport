@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Assemble the published Pages site and refuse to publish a damaged one.
 
-The site is main's render at the root plus one immutable directory per released
-version. `actions/deploy-pages` replaces the whole site on every deployment, so
+The site is a start page at the root, main's render in report/, and one immutable
+directory per released version. The caller renders to the root, as the pages.yml
+of an older tag does; this script moves the report and puts the start page in
+its place. `actions/deploy-pages` replaces the whole site on every deployment, so
 a run that assembles an incomplete tree would silently delete published versions
 and still finish green. Every check here exists to turn that into a failure.
 
-With --with-clip it also refuses a site without the clip and pictures that
-visual/record-demo.mjs makes. It is a flag because pages.yml publishes the
-report without them if recording fails, and because a release runs the pages.yml
-of its tag with this script from main: a call without it must keep working.
+The start page shows the clip and pictures that visual/record-demo.mjs makes. A
+site that lacks any of them gets a start page without. With --with-clip it is
+refused instead. That is a flag because pages.yml still publishes if recording
+fails, and because a release runs the pages.yml of its tag with this script from
+main: a call without it must keep working.
 
 Usage: assemble_site.py <site-dir> [--with-clip]
 """
@@ -38,6 +41,10 @@ VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 MEDIA = ("demo.mp4", "demo.gif", "report-light.png", "report-dark.png",
          "report-phone.png")
 
+START_PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
+                          "site", "index.html")
+CLIP_PART = re.compile(r"<!-- clip -->\n.*?<!-- /clip -->\n", re.DOTALL)
+
 
 def fail(message):
     print(f"::error::{message}", file=sys.stderr)
@@ -50,6 +57,12 @@ def directory_size(path):
         for name in files:
             total += os.path.getsize(os.path.join(root, name))
     return total
+
+
+def render_start_page(has_clip):
+    with open(START_PAGE, encoding="utf-8") as handle:
+        page = handle.read()
+    return page if has_clip else CLIP_PART.sub("", page)
 
 
 def render_listing(versions):
@@ -81,7 +94,8 @@ def render_listing(versions):
 <body>
   <h1>Published versions</h1>
   <p>Each link is the demo report as rendered by that release.
-     <a href="../">The site root</a> is always the current <code>main</code>.</p>
+     <a href="../report/">The newest one</a> is made from the current
+     <code>main</code>.</p>
   <ul>
 {items}
   </ul>
@@ -108,14 +122,21 @@ def main():
     if not os.path.isfile(manifest):
         fail(f"missing {manifest} — the pages-site store was not checked out")
 
-    if not os.path.isfile(os.path.join(site, "index.html")):
-        fail(f"missing {site}/index.html — main's render did not land")
+    root = os.path.join(site, "index.html")
+    if not os.path.isfile(root):
+        fail(f"missing {root} — main's render did not land")
 
+    media = os.path.join(site, "media")
+    paths = [os.path.join(media, name) for name in MEDIA]
+    lost = [p for p in paths if not os.path.isfile(p) or not os.path.getsize(p)]
+    if lost and with_clip:
+        fail(f"missing or empty: {', '.join(lost)} — the recording did not land")
+    # The recording comes from a job that runs npm packages, so nothing else
+    # from there may reach the site.
     if with_clip:
-        paths = [os.path.join(site, "media", name) for name in MEDIA]
-        lost = [p for p in paths if not os.path.isfile(p) or not os.path.getsize(p)]
-        if lost:
-            fail(f"missing or empty: {', '.join(lost)} — the recording did not land")
+        extra = sorted(set(os.listdir(media)) - set(MEDIA))
+        if extra:
+            fail(f"unexpected in {media}: {', '.join(extra)}")
 
     with open(manifest, encoding="utf-8") as handle:
         try:
@@ -164,6 +185,18 @@ def main():
             f"{', '.join(undeclared)}"
         )
 
+    # pages.yml assembles a second time once the clip is recorded. The report
+    # has moved by then, and the root holds the start page.
+    report = os.path.join(site, "report", "index.html")
+    try:
+        if not os.path.isfile(report):
+            os.makedirs(os.path.dirname(report), exist_ok=True)
+            shutil.move(root, report)
+        with open(root, "w", encoding="utf-8") as handle:
+            handle.write(render_start_page(has_clip=not lost))
+    except OSError as error:
+        fail(f"could not write the start page: {error}")
+
     # Routed through fail() like every other failure here: a raw traceback in
     # the log would be the one place an operator gets no ::error:: annotation.
     listing = os.path.join(version_dir, "index.html")
@@ -181,7 +214,8 @@ def main():
             f"{MAX_BYTES / 1024 / 1024:.0f} MB ceiling"
         )
 
-    print(f"assembled {site}: {len(versions)} version(s), {size / 1024 / 1024:.1f} MB")
+    print(f"assembled {site}: {len(versions)} version(s), "
+          f"{'no clip' if lost else 'with clip'}, {size / 1024 / 1024:.1f} MB")
 
 
 if __name__ == "__main__":

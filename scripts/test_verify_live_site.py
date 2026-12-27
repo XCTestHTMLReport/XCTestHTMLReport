@@ -156,12 +156,13 @@ class VerifyLiveSiteTests(unittest.TestCase):
             return False
 
         live = Live(clock, "[]", cost=verify_live_site.FETCH_DEADLINE_SECONDS)
-        code, _, err = self.run_verify(clock, live, [], files=["media/demo.mp4"],
+        code, _, err = self.run_verify(clock, live, [], files=["report/", "media/demo.mp4"],
                                        finder=finder)
         self.assertEqual(code, 1)
         self.assertIn("media/demo.mp4", err)
         self.assertIn("push any commit to main", err)
         self.assertEqual(set(asked), {
+            "https://example.invalid/XCTestHTMLReport/report/",
             "https://example.invalid/XCTestHTMLReport/media/demo.mp4"})
         self.assertLessEqual(clock.now + JOB_OVERHEAD_SECONDS,
                              verify_job_timeout_seconds())
