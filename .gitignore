@@ -4,6 +4,8 @@ TestResults*.xcresult
 RetryResults*.xcresult
 SanityResults*.xcresult
 CrashResults*.xcresult
+# The demo report's bundle (scripts/prepare_demo.sh).
+/DemoApp/DemoResults.xcresult
 .DS_Store
 /.build
 /XCTestHTMLReportSampleApp/Build

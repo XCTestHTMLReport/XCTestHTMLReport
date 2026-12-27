@@ -22,6 +22,9 @@ outputs:
   key:
     description: Cache key for the generated .xcresult fixture bundles
     value: ${{ steps.compute.outputs.key }}
+  demo-key:
+    description: Cache key for the demo report's bundle (scripts/prepare_demo.sh), which no test reads
+    value: ${{ steps.compute.outputs.demo-key }}
 runs:
   using: composite
   steps:
@@ -31,8 +34,10 @@ runs:
       env:
         # Rendered when this step starts — while the tree is still clean.
         TREE_HASH: ${{ hashFiles('prepareTestResults.sh', 'scripts/select_simulator.py', 'XCTestHTMLReportSampleApp/**') }}
+        DEMO_HASH: ${{ hashFiles('scripts/prepare_demo.sh', 'scripts/select_simulator.py', 'DemoApp/**') }}
       run: |
         xcode="$(xcodebuild -version | awk 'NR==1 {v=$2} NR==2 {b=$3} END {printf "%s-%s", v, b}')"
         selection="$(python3 scripts/select_simulator.py)"
         runtime="$(awk -F'\t' '{printf "%s-%s", $2, $4}' <<<"$selection")"
         echo "key=fixtures-xcode${xcode}-ios${runtime}-${TREE_HASH}" >> "$GITHUB_OUTPUT"
+        echo "demo-key=demo-xcode${xcode}-ios${runtime}-${DEMO_HASH}" >> "$GITHUB_OUTPUT"

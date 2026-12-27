@@ -79,6 +79,9 @@ generation; that is the fixture being made, not a problem.
 Regenerate fixtures after upgrading Xcode; `.xcresult` contents change between
 Xcode versions.
 
+The report on the demo site comes from a sample app of its own, which no test
+reads: see [`DemoApp/README.md`](DemoApp/README.md).
+
 `swift test` also runs two other layers that need no `.xcresult` and no
 simulator, because they render from a hand-written synthetic fixture instead:
 
