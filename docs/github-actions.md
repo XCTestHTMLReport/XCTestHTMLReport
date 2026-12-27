@@ -17,9 +17,10 @@ version, change `VERSION`.
 
 - Failed tests fail the job in the step that runs them. The report is still made
   and uploaded, because the steps after it have `if: ${{ !cancelled() }}`.
-- `xchtmlreport` does not fail because of failed tests. It exits 3 when a part of
-  the result could not be read, and 1 when it could not write the report.
-  [All exit codes](options.md#exit-codes)
+- `xchtmlreport` does not fail because of failed tests. It exits 3 when it
+  notices that a part of the result could not be read, and 1 when it could not
+  write the report. It does not notice everything, so 0 is no guarantee that the
+  report is complete. [What each version notices](options.md#exit-codes)
 - `--lenient` turns that 3 into 0, so an incomplete report no longer fails the job.
 
 ## Open the report
