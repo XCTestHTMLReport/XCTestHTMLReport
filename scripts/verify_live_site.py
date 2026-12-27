@@ -21,7 +21,11 @@ bytes or EOF, so a trickling body could hold one read for many minutes. A run
 therefore ends within WINDOW_SECONDS plus FETCH_DEADLINE_SECONDS. pages.yml's
 verify job timeout allows for that, so the explanation below is always printed.
 
-Usage: verify_live_site.py <site-url> <expected-versions-json>
+Files named after the versions must be on the live site too. That catches the
+clip of a re-run: its first attempt deployed the site without one, and the
+second attempt has the same commit.
+
+Usage: verify_live_site.py <site-url> <expected-versions-json> [<file>...]
 """
 
 import http.client
@@ -95,24 +99,43 @@ def live_versions(site_url, fetcher):
         return None
 
 
-def verify(site_url, expected, fetcher=fetch, sleep=time.sleep,
+def is_live(url):
+    """Whether url is there. HEAD, because a clip is large."""
+    try:
+        fetch(urllib.request.Request(url, method="HEAD"))
+        return True
+    except (http.client.HTTPException, OSError) as error:
+        print(f"could not find {url}: {error}")
+        return False
+
+
+def verify(site_url, expected, files=(), fetcher=fetch, finder=is_live, sleep=time.sleep,
            clock=time.monotonic, window=WINDOW_SECONDS, delay=DELAY_SECONDS):
     deadline = clock() + window
     attempt = 0
     while True:
         attempt += 1
         live = live_versions(site_url, fetcher)
+        lost = []
         if live == expected:
-            print(f"live site declares {len(expected)} version(s), as deployed")
-            return
-        print(f"attempt {attempt}: live site declares {live!r}, "
-              f"expected {expected!r}")
+            lost = [name for name in files
+                    if not finder(f"{site_url.rstrip('/')}/{name}")]
+            if not lost:
+                print(f"live site declares {len(expected)} version(s), as deployed")
+                return
+            print(f"attempt {attempt}: live site has no {', '.join(lost)}")
+        else:
+            print(f"attempt {attempt}: live site declares {live!r}, "
+                  f"expected {expected!r}")
         # Never sleep past the deadline, so the last fetch still starts inside
         # the window.
         remaining = deadline - clock()
         if remaining <= 0:
             break
         sleep(min(delay, remaining))
+    if lost:
+        fail(f"the live site still has no {', '.join(lost)} after {window} s. "
+             f"{FIX} {WHY}")
     fail(
         f"the live site still declares {live!r} after {window} s; this run "
         f"deployed {expected!r}. {FIX} {WHY}"
@@ -120,15 +143,16 @@ def verify(site_url, expected, fetcher=fetch, sleep=time.sleep,
 
 
 def main():
-    if len(sys.argv) != 3:
-        fail("usage: verify_live_site.py <site-url> <expected-versions-json>")
+    if len(sys.argv) < 3:
+        fail("usage: verify_live_site.py <site-url> <expected-versions-json> "
+             "[<file>...]")
     try:
         expected = json.loads(sys.argv[2])
     except ValueError as error:
         fail(f"expected versions are not valid JSON: {error}")
     if not isinstance(expected, list):
         fail("expected versions must be a JSON array")
-    verify(sys.argv[1], expected)
+    verify(sys.argv[1], expected, sys.argv[3:])
 
 
 if __name__ == "__main__":

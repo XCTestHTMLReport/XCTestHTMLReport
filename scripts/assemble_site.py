@@ -6,7 +6,12 @@ version. `actions/deploy-pages` replaces the whole site on every deployment, so
 a run that assembles an incomplete tree would silently delete published versions
 and still finish green. Every check here exists to turn that into a failure.
 
-Usage: assemble_site.py <site-dir>
+With --with-clip it also refuses a site without the clip and pictures that
+visual/record-demo.mjs makes. It is a flag because pages.yml publishes the
+report without them if recording fails, and because a release runs the pages.yml
+of its tag with this script from main: a call without it must keep working.
+
+Usage: assemble_site.py <site-dir> [--with-clip]
 """
 
 import html
@@ -27,6 +32,11 @@ MAX_BYTES = 800 * 1024 * 1024
 # reaching the filesystem or the generated hrefs, and what makes the listing's
 # integer sort total rather than a crash.
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+
+
+# What visual/record-demo.mjs writes, in <site-dir>/media.
+MEDIA = ("demo.mp4", "demo.gif", "report-light.png", "report-dark.png",
+         "report-phone.png")
 
 
 def fail(message):
@@ -81,9 +91,13 @@ def render_listing(versions):
 
 
 def main():
-    if len(sys.argv) != 2:
-        fail("usage: assemble_site.py <site-dir>")
-    site = sys.argv[1]
+    args = sys.argv[1:]
+    with_clip = "--with-clip" in args
+    if with_clip:
+        args.remove("--with-clip")
+    if len(args) != 1:
+        fail("usage: assemble_site.py <site-dir> [--with-clip]")
+    site = args[0]
 
     # actions/checkout leaves a full repository behind, and
     # upload-pages-artifact packages whatever it is handed — without this the
@@ -96,6 +110,12 @@ def main():
 
     if not os.path.isfile(os.path.join(site, "index.html")):
         fail(f"missing {site}/index.html — main's render did not land")
+
+    if with_clip:
+        paths = [os.path.join(site, "media", name) for name in MEDIA]
+        lost = [p for p in paths if not os.path.isfile(p) or not os.path.getsize(p)]
+        if lost:
+            fail(f"missing or empty: {', '.join(lost)} — the recording did not land")
 
     with open(manifest, encoding="utf-8") as handle:
         try:

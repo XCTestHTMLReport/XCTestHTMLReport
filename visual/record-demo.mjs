@@ -148,6 +148,9 @@ async function clip(browser, path) {
   await caption('Show only the failed tests', 1200, async () => {
     const failed = view.locator('.test-summary.failed');
     const all = await failed.count();
+    // From the top, so that the list is seen to get shorter.
+    await view.locator('.tests').evaluate((list) => list.scrollTo({ top: 0, behavior: 'smooth' }));
+    await page.waitForTimeout(600);
     await view.locator('.pill[data-filter="failed"]').click();
     await expect(failed.filter({ visible: true })).toHaveCount(all);
     await expect(view.locator('.test-summary:not(.failed):visible')).toHaveCount(0);
