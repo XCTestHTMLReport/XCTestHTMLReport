@@ -4,7 +4,7 @@
 //  Xcode writes groups for the XCTest half of a target even when no XCTest test
 //  ran in it: `-skip-testing` filtered them all out, or the target has only
 //  Swift Testing suites. The report counted such a group as a passed test
-//  (#572).
+//  (#572), and a Swift Testing suite in which no test ran as well (#629).
 //
 //  The shapes are the ones Xcode 27.1 stored for a package with a target of
 //  each kind, run whole, filtered, crashed and cancelled.
@@ -68,6 +68,44 @@ final class PlaceholderGroupTests: XCTestCase {
         )
     }
 
+    // MARK: Swift Testing suites
+
+    /// A suite with nothing left to run in a repetition, or with no tests of its
+    /// own (#629). XCTest classes are inside the level Xcode adds, so what is
+    /// beside it is a suite, also one displayed under that level's name.
+    func testAnEmptySuiteIsNotARow() throws {
+        for xctest in [
+            group("All tests"),
+            group("Selected tests", [group("App.xctest")]),
+            group("All tests", [group("App.xctest", [group("Ran", [test("Ran/testOne()")])])]),
+        ] {
+            let expected = try rows(target([xctest]))
+            for (name, identifier) in [("Suite", "Suite"), ("All tests", "Suite")] {
+                XCTAssertEqual(
+                    try rows(target([
+                        xctest,
+                        group(name, identifier: identifier),
+                        group("Other", [test("Other/one()")]),
+                    ])),
+                    expected + ["Other/one()"]
+                )
+            }
+        }
+    }
+
+    /// Its identifier continues its parent's, which tells it from an XCTest
+    /// class with or without that level.
+    func testAnEmptyNestedSuiteIsNotARow() throws {
+        let inner = group("Inner", identifier: "Outer/Inner")
+        for others in [[], [group("All tests")]] {
+            XCTAssertEqual(
+                try rows(target(others + [group("Outer", [inner, test("Outer/one()")])])),
+                ["Outer/one()"]
+            )
+            XCTAssertEqual(try rows(target(others + [group("Outer", [inner])])), [])
+        }
+    }
+
     // MARK: Something is wrong
 
     /// The class `setUp` raised an exception. Its tests did not run, and the
@@ -84,6 +122,23 @@ final class PlaceholderGroupTests: XCTestCase {
             XCTAssertEqual(
                 try rows(target([group("All tests", [group("App.xctest", classes)])])), expected
             )
+        }
+    }
+
+    /// A class can nest its own tests with `defaultTestSuite`, and its `setUp`
+    /// can raise just the same.
+    func testAnEmptyNestedClassIsStillReported() throws {
+        for (inner, expected) in [
+            (group("Raised"), ["Raised"]),
+            (group("Custom", [group("Raised")]), ["Raised"]),
+            // The name is free, and can look like a nested suite's identifier.
+            (group("Outer/Raised"), ["Outer/Raised"]),
+        ] {
+            let outer = group("Outer", [inner])
+            XCTAssertEqual(
+                try rows(target([group("All tests", [group("App.xctest", [outer])])])), expected
+            )
+            XCTAssertEqual(try rows(target([outer])), expected)
         }
     }
 
@@ -132,13 +187,36 @@ final class PlaceholderGroupTests: XCTestCase {
         )
     }
 
-    /// Only the groups Xcode adds are placeholders, whatever a suite is called.
-    func testAnEmptySuiteIsStillReported() throws {
+    /// With parallel testing Xcode adds no level around the XCTest classes, so
+    /// this may be a class whose `setUp` raised as well as an empty suite.
+    func testAnEmptyGroupThatMayBeAClassIsStillReported() throws {
         for (name, identifier) in [("Suite", "Suite"), ("All tests", "Suite")] {
             XCTAssertEqual(
-                try rows(target([group(name, identifier: identifier)])), [identifier]
+                try rows(target([
+                    group(name, identifier: identifier), group("Ran", [test("Ran/testOne()")]),
+                ])),
+                [identifier, "Ran/testOne()"]
             )
         }
+    }
+
+    /// The process crashed or exited before the suite's tests ran.
+    func testAnEmptySuiteOfATargetThatCouldNotRunIsStillReported() throws {
+        XCTAssertEqual(
+            try rows(target([
+                group("All tests"),
+                group("Suite"),
+                group("Outer", [group("Inner", identifier: "Outer/Inner")]),
+            ], failures: 1)),
+            ["All tests", "Suite", "Outer/Inner"]
+        )
+    }
+
+    func testASuiteWithATestThatCannotBeReadIsStillReported() throws {
+        let unread = object("SomeFutureTest", ["identifier": string("Suite/one()")])
+        XCTAssertEqual(
+            try rows(target([group("All tests"), group("Suite", [unread])])), ["Suite"]
+        )
     }
 
     // MARK: Real bundles
@@ -228,9 +306,11 @@ final class PlaceholderGroupTests: XCTestCase {
             group("Selected tests", [group("App.xctest")]),
             group("Selected tests", [group("App.xctest", [group("Case")])]),
         ] {
-            let read = try read(adding: target([placeholder]))
-            XCTAssertEqual(read.faults, [], "\(placeholder)")
-            XCTAssertEqual(read.added?.nodes.count, 0, "\(placeholder)")
+            for tests in [[placeholder], [placeholder, group("Suite")]] {
+                let read = try read(adding: target(tests))
+                XCTAssertEqual(read.faults, [], "\(tests)")
+                XCTAssertEqual(read.added?.nodes.count, 0, "\(tests)")
+            }
         }
     }
 
@@ -245,6 +325,25 @@ final class PlaceholderGroupTests: XCTestCase {
         XCTAssertEqual(read.added?.nodes.count, 0)
         XCTAssertEqual(read.faults, [
             Fault(kind: .undecodableData, detail: "tests of a group or target: Case"),
+        ])
+    }
+
+    /// The same for a suite, whether its list of tests or a test in it is what
+    /// cannot be read.
+    func testASuiteWhoseTestsCannotBeReadIsAFault() throws {
+        var unread = group("Suite")
+        unread["subtests"] = object("Array", ["_values": "?"]) as AnyObject
+        let list = try read(adding: target([group("All tests"), unread]))
+        XCTAssertEqual(list.added?.nodes.count, 0)
+        XCTAssertEqual(list.faults, [
+            Fault(kind: .undecodableData, detail: "tests of a group or target: Suite"),
+        ])
+
+        let entry = object("ActionTestMetadata", ["identifier": string("Suite/one()")])
+        let test = try read(adding: target([group("All tests"), group("Suite", [entry])]))
+        XCTAssertEqual(test.added?.nodes.count, 1)
+        XCTAssertEqual(test.faults, [
+            Fault(kind: .undecodableData, detail: "test: Suite/one()"),
         ])
     }
 }

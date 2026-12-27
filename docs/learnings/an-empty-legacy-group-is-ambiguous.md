@@ -1,4 +1,4 @@
-# An empty legacy group means one of four things
+# An empty legacy group means one of five things
 
 The legacy format has groups with nothing in them, and the report counts a
 childless group as a passed test. Such a group can be:
@@ -7,6 +7,8 @@ childless group as a passed test. Such a group can be:
   bundle and its classes inside, for the XCTest half of every target, also when
   a filter left no test there or the target has only Swift Testing suites
   (#572).
+- **A Swift Testing suite in which no test ran.** It declares none, a filter
+  left none, a trait did not run them, or a repetition had none left (#629).
 - **A target that could not run.** After a crash, an early exit or a cancelled
   run the same empty groups are there, and the target also has
   `failureSummaries` and usually a `System Failures` group.
@@ -29,8 +31,22 @@ classes are only taken out there. **It is a limit that a class that raised is
 lost there too**: with a filter on its target, or when Xcode launched the target
 again after a crash, nothing stored tells the two apart.
 
+Swift Testing suites are beside that level, never in it, so an empty group there
+is a suite and is taken out. A trait that throws does not leave an empty suite
+as the only trace: Xcode 27.1 cannot record an issue for a suite, so the test
+process crashes, and the target has a failure. **It is a limit that a trait can
+drop tests without one**: if `provideScope` does not call its function, or calls
+`Test.cancel()`, the empty suite looks like one that declares nothing. The
+modern format has no trace of it.
+
 With parallel testing there is no such level. A class sits right under its
-target, raised or filtered out, and an empty one stays in the report.
+target, raised or filtered out, and an empty suite looks just like it. Both stay
+in the report. Only an empty suite nested in another is taken out.
+
+**Do not take a nested group for a suite.** A class can nest its own tests by
+overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them
+apart is the identifier: a nested suite's is "Outer/Inner", while an XCTest
+suite's is its bare name, whatever it is in.
 
 The action's `testsCount` does not help: it is 0 for the whole run when one
 target crashed at launch or the run was cancelled.
