@@ -3,7 +3,8 @@
   "private": true,
   "description": "Browser assertions over a rendered report. Not published.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "record": "node record-demo.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
