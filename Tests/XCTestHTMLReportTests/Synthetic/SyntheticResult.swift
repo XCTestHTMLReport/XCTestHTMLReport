@@ -313,6 +313,12 @@ enum SyntheticResult {
 }
 
 extension SyntheticResult {
+    static func payloads(addingEmpty reference: String) -> StubPayloadProvider {
+        StubPayloadProvider(
+            exports: payloads.exports.merging([reference: Data()]) { $1 }
+        )
+    }
+
     /// One attachment of each kind the sheet opens differently, by file name.
     /// The page and the `.dat` holding the same page say so once their own
     /// script has run.
@@ -330,6 +336,7 @@ extension SyntheticResult {
             ("page.xhtml", Data(xhtml.utf8)),
             ("shot.png", StubPayloadProvider.onePixelPNG),
             (unnamedFile, StubPayloadProvider.plainText),
+            ("empty.png", Data()),
         ]
     }()
 
@@ -351,7 +358,8 @@ extension SyntheticResult {
                 name: name == unnamedFile ? nil : name,
                 filename: name,
                 filenameExtension: (name as NSString).pathExtension,
-                payloadReference: name
+                payloadReference: name,
+                isEmpty: attachmentPayloads.exports[name]?.isEmpty ?? false
             )
         }
         return ParsedRun(
