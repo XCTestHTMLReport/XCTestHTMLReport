@@ -114,6 +114,16 @@ simulator, because they render from a hand-written synthetic fixture instead:
   against it. See `docs/superpowers/specs/2026-08-13-report-visual-test-coverage-design.md`
   for the full design and its layers.
 
+- **Demo clip** — `visual/record-demo.mjs` clicks through a report and writes a
+  clip of about 20 seconds and three pictures of it. CI runs it on the test
+  page, so a button that moved fails the pull request. If you move one, update
+  the script. It needs `ffmpeg`, and the fixture and `npm ci` from above:
+
+  ```bash
+  cd visual
+  npm run record -- fixtures/report-demo.html demo   # writes visual/demo
+  ```
+
 CI runs `prepareTestResults.sh`, `swift test`, and the `visual/` job above, so
 a green run of all of it locally means a green run on your pull request.
 

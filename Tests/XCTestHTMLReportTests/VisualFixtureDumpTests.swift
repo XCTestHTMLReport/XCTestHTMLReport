@@ -59,6 +59,19 @@ final class VisualFixtureDumpTests: XCTestCase {
                 runs: [SyntheticResult.attachmentRun],
                 payloads: SyntheticResult.attachmentPayloads
             ),
+            // For visual/record-demo.mjs. Inline, like the demo site's report.
+            Fixture(
+                name: "report-demo",
+                mode: .inline,
+                runs: [SyntheticResult.recordingRun()],
+                payloads: SyntheticResult.recordingPayloads
+            ),
+            Fixture(
+                name: "report-demo-retried",
+                mode: .inline,
+                runs: [SyntheticResult.recordingRun(retried: true)],
+                payloads: SyntheticResult.recordingPayloads
+            ),
         ]
 
         // What `report-attachments` links to.
