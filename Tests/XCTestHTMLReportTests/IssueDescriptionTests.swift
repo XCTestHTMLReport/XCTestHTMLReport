@@ -15,40 +15,69 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class IssueDescriptionTests: XCTestCase {
-    func testEachFailureHasItsOwnTextInTheOrderOfTheFailures() throws {
-        let step: JSON = [
-            "title": "step", "startTime": 2, "activityType": "userCreated",
-            "isAssociatedWithFailure": true, "childActivities": [failure("same", at: 3)],
-        ]
+    /// Whatever the order of the texts, which is not always that of the rows: threads
+    /// that record at once can do so in another order than that of the times.
+    func testATextThatNamesItsFailureIsShown() throws {
+        let stack = "failed: caught \"Name\", \"why (so)\"\n(\n\t0 main\n)"
+        let rows = run([
+            failure("a", at: 1), step(at: 2, [failure("why (so) (Name)", at: 3)]),
+            plainFailure("none", at: 4), failure("b", at: 5),
+        ])
+        for texts in [["a\n1", stack, "b\n2"], ["b\n2", "a\n1", stack]] {
+            let read = try read([rows], texts: texts.map { text($0) })
+            XCTAssertEqual(read.details, ["a: a\n1", "why (so) (Name): \(stack)", "b: b\n2"])
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
+    /// The order of the texts may be another than that of the failures, and nothing
+    /// says so. A text that merely contains a message does not name it.
+    func testTextsThatNameNoFailureAreNotShown() throws {
         let read = try read(
-            [run([failure("same", at: 1), step, plainFailure("none", at: 4), failure("z", at: 5)])],
-            texts: [text("one"), text("two"), text("three")]
+            [run([failure("g1", at: 1), failure("g2", at: 1.001), failure("g3", at: 9)])],
+            texts: [text("Tg1"), text("Tg3"), text("g2 T")]
         )
 
-        XCTAssertEqual(read.details, ["same: one", "same: two", "z: three"])
+        XCTAssertEqual(read.details, [])
         XCTAssertEqual(read.faults, [])
     }
 
-    /// A failure outside a step can happen before one inside it that the document
-    /// lists first.
-    func testFailuresOfDifferentStepsAreSortedByTime() throws {
+    func testTheOnlyTextLeftIsThatOfTheOnlyFailureLeft() throws {
         let read = try read(
-            [run([step(at: 1, [failure("inside", at: 5)]), failure("outside", at: 3)])],
-            texts: [text("first"), text("second")]
+            [run([failure("a", at: 1), failure("b", at: 2)])],
+            texts: [text("other"), text("a\n1")]
         )
 
-        XCTAssertEqual(read.details, ["inside: second", "outside: first"])
+        XCTAssertEqual(read.details, ["a: a\n1", "b: other"])
     }
 
-    /// Then nothing says which came first. The failure after them is certain.
-    func testFailuresOfDifferentStepsAtTheSameTimeHaveNoText() throws {
+    func testFailuresWithOneMessageOnlyHaveATextIfItIsTheSame() throws {
+        let rows = run([failure("a", at: 1), failure("a", at: 2)])
+        for (texts, details) in [
+            (["a\n1", "a\n2"], []), (["a\n1", "x"], []), (["x", "x"], ["a: x", "a: x"]),
+        ] {
+            XCTAssertEqual(try read([rows], texts: texts.map { text($0) }).details, details)
+        }
+    }
+
+    /// The first line of one message can be another message.
+    func testATextThatNamesTwoFailuresIsNotShown() throws {
         let read = try read(
-            [run([step(at: 1, [failure("a", at: 1)]), failure("b", at: 1), failure("c", at: 2)])],
-            texts: [text("one"), text("two"), text("three")]
+            [run([failure("a", at: 1), failure("a\nb", at: 2)])],
+            texts: [text("a\nb\n1"), text("x")]
         )
 
-        XCTAssertEqual(read.details, ["c: three"])
-        XCTAssertEqual(read.faults, [])
+        XCTAssertEqual(read.details, [])
+    }
+
+    /// The runs are in the order of the texts, so the only failure of each is certain.
+    func testEachRepetitionHasItsOwnText() throws {
+        let read = try read(
+            [run([failure("a", at: 1)]), run([failure("a", at: 2)])],
+            texts: [text("one"), text("two")]
+        )
+
+        XCTAssertEqual(read.details, ["a: one", "a: two"])
     }
 
     /// Xcode lists a description for an expected failure but exports none.
@@ -69,6 +98,19 @@ final class IssueDescriptionTests: XCTestCase {
             let read = try read([rows], texts: texts.map { text($0) })
             XCTAssertEqual(read.details, ["real: one"])
         }
+    }
+
+    /// Then either of the two equal texts can be the warning's, which decides which
+    /// run the others are of.
+    func testATextThatEqualsALongWarningLeavesNoneCertain() throws {
+        let long = String(repeating: "x", count: 257)
+        let warned = run([failure("a", at: 1), issue(long, at: 2, isFailure: false)])
+        let read = try read(
+            [warned, run([failure("b", at: 3)])], texts: [text(long), text(long), text("Tb")]
+        )
+
+        XCTAssertEqual(read.details, [])
+        XCTAssertEqual(read.faults, [])
     }
 
     /// A short warning is not its own description, so the text that equals it is of
@@ -97,7 +139,7 @@ final class IssueDescriptionTests: XCTestCase {
     func testATextThatOnlyRepeatsTheMessageIsNotShown() throws {
         let read = try read(
             [run([failure("long", at: 1), failure("b", at: 2)])],
-            texts: [text("long"), text("two")]
+            texts: [text("two"), text("long")]
         )
 
         XCTAssertEqual(read.details, ["b: two"])
@@ -159,8 +201,8 @@ final class IssueDescriptionTests: XCTestCase {
         ))
     }
 
-    /// `SampleAppUnitTests.testFailure` records two failures with the same message
-    /// and different texts. This fails if an Xcode changes how it hands them out.
+    /// `SampleAppUnitTests.testFailure` records a failure whose text names it, and one
+    /// whose text does not. This fails if an Xcode changes how it hands them out.
     ///
     /// An Xcode whose activities do not list descriptions gives the modern reader
     /// nothing to show. Xcode 27.1 lists them, so from Xcode 27 on they must be there.
@@ -168,7 +210,7 @@ final class IssueDescriptionTests: XCTestCase {
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
         )
-        let texts = ["First details\n\t&lt;1&gt;", "Second details"]
+        let texts = ["Test failed with details\n\t&lt;1&gt;", "Second details"]
         XCTAssertEqual(try drawnTexts(of: url, .legacy), texts)
 
         let activities = try XCResultToolClient(bundleURL: url).run([
@@ -325,7 +367,12 @@ private extension IssueDescriptionTests {
             }
             return node("Arguments", []).merging(["name": value]) { $1 }
         }
-        let test = node("Test Case", argumentNodes).merging(["nodeIdentifier": "S/t"]) { $1 }
+        let repetitions = runs.indices.map { index in
+            node("Repetition", []).merging(["nodeIdentifier": "\(index + 1)"]) { $1 }
+        }
+        let test = node(
+            "Test Case", argumentNodes.isEmpty && runs.count > 1 ? repetitions : argumentNodes
+        ).merging(["nodeIdentifier": "S/t"]) { $1 }
         let bundle = node("Unit test bundle", [node("Test Suite", [test])])
         let client = CraftedClient(
             tests: [

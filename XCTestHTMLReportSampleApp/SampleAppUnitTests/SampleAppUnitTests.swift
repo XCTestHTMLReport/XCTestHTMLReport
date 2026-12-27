@@ -12,12 +12,14 @@ import XCTest
 class SampleAppUnitTests: XCTestCase {
     func testFailure() {
         XCTAssert(false, "Test failed")
-        // Two with the same message, so only their order says which text is whose
-        // (#656).
-        for text in ["First details\n\t<1>", "Second details"] {
+        // The first text names its failure, which also tells whose the other is (#656).
+        for (message, text) in [
+            ("Test failed with details", "Test failed with details\n\t<1>"),
+            ("Test failed again", "Second details"),
+        ] {
             record(XCTIssue(
                 type: .assertionFailure,
-                compactDescription: "Test failed with details",
+                compactDescription: message,
                 detailedDescription: text
             ))
         }

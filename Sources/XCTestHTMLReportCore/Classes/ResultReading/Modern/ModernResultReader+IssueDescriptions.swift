@@ -37,13 +37,15 @@ extension ModernResultReader {
     ///
     /// The activities only say that an issue has one. The text is exported, but
     /// under an id that Xcode makes up anew each time, so nothing names the
-    /// failure it is of. What does tell is the order: Xcode 27.1 writes the runs
-    /// as the activities list them, and the failures of a run as they happened.
-    /// It writes the descriptions of warnings among them, and none of expected
-    /// failures.
+    /// failure it is of. Xcode 27.1 writes the runs as the activities list them,
+    /// with the descriptions of warnings and without those of expected failures.
+    /// So if there is one text for each failure, it is certain which run each is of.
     ///
-    /// So the texts are only taken if there is one for each failure. A wrong text
-    /// would mislead, and a missing one was never announced, so it is no fault.
+    /// Inside a run they are in the order in which the failures were recorded. The
+    /// activities are in that of their times, which differs if several threads
+    /// record at once, and nothing shows that they did. So the order counts for
+    /// nothing there: see `pairing`. A wrong text would mislead, and a missing one
+    /// was never announced, so it is no fault.
     func addingIssueDescriptions(to document: TestActivities) -> TestActivities {
         guard let payloadStore, let runs = document.testRuns else {
             return document
@@ -84,10 +86,7 @@ extension ModernResultReader {
     private struct DescribedRow {
         /// Among all rows of the run, in the order of the document.
         let position: Int
-        /// That of the step around it.
-        let parent: Int?
         let title: String?
-        let start: Double?
         let isFailure: Bool
     }
 
@@ -96,7 +95,7 @@ extension ModernResultReader {
     ) -> [DescribedRow] {
         var rows: [DescribedRow] = []
         var position = 0
-        func visit(_ nodes: [ActivityNode], in parent: Int?) {
+        func visit(_ nodes: [ActivityNode]) {
             for node in nodes {
                 let own = position
                 position += 1
@@ -106,62 +105,94 @@ extension ModernResultReader {
                     isIssueDescription($0) && $0.uuid.map(store.leftOut) ?? false
                 }) {
                     rows.append(DescribedRow(
-                        position: own, parent: parent, title: node.title, start: node.startTime,
+                        position: own, title: node.title,
                         isFailure: node.isAssociatedWithFailure == true
                     ))
                 }
-                visit(node.childActivities ?? [], in: own)
+                visit(node.childActivities ?? [])
             }
         }
-        visit(activities, in: nil)
+        visit(activities)
         return rows
     }
 
     /// The texts of the failures, or `nil` if it is not certain which they are.
     ///
     /// Most warnings have a description only because they are long, and then it is
-    /// the warning itself, which tells it from those of the failures. A short one has
-    /// one of its own, and then a text that reads like it is another issue's.
+    /// the warning itself, which tells it from those of the failures. A short one
+    /// has one of its own, which nothing tells apart. Neither does anything if a
+    /// failure has the same text as a long warning.
     private static func failureTexts(
         in texts: [String], count: Int, rows: [DescribedRow]
     ) -> [String]? {
         guard texts.count > count else {
             return texts.count == count ? texts : nil
         }
-        var texts = texts
-        let titles = Set(rows.filter(\.isFailure).map(\.title))
-        for row in rows where !row.isFailure && !titles.contains(row.title) {
-            if let title = row.title, title.utf16.count > longestMessageWithoutDescription,
-               let index = texts.firstIndex(of: title)
-            {
-                texts.remove(at: index)
+        let failures = Set(rows.filter(\.isFailure).map(\.title))
+        var warnings: [String: Int] = [:]
+        for row in rows where !row.isFailure {
+            guard let title = row.title, title.utf16.count > longestMessageWithoutDescription,
+                  !failures.contains(title)
+            else {
+                return nil
             }
+            warnings[title, default: 0] += 1
         }
-        return texts.count == count ? texts : nil
+        let rest = texts.filter { warnings[$0] == nil }
+        let isEachOfAWarning = Dictionary(grouping: texts) { $0 }
+            .allSatisfy { text, same in warnings[text].map { same.count <= $0 } ?? true }
+        return isEachOfAWarning && rest.count == count ? rest : nil
     }
 
     /// Xcode describes an issue with a longer message by the message itself.
     private static let longestMessageWithoutDescription = 256
 
-    /// The text of each failure of one run, by the position of its row.
+    /// The text of each failure of one run whose is certain, by the position of its
+    /// row. `texts` are those of `rows`, in an order that says nothing.
     ///
-    /// Rows of one step are in the order in which they happened. Those of
-    /// different steps are sorted by time, which does not tell if it is the same
-    /// to the millisecond. They have no text then.
+    /// A text that names the message of its failure is certain, unless failures with
+    /// that message have different ones. So is what is left if it is all the same,
+    /// above all the only text of a run.
     private static func pairing(_ rows: [DescribedRow], with texts: [String]) -> [Int: String] {
-        guard rows.allSatisfy({ $0.start != nil }) else {
-            return [:]
+        var result: [Int: String] = [:]
+        var rest = texts
+        let titles = Dictionary(grouping: rows, by: \.title)
+        for (title, rows) in titles {
+            let own = texts.filter { names($0, title) }
+            guard let text = own.first, own.count == rows.count, Set(own).count == 1,
+                  !titles.keys.contains(where: { $0 != title && names(text, $0) })
+            else {
+                continue
+            }
+            rows.forEach { result[$0.position] = text }
+            rest.removeAll { $0 == text }
         }
-        let sorted = rows.sorted {
-            ($0.start ?? 0, $0.position) < ($1.start ?? 0, $1.position)
-        }
-        let parents = Dictionary(grouping: sorted) { $0.start }
-            .mapValues { Set($0.map(\.parent)) }
-        return zip(sorted, texts).reduce(into: [:]) { result, pair in
-            if parents[pair.0.start]?.count == 1 {
-                result[pair.0.position] = pair.1
+        if let text = rest.first, Set(rest).count == 1 {
+            for row in rows where result[row.position] == nil {
+                result[row.position] = text
             }
         }
+        return result
+    }
+
+    /// Whether `text` begins with the lines of `message`, or is what XCTest writes
+    /// for the uncaught exception that `message` is of.
+    private static func names(_ text: String, _ message: String?) -> Bool {
+        guard let message, !message.isEmpty else {
+            return false
+        }
+        if text == message || text.hasPrefix(message + "\n") {
+            return true
+        }
+        // "reason (Name)" is described as `failed: caught "Name", "reason"` and the
+        // call stack. A reason can have parentheses too, but a name has none.
+        guard message.hasSuffix(")"), let name = message.range(of: " (", options: .backwards) else {
+            return false
+        }
+        return text.hasPrefix(
+            "failed: caught \"\(message[name.upperBound...].dropLast())\", "
+                + "\"\(message[..<name.lowerBound])\"\n"
+        )
     }
 
     private static func adding(

@@ -30,12 +30,14 @@ It is exported, but both the listed id and that of the exported file are new in
 each call, so **the listed id is never in the manifest** and nothing names the
 issue a file is of. An entry that says `isAssociatedWithFailure` may be a warning.
 
-**What tells is the order** (#656). The runs are as the activities list them. In a
-run the failures are as they happened, with the warnings among them by their
-position among the warnings, not by time. There is none for an expected failure.
-`ModernResultReader.addingIssueDescriptions` relies on it, and shows no text where
-it is not certain. The legacy format has the text in the failure itself, as
-`detailedDescription`, so it can check the modern reader.
+**The order only tells the run** (#656). The runs are as the activities list them,
+and there is no text for an expected failure. Inside a run the texts are in the
+order in which the failures were *recorded*, but the activities are in that of
+their times. If threads or tasks record at once, the two differ, by 1 ms where we
+saw it, and pairing them by order put texts under the wrong failures. So
+`ModernResultReader.addingIssueDescriptions` only shows a text that names its
+failure or is the only one it can have. The legacy format has the text in the
+failure itself, as `detailedDescription`, so it can check the modern reader.
 
 **A missing `payloadId` does not tell it apart.** A recorded screenshot whose
 payload was not stored has none either, and is a fault. But that has a
