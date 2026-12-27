@@ -53,9 +53,9 @@ class AssembleSiteTests(unittest.TestCase):
             write(os.path.join(self.site, "index.html"), "<!doctype html>main")
         write(os.path.join(self.site, "versions.json"), json.dumps(declared) + "\n")
 
-    def assemble(self):
+    def assemble(self, *flags):
         return subprocess.run(
-            [sys.executable, SCRIPT, self.site],
+            [sys.executable, SCRIPT, self.site, *flags],
             capture_output=True,
             text=True,
             check=False,
@@ -224,6 +224,52 @@ class AssembleSiteTests(unittest.TestCase):
         result = self.assemble()
 
         self.assertFailedCleanly(result)
+
+    # --- the clip and the pictures ----------------------------------------
+
+    MEDIA = ("demo.mp4", "demo.gif", "report-light.png", "report-dark.png",
+             "report-phone.png")
+
+    def build_media(self):
+        os.makedirs(os.path.join(self.site, "media"), exist_ok=True)
+        for name in self.MEDIA:
+            write(os.path.join(self.site, "media", name), "media")
+
+    def test_a_complete_recording_assembles(self):
+        self.build_store(["3.1.0"])
+        self.build_media()
+
+        result = self.assemble("--with-clip")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_missing_or_empty_recording_fails_and_is_named(self):
+        for name in self.MEDIA:
+            for damage in (os.remove, lambda path: write(path, "")):
+                with self.subTest(name=name):
+                    self.build_store(["3.1.0"])
+                    self.build_media()
+                    damage(os.path.join(self.site, "media", name))
+
+                    result = self.assemble("--with-clip")
+
+                    self.assertFailedCleanly(result)
+                    self.assertIn(name, result.stderr)
+
+    def test_a_site_without_a_recording_still_assembles_without_the_flag(self):
+        """pages.yml publishes the report when recording failed, and the
+        pages.yml of an older tag knows no flag."""
+        self.build_store(["3.1.0"])
+
+        self.assertEqual(self.assemble().returncode, 0)
+
+    def test_the_names_are_those_the_recording_script_writes(self):
+        script = os.path.join(os.path.dirname(SCRIPT), os.pardir, "visual", "record-demo.mjs")
+        with open(script, encoding="utf-8") as handle:
+            source = handle.read()
+        for name in self.MEDIA:
+            # The script adds the .png itself.
+            self.assertIn(f"'{name.removesuffix('.png')}'", source)
 
 
 def write(path, text):

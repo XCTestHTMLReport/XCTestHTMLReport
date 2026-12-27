@@ -132,10 +132,74 @@ jobs:
       with:
         path: _site
 
+  # Records the clip and the pictures from the report rendered above, and adds
+  # them to the site as /media/. A job of its own because it needs a browser,
+  # which installs faster on Linux, and because it may fail: the report is then
+  # published without them. The run still ends red, with the reason below.
+  record:
+    needs: build
+    runs-on: ubuntu-latest
+    # About a minute in practice. The deployment waits for this job. The steps
+    # that could hang have limits of their own, because a step that runs out of
+    # time fails the run, while a job that does only counts as cancelled.
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ inputs.render-ref || github.sha }}
+        persist-credentials: false
+
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 26
+        cache: npm
+        cache-dependency-path: visual/package-lock.json
+
+    - name: Download the assembled site
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: github-pages
+        path: ${{ runner.temp }}/pages
+
+    - name: Unpack the site
+      run: |
+        mkdir _site
+        tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C _site
+
+    - name: Install
+      timeout-minutes: 8
+      working-directory: visual
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium
+        ../scripts/setup_recording.sh
+
+    - name: Record the clip and the pictures
+      timeout-minutes: 5
+      working-directory: visual
+      run: npm run record -- ../_site/index.html ../_site/media
+
+    - name: Assemble and verify the site with the clip
+      run: python3 scripts/assemble_site.py _site --with-clip
+
+    - name: Upload Pages artifact
+      uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      with:
+        name: github-pages-with-clip
+        path: _site
+
+    # A re-run would deploy the same commit again, which Pages ignores.
+    - name: Say what is published instead
+      if: failure()
+      run: |
+        echo "::error title=No clip on the demo site::Recording failed, so the report is published without the clip and pictures. Fix the cause and merge it; re-running this run does not change the site."
+
   # Split out so the macOS runner is released before the deploy waits on
   # Pages, and because deploy-pages needs write scopes the build has no use for.
   deploy:
-    needs: build
+    needs: [build, record]
+    # Also when recording failed, but never without a checked site.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -149,6 +213,8 @@ jobs:
     - name: Deploy to GitHub Pages
       id: deployment
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      with:
+        artifact_name: ${{ needs.record.result == 'success' && 'github-pages-with-clip' || 'github-pages' }}
 
   # deploy-pages names the Pages deployment after GITHUB_SHA. A second deploy
   # under a commit that was already deployed reports success but leaves the
@@ -168,7 +234,9 @@ jobs:
   # killed before it prints why it failed.
   # scripts/test_verify_live_site.py holds this number to that budget.
   verify:
-    needs: [build, deploy]
+    needs: [build, record, deploy]
+    # Without a condition a failed recording would skip this job.
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -182,4 +250,5 @@ jobs:
       env:
         PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         VERSIONS: ${{ needs.build.outputs.versions }}
-      run: python3 scripts/verify_live_site.py "$PAGE_URL" "$VERSIONS"
+        CLIP: ${{ needs.record.result == 'success' && 'media/demo.mp4' || '' }}
+      run: python3 scripts/verify_live_site.py "$PAGE_URL" "$VERSIONS" ${CLIP:+"$CLIP"}

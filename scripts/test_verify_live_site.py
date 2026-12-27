@@ -144,6 +144,37 @@ class VerifyLiveSiteTests(unittest.TestCase):
         self.assertLessEqual(clock.now + JOB_OVERHEAD_SECONDS,
                              verify_job_timeout_seconds())
 
+    def test_a_missing_file_fails_and_names_the_fix(self):
+        """The clip of a re-run is never deployed, though versions.json is the
+        same as before."""
+        clock = Clock()
+        asked = []
+
+        def finder(url):
+            asked.append(url)
+            clock.now += verify_live_site.FETCH_DEADLINE_SECONDS
+            return False
+
+        live = Live(clock, "[]", cost=verify_live_site.FETCH_DEADLINE_SECONDS)
+        code, _, err = self.run_verify(clock, live, [], files=["media/demo.mp4"],
+                                       finder=finder)
+        self.assertEqual(code, 1)
+        self.assertIn("media/demo.mp4", err)
+        self.assertIn("push any commit to main", err)
+        self.assertEqual(set(asked), {
+            "https://example.invalid/XCTestHTMLReport/media/demo.mp4"})
+        self.assertLessEqual(clock.now + JOB_OVERHEAD_SECONDS,
+                             verify_job_timeout_seconds())
+
+    def test_a_file_that_appears_late_passes(self):
+        clock = Clock()
+        found = iter([False, True])
+        code, _, err = self.run_verify(clock, Live(clock, "[]"), [],
+                                       files=["media/demo.mp4"],
+                                       finder=lambda _: next(found))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(clock.sleeps), 1)
+
     def test_a_late_edge_is_retried_until_it_matches(self):
         clock = Clock()
         live = Live(clock, "[]", urllib.error.URLError("timed out"), '["4.0.0"]')

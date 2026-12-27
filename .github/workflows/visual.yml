@@ -87,12 +87,11 @@ jobs:
 
     # Films two test pages the way the demo site's clip is made, so a button
     # that moved fails here and not after the merge. In one the failed test ran
-    # once, in the other twice. The runner image has no ffmpeg, and the one
-    # Playwright brings cannot write an .mp4 or a .gif.
+    # once, in the other twice.
     - name: Record the demo clip
       working-directory: visual
       run: |
-        sudo apt-get install -y --no-install-recommends ffmpeg
+        ../scripts/setup_recording.sh
         npm run record -- fixtures/report-demo.html demo/once
         npm run record -- fixtures/report-demo-retried.html demo/retried
 
