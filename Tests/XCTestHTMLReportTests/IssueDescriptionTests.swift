@@ -63,11 +63,23 @@ final class IssueDescriptionTests: XCTestCase {
 
     /// The description of a long warning is the warning, wherever it is listed.
     func testAWarningTakesNoText() throws {
-        let rows = run([issue("long", at: 1, isFailure: false), failure("real", at: 2)])
-        for texts in [["long", "one"], ["one", "long"]] {
+        let long = String(repeating: "x", count: 257)
+        let rows = run([issue(long, at: 1, isFailure: false), failure("real", at: 2)])
+        for texts in [[long, "one"], ["one", long]] {
             let read = try read([rows], texts: texts.map { text($0) })
             XCTAssertEqual(read.details, ["real: one"])
         }
+    }
+
+    /// A short warning is not its own description, so the text that equals it is of
+    /// the failure, and the other one is not.
+    func testATextThatReadsLikeAShortWarningIsNotTakenForItsOwn() throws {
+        let read = try read(
+            [run([failure("real", at: 1), issue("warning", at: 2, isFailure: false)])],
+            texts: [text("warning"), text("stack of the warning")]
+        )
+
+        XCTAssertEqual(read.details, [])
     }
 
     func testAnyOtherNumberOfTextsIsNotShown() throws {
@@ -149,28 +161,60 @@ final class IssueDescriptionTests: XCTestCase {
 
     /// `SampleAppUnitTests.testFailure` records two failures with the same message
     /// and different texts. This fails if an Xcode changes how it hands them out.
-    func testBothReadersShowTheTextsOfARealBundleInTheHTMLOnly() throws {
-        let path = try XCTUnwrap(
+    ///
+    /// An Xcode whose activities do not list descriptions gives the modern reader
+    /// nothing to show. Xcode 27.1 lists them, so from Xcode 27 on they must be there.
+    func testTheReadersShowTheTextsOfARealBundleInTheHTMLOnly() throws {
+        let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "TestResults", withExtension: "xcresult")
-        ).path
-        for backend in [ResultBackend.modern, .legacy] {
-            let summary = Summary(
-                resultPaths: [path], renderingMode: .linking, downsizeImagesEnabled: false,
-                downsizeScaleFactor: 0.5, backend: backend
-            )
-            let report = summary.generatedHtmlReport()
-            let texts = report.components(separatedBy: "<summary>Details</summary>").dropFirst()
-                .compactMap { $0.components(separatedBy: "</pre>").first }
-                .compactMap { $0.components(separatedBy: "<pre>\n").last }
-            XCTAssertEqual(
-                texts, ["First details\n\t&lt;1&gt;", "Second details"], backend.rawValue
-            )
-            XCTAssertFalse(summary.generatedJsonReport().contains("Second details"))
-            XCTAssertFalse(
-                summary.generatedJunitReport(includeRunDestinationInfo: false)
-                    .contains("Second details")
-            )
+        )
+        let texts = ["First details\n\t&lt;1&gt;", "Second details"]
+        XCTAssertEqual(try drawnTexts(of: url, .legacy), texts)
+
+        let activities = try XCResultToolClient(bundleURL: url).run([
+            "get", "test-results", "activities", "--test-id", "SampleAppUnitTests/testFailure()",
+        ])
+        let isListed = try XCTUnwrap(String(data: activities, encoding: .utf8))
+            .contains(Self.description)
+        if try xcodeMajorVersion() >= 27 {
+            XCTAssertTrue(isListed, "This Xcode lists no descriptions, or under another name")
         }
+        XCTAssertEqual(try drawnTexts(of: url, .modern), isListed ? texts : [])
+    }
+
+    /// The texts in the HTML report of a bundle, which no other report may have.
+    private func drawnTexts(of bundle: URL, _ backend: ResultBackend) throws -> [String] {
+        let summary = Summary(
+            resultPaths: [bundle.path], renderingMode: .linking, downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5, backend: backend
+        )
+        XCTAssertFalse(summary.generatedJsonReport().contains("Second details"))
+        XCTAssertFalse(
+            summary.generatedJunitReport(includeRunDestinationInfo: false)
+                .contains("Second details")
+        )
+        return summary.generatedHtmlReport()
+            .components(separatedBy: "<summary>Details</summary>").dropFirst()
+            .compactMap { $0.components(separatedBy: "</pre>").first }
+            .compactMap { $0.components(separatedBy: "<pre>\n").last }
+    }
+
+    private func xcodeMajorVersion() throws -> Int {
+        let process = Process()
+        let output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.arguments = ["xcodebuild", "-version"]
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        process.waitUntilExit()
+        // "Xcode 27.1", then the build.
+        return try XCTUnwrap(
+            text.split(whereSeparator: { " .\n".contains($0) }).dropFirst().first
+                .flatMap { Int($0) },
+            text
+        )
     }
 }
 

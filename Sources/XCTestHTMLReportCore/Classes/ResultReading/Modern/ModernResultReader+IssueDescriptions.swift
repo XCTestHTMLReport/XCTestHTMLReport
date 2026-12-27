@@ -120,7 +120,8 @@ extension ModernResultReader {
     /// The texts of the failures, or `nil` if it is not certain which they are.
     ///
     /// Most warnings have a description only because they are long, and then it is
-    /// the warning itself, which tells it from those of the failures.
+    /// the warning itself, which tells it from those of the failures. A short one has
+    /// one of its own, and then a text that reads like it is another issue's.
     private static func failureTexts(
         in texts: [String], count: Int, rows: [DescribedRow]
     ) -> [String]? {
@@ -130,12 +131,17 @@ extension ModernResultReader {
         var texts = texts
         let titles = Set(rows.filter(\.isFailure).map(\.title))
         for row in rows where !row.isFailure && !titles.contains(row.title) {
-            if let index = texts.firstIndex(where: { $0 == row.title }) {
+            if let title = row.title, title.utf16.count > longestMessageWithoutDescription,
+               let index = texts.firstIndex(of: title)
+            {
                 texts.remove(at: index)
             }
         }
         return texts.count == count ? texts : nil
     }
+
+    /// Xcode describes an issue with a longer message by the message itself.
+    private static let longestMessageWithoutDescription = 256
 
     /// The text of each failure of one run, by the position of its row.
     ///
