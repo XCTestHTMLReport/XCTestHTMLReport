@@ -54,6 +54,9 @@ xcodebuild test -project MyApp.xcodeproj -scheme MyApp \
 
 xchtmlreport -i TestResults.xcresult
 open index.html</pre>
+<!-- Take the next line out once Homebrew installs 4.0.1 or later. -->
+<p>Homebrew may still install 3.0.0, whose report looks older than the one here: <a href="https://github.com/XCTestHTMLReport/XCTestHTMLReport#installation">how to get 4.0.1</a>.</p>
+<p><code>xcodebuild</code> stops if <code>TestResults.xcresult</code> already exists, so delete the old one before the next run.</p>
 <p><code>-i</code> puts everything, pictures and recordings included, into one file that you can send to anyone.</p>
 <p>Your test results stay on your machine: the tool uploads nothing and needs no account.</p>
 
