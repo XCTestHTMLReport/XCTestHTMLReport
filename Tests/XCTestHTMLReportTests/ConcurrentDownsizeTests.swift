@@ -101,6 +101,8 @@ final class ConcurrentDownsizeTests: XCTestCase {
                 defer { lock.unlock() }
                 attachments[index] = attachment
             }
+            // The set below leaves out attachments that have no source.
+            XCTAssertEqual(attachments.filter { $0?.source != nil }.count, 200, ext)
             XCTAssertEqual(
                 Set(attachments.compactMap { $0?.source }), ["../in/R.xcresult/0~image.jpeg"], ext
             )
