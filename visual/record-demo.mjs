@@ -127,21 +127,20 @@ async function clip(browser, path) {
     shown = await jumpToFailure(page, failure);
   });
 
-  await caption('Open the screen recording from that test', 1800, async () => {
+  await caption('Open the screen recording from that test', 1000, async () => {
     const button = await openStepsTo(page, shown, recordingButton);
     const video = page.locator('#video');
     // Its last seconds: a recording starts on the Home Screen, before the app
     // is open, and the failure is at the end. A shorter one plays in full.
     await video.evaluate((element, seconds) => {
       element.addEventListener('loadedmetadata', () => {
-        element.dataset.start = Math.max(0, element.duration - seconds);
-        element.currentTime = element.dataset.start;
+        element.currentTime = Math.max(0, element.duration - seconds);
       }, { once: true });
     }, 3);
     await button.click();
     await expect(video).toBeVisible();
-    await expect.poll(() => video.evaluate((element) => element.currentTime - element.dataset.start),
-      'the recording must play').toBeGreaterThan(0);
+    await expect(video, 'the recording must play to its end')
+      .toHaveJSProperty('ended', true, { timeout: 10000 });
   });
   await page.locator('#attachment-close').click();
   await expect(page.locator('#attachment-sheet')).toBeHidden();
