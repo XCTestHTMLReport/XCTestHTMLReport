@@ -30,6 +30,8 @@ class ResultFile {
 
     private let payloadLockTable = DispatchQueue(label: "com.xchtmlreport.payload-lock-table")
     private var payloadLocks: [String: NSLock] = [:]
+    /// See `noteSize(_:ofPayload:)`. Guarded by `payloadLockTable` too.
+    private var isEmptyByPayload: [String: Bool] = [:]
     private let bundleExports = BundleExports()
 
     private let firstExportLock = NSLock()
@@ -114,22 +116,37 @@ class ResultFile {
         return spans
     }
 
+    /// Notes the size the bundle states for a payload with one attachment, and
+    /// says whether that attachment is empty. If all that share the payload are,
+    /// exporting it writes an empty file, which is then no failure (#638). Call
+    /// it before the first export.
+    ///
+    /// The id has to agree: a wrong size alone would excuse lost bytes.
+    @discardableResult
+    func noteSize(_ size: Int?, ofPayload id: String) -> Bool {
+        let isEmpty = size == 0 && id == ParsedAttachment.emptyPayloadID
+        payloadLockTable.sync {
+            isEmptyByPayload[id] = isEmpty && isEmptyByPayload[id] != false
+        }
+        return isEmpty
+    }
+
     /// Whether an export actually produced a payload at `url`.
     ///
     /// `XCResultFile.exportAttachment` returns nothing and never inspects the
     /// exit status of the `xcresulttool export` it wraps (#388). The file on
     /// disk is the only evidence there is. A failed export leaves nothing
-    /// behind, and an attachment with no bytes carries no payload reference at
-    /// all (#387) — so an empty file is a failed export, not an empty payload.
+    /// behind. An empty file is what an attachment without bytes gives, but
+    /// also one whose bytes the bundle has lost, so it only counts if the
+    /// bundle says that the payload `isEmpty` (#638).
     ///
     /// A directory is rejected outright rather than measured: a directory's
     /// reported size is its own bookkeeping, not a payload's, so a size test
     /// alone would pass one. `withStagedPayload(id:)` always exports
     /// `ExportType.file`, so a directory here is not a payload of ours.
     ///
-    /// Not private so a test can pin the empty-file arm, which no reachable
-    /// input produces.
-    static func exportProducedPayload(at url: URL) -> Bool {
+    /// Not private so a test can pin each arm.
+    static func exportProducedPayload(at url: URL, isEmpty: Bool = false) -> Bool {
         guard
             let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
             (attributes[.type] as? FileAttributeType) == .typeRegular,
@@ -137,7 +154,7 @@ class ResultFile {
         else {
             return false
         }
-        return size > 0
+        return size > 0 || isEmpty
     }
 
     /// Puts a copy of `source` at `destination` in one step, for when the two
@@ -241,6 +258,10 @@ class ResultFile {
         }
     }
 
+    private func isEmptyPayload(id: String) -> Bool {
+        payloadLockTable.sync { isEmptyByPayload[id] == true }
+    }
+
     /// Lock guarding every export of `id`, created on first use.
     private func payloadLock(for id: String) -> NSLock {
         payloadLockTable.sync {
@@ -281,13 +302,14 @@ extension ResultFile: PayloadProviding {
         let fileManager = FileManager.default
         let destination = url.appendingPathComponent(resolvedName)
         bundleExports.willExport(to: destination)
+        let isEmpty = isEmptyPayload(id: reference)
 
-        guard Self.exportProducedPayload(at: stagedURL) else {
+        guard Self.exportProducedPayload(at: stagedURL, isEmpty: isEmpty) else {
             // The same belt and braces the move's catch applies below.
             // Destinations are named after the payload id, so a file already
             // there *is* this payload and our export producing nothing is not
             // a degradation (#449).
-            if Self.exportProducedPayload(at: destination) {
+            if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger.warning("Can't export payload with id \(reference)")
@@ -309,7 +331,7 @@ extension ResultFile: PayloadProviding {
             // second `xchtmlreport` over the same bundle, for instance): if the
             // payload is sitting at the destination, it was exported, and this
             // move losing the race is not a degradation.
-            if Self.exportProducedPayload(at: destination) {
+            if Self.exportProducedPayload(at: destination, isEmpty: isEmpty) {
                 return relativeUrl.appendingPathComponent(resolvedName)
             }
             Logger
@@ -327,7 +349,8 @@ extension ResultFile: PayloadProviding {
 
     func exportPayloadData(reference: String) -> Data? {
         withStagedPayload(id: reference) { stagedURL in
-            guard Self.exportProducedPayload(at: stagedURL) else {
+            let isEmpty = isEmptyPayload(id: reference)
+            guard Self.exportProducedPayload(at: stagedURL, isEmpty: isEmpty) else {
                 Logger.warning("Can't export payload with id \(reference)")
                 faultCollector.record(.payloadExportFailed, "payload id \(reference)")
                 return nil

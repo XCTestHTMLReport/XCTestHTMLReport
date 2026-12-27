@@ -303,6 +303,11 @@ struct LegacyLosses {
             // be another one.
             check("filename", of: attachment, as: String.self, "file name of an attachment")
             check("payloadRef", of: attachment, as: AnyReference.self, "content of an attachment")
+            // Read as 0, it could excuse an attachment that lost its bytes, so
+            // nothing but digits will do.
+            check("payloadSize", of: attachment, as: Int.self, "size of an attachment") {
+                ($0["_value"] as? String).flatMap(UInt.init) == nil
+            }
         }
     }
 
@@ -329,7 +334,8 @@ struct LegacyLosses {
 
     /// Notes a field that is stored and does not decode.
     private mutating func check<T: XCResultObject>(
-        _ key: String, of object: Object, as type: T.Type, _ what: String
+        _ key: String, of object: Object, as type: T.Type, _ what: String,
+        isDamaged: (Object) -> Bool = Self.isDamagedNumber
     ) {
         guard let stored = object[key] else {
             return
@@ -337,7 +343,7 @@ struct LegacyLosses {
         let own = stored as? Object ?? [:]
         if T(own) == nil {
             note(what, unexpected: Self.unexpectedType(of: own, not: Self.name(of: type)))
-        } else if type == Double.self || type == Int.self, Self.isDamagedNumber(own) {
+        } else if type == Double.self || type == Int.self, isDamaged(own) {
             note(what)
         }
     }
