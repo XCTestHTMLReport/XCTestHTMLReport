@@ -1,0 +1,235 @@
+# Options in detail
+
+The [README](../README.md) shows the common uses, and `xchtmlreport --help`
+lists every option. This page holds the longer notes.
+
+It describes the `main` branch. **Since 4.0** marks what 3.0.0 does not have.
+**Not released yet** marks what came after 4.0.1. `xchtmlreport --version` says
+which version you have.
+
+- [Smaller images: `-z`](#smaller-images--z)
+- [HEIC images](#heic-images)
+- [Deleting leftover files: `-d` (deprecated)](#deleting-leftover-files--d-deprecated)
+- [Progress](#progress)
+- [JUnit reports: `-j`](#junit-reports--j)
+- [JSON reports: `--json`](#json-reports---json)
+- [Choosing the result reader](#choosing-the-result-reader)
+- [Exit codes](#exit-codes)
+
+## Smaller images: `-z`
+
+`-z` downsizes image attachments. `--downsize-scale-factor` sets the scale, a
+number between 0 and 1; the default is 0.25.
+
+Without `-i`, the report links smaller `.jpeg` copies in the bundle.
+
+**Not released yet:** full-size originals that were exported there before the
+run are kept, so an earlier report's images still load. A `.jpeg` already there,
+either an original or one converted from .heic, is replaced by the smaller copy,
+and an earlier report then shows that one. Adding `-d` deletes the kept
+originals, so that report loses its images.
+
+## HEIC images
+
+Most browsers cannot display .heic images.
+
+**Not released yet:** they are converted to full-size JPEG. An image that cannot
+be converted is kept as a download, and the run exits 3.
+
+Up to 4.0.1 they are converted only when downsizing with `-z`, and otherwise
+left as .heic
+([#322](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/322)).
+
+## Deleting leftover files: `-d` (deprecated)
+
+`-d` is deprecated and will be removed in a later release.
+
+**Do not use it with 3.0.0**, which Homebrew may still install. There it shrinks
+the bundle by deleting files Xcode needs, which leaves the `.xcresult` unreadable
+([#220](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/220)).
+
+**Since 4.0** it deletes only files this tool exported that the report does not
+need, so the bundle stays about its original size.
+
+**Not released yet:** the original of a converted .heic image is kept, because
+`report.json` names it. With `-z`, originals are deleted even though
+`report.json` names them.
+
+## Progress
+
+**Since 4.0.** A large result bundle takes a while, and a silent run is hard to tell from a
+hung one. When standard error is a terminal, each phase is reported as it
+finishes, with the time it took:
+
+``` bash
+$ xchtmlreport TestResults.xcresult
+    Exporting 2531 attachments          4.8s
+  Reading TestResults.xcresult         18.2s
+  Rendering 1284 tests                 12.4s
+  Writing report                        0.9s
+Wrote /path/to/index.html (412 MB)     36.3s
+
+Report successfully created at /path/to/index.html
+```
+
+Those timings also answer "which part is slow?" on your own bundle rather than
+in the abstract. Indented lines are nested inside the line below them —
+attachment export happens during the read.
+
+The rules are `git`'s. Progress goes to **standard error**, so a pipeline
+reading the report path off stdout (`xchtmlreport … | xargs open`) is
+unaffected. It is off when standard error is not a terminal, so scripts and CI
+logs are unchanged. `--progress` forces it on anyway, and `--quiet` turns it
+off.
+
+## JUnit reports: `-j`
+
+`-j` also writes `report.junit`, next to `index.html`.
+
+**Not released yet:** the report has one `<testsuite>` per test target in each
+run, named `<target> - <device> - <OS version>`, or just `<target>` with `-e`.
+
+## JSON reports: `--json`
+
+`--json` also writes `report.json`, next to `index.html`.
+
+``` bash
+$ xchtmlreport --json TestResults.xcresult
+
+Report successfully created at /path/to/index.html
+
+JSON report successfully created at /path/to/report.json
+```
+
+**Since 4.0**, `report.json` is our own documented, versioned schema —
+[json-schema.md](json-schema.md) is the contract. The *schema* is
+identical whichever result reader produced it: same keys, same nesting, same
+`schemaVersion`. A few *values* legitimately differ between readers — the
+three differences listed under "Choosing the result reader" below,
+`testCase.arguments`, which only the modern reader can populate, and
+differences in measured durations, also described there — and the contract
+documents each one.
+Earlier versions, 3.0.0 included, write
+`xcresulttool`'s legacy invocation record as XCResultKit decodes it: an array
+with one entry per bundle, `null` for a bundle it could not read, otherwise an
+object with the keys `actions` (an array), `issues`, `metrics` and
+`metadataRef`, in no fixed order. Only `metadataRef.referencedObject.json`
+still holds `xcresulttool`'s own `_type`/`_value` JSON, base64-encoded. That
+record is Apple's internal shape and disappears together with the legacy
+commands, so 4.0 replaces it once, deliberately. The change is visible at a
+glance — 3.0.0:
+
+``` json
+[{"metadataRef":{"referencedObject":{"json":"eyJzY2hlbWVJZGVudGlmaWVy..."},"targetType":{"name":"ActionsInvocationMetadata"},"id":"0~..."},"metrics":{...},"issues":{...},"actions":[...]}]
+```
+
+since 4.0:
+
+``` json
+{
+  "runs" : [ ... ],
+  "schemaVersion" : "1.1.0"
+}
+```
+
+4.0.0 and 4.0.1 write `"schemaVersion" : "1.0.0"`; 1.1.0 is **not released yet**.
+
+Consumers should read `schemaVersion` first and follow the version policy in
+the contract document.
+
+## Choosing the result reader
+
+**Since 4.0.** `xcresulttool`'s legacy API — the way every version before 4.0 read result
+bundles — is deprecated and will be removed from Xcode. `xchtmlreport` now
+has two readers and picks one per run:
+
+``` bash
+$ xchtmlreport --result-reader auto TestResults.xcresult    # the default
+```
+
+- `auto` prefers `legacy` while the toolchain still offers the legacy
+  commands, and falls back to `modern` once they are gone (or when the probe
+  cannot tell).
+- `modern` forces the new-format reader on any toolchain.
+- `legacy` forces the legacy reader; if the toolchain no longer provides the
+  legacy commands this is an error, never a silent substitution.
+
+The `XCHR_RESULT_READER` environment variable sets the default when the flag
+is absent — useful for forcing a whole CI job onto one reader.
+
+Reports from the two readers are held byte-identical by a differential test
+suite, up to a short declared list of differences the new format cannot
+avoid:
+
+- **Attachment display names.** The new format does not expose the
+  user-supplied `XCTAttachment` name, so the modern reader labels
+  attachments by their type (`Screenshot`, `Video`, `File`).
+- **Failure title prefixes.** Legacy renders
+  `Assertion Failure at File.swift:12:message`; modern renders
+  `File.swift:12: message` — the new format pre-joins the string and drops
+  the issue type. A failure recorded without a file, such as a crash, has no
+  location on either: `Assertion Failure: message` and `message`.
+- **Wrapper groups.** Legacy nests two extra levels
+  (`All tests` / `Selected tests`, then `<target>.xctest`) that the new
+  format does not have. The HTML report draws neither, on either reader; they
+  appear in `--json` output only.
+
+**Not released yet:** in 4.0.0 and 4.0.1 the HTML report still draws the wrapper
+groups, the modern reader shows `(0.00s)` as the duration of every suite, and the
+legacy reader can name the folder the report was made in as the location of a
+failure without a file.
+
+One difference is not cosmetic. In a bundle merged from runs of different test
+plans, `xcresulttool` lists the tests of only one plan, so the modern reader
+cannot show the others. The run then exits 3 and says how many tests are missing
+(**not released yet**: 4.0.1 exits 0). The legacy reader shows them all.
+
+Measured durations can differ too: usually by no more than about a millisecond
+per run of a test, but by more for a bundle with several test plan
+configurations, or from one Mac tested as both arm64 and x86_64, where the modern
+reader reports an average
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
+
+`--json` output additionally carries `testCase.arguments` (Swift Testing
+`@Test(arguments:)` values), which only the modern reader can populate — the
+legacy format has no counterpart, so it is always `[]` there. See the
+[schema contract](json-schema.md) for how consumers should compare
+reports across readers.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | No faults detected |
+| 1 | The report could not be written |
+| 3 | Report was generated but is **degraded** — some of the result bundle could not be fully processed |
+| 64 | Invalid arguments |
+
+Starting in 3.0, `xchtmlreport` exits non-zero when it detects that part of a
+result bundle could not be turned into a report. Earlier versions exited 0 and
+printed a success message even when parts of the report were missing, so pipelines
+had no way to detect an incomplete report.
+
+What counts as detected has grown. 3.0.0 reports a bundle it cannot read at all,
+an attachment with nothing behind it, and a failed attachment or log export.
+**Since 4.0** more counts, including a run that stopped early: a host app that
+crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
+`main` exits 3 on. `main` also exits 3 on a test status it does not know: the report
+shows such a test, but does not count it as a failure.
+
+Exit 0 means no faults were *detected*. Versions up to 4.0.1 can also exit 0 when
+data in a bundle could not be decoded and is missing from the report, such as a run, a
+test, a failure or an attachment, or when an attachment lost its bytes. `main` exits 3
+then. Only the legacy reader notices an attachment that lost a part of its bytes. Data
+the bundle does not hold at all cannot always be told from data that never existed, so
+exit 0 is not a guarantee.
+
+Exit 1 covers failures to write the output. In 3.0.0 that includes `-o` pointing
+at a directory that does not exist. **Since 4.0** a missing `-o` directory is not one
+of them: it is created for you, intermediate components included, before any parsing
+or rendering starts. A directory that cannot be created — no write permission on
+the parent, or a file in the way — is an argument error (64), reported up front and
+naming the path.
+
+The report is still written when faults occur. To restore the pre-3.0 behaviour and
+always exit 0 on faults, pass `--lenient`. `--lenient` does not affect exit 1 or 64.
