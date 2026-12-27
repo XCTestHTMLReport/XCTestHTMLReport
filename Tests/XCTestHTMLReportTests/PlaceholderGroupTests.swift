@@ -93,7 +93,8 @@ final class PlaceholderGroupTests: XCTestCase {
         }
     }
 
-    /// Classes are not nested, so this is a suite with or without that level.
+    /// Its identifier continues its parent's, which tells it from an XCTest
+    /// class with or without that level.
     func testAnEmptyNestedSuiteIsNotARow() throws {
         let inner = group("Inner", identifier: "Outer/Inner")
         for others in [[], [group("All tests")]] {
@@ -121,6 +122,23 @@ final class PlaceholderGroupTests: XCTestCase {
             XCTAssertEqual(
                 try rows(target([group("All tests", [group("App.xctest", classes)])])), expected
             )
+        }
+    }
+
+    /// A class can nest its own tests with `defaultTestSuite`, and its `setUp`
+    /// can raise just the same.
+    func testAnEmptyNestedClassIsStillReported() throws {
+        for (inner, expected) in [
+            (group("Raised"), ["Raised"]),
+            (group("Custom", [group("Raised")]), ["Raised"]),
+            // The name is free, and can look like a nested suite's identifier.
+            (group("Outer/Raised"), ["Outer/Raised"]),
+        ] {
+            let outer = group("Outer", [inner])
+            XCTAssertEqual(
+                try rows(target([group("All tests", [group("App.xctest", [outer])])])), expected
+            )
+            XCTAssertEqual(try rows(target([outer])), expected)
         }
     }
 

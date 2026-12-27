@@ -25,6 +25,7 @@ import Foundation
 /// none was left to run. It is beside the level Xcode adds, where no XCTest
 /// class can be, or nested in another suite. If an issue in one of its traits
 /// kept its tests from running, the process crashed and the target has failed.
+/// If the trait just did not run them, nothing stored tells.
 ///
 /// With parallel testing Xcode does not add that level. An empty group right
 /// under the target may then be a class that raised, so it stays.
@@ -58,11 +59,10 @@ enum LegacyPlaceholders {
         let hasWrapper = values("tests", of: target).contains(where: isWrapper)
         return replacing("tests", of: target) { entry in
             guard isWrapper(entry) else {
-                return withoutEmptyGroups(entry, keepingClassesAt: hasWrapper ? nil : 0)
+                return withoutEmptySuites(entry, isSuite: hasWrapper)
             }
-            // The test bundle is level 1, and its classes are level 2.
             let isFiltered = string("name", of: entry) == "Selected tests"
-            return withoutEmptyGroups(entry, keepingClassesAt: isFiltered ? nil : 2)
+            return withoutEmptyGroups(entry, removingClasses: isFiltered)
         }
     }
 
@@ -82,22 +82,52 @@ enum LegacyPlaceholders {
     }
 
     /// `nil` for a group with no test at any depth. Anything that is not a
-    /// group stays, known or not. So does a group stored empty at `classLevel`,
-    /// counted from the target's own entries: it may be a class that raised. A
-    /// class holds no groups, so one that held some is a suite.
+    /// group stays, known or not. The wrapper is level 0, the test bundle in it
+    /// level 1, and the classes come below, nested if `defaultTestSuite` says so.
     private static func withoutEmptyGroups(
-        _ entry: Object, level: Int = 0, keepingClassesAt classLevel: Int?
+        _ entry: Object, level: Int = 0, removingClasses: Bool
     ) -> Object? {
-        guard (entry["_type"] as? Object)?["_name"] as? String == "ActionTestSummaryGroup" else {
+        guard isGroup(entry) else {
             return entry
         }
         let group = replacing("subtests", of: entry) {
-            withoutEmptyGroups($0, level: level + 1, keepingClassesAt: classLevel)
+            withoutEmptyGroups($0, level: level + 1, removingClasses: removingClasses)
         }
-        let isEmpty = values("subtests", of: group).isEmpty
-            && values("failureSummaries", of: group).isEmpty
-        let mayBeClass = level == classLevel && values("subtests", of: entry).isEmpty
-        return isEmpty && !mayBeClass ? nil : group
+        return isEmpty(group) && (level < 2 || removingClasses) ? nil : group
+    }
+
+    /// The same for an entry outside the wrapper. One that may be an XCTest
+    /// class stays if it was stored empty. If it held suites, it is one.
+    private static func withoutEmptySuites(_ entry: Object, isSuite: Bool) -> Object? {
+        guard isGroup(entry) else {
+            return entry
+        }
+        let group = replacing("subtests", of: entry) {
+            withoutEmptySuites($0, isSuite: isNestedSuite($0, in: entry))
+        }
+        let mayBeClass = !isSuite && isEmpty(entry)
+        return isEmpty(group) && !mayBeClass ? nil : group
+    }
+
+    /// Whether a group in another is a Swift Testing suite. "Inner" in "Outer"
+    /// is then "Outer/Inner". A nested XCTest suite has its name as identifier,
+    /// whatever it is in, and that name may be anything.
+    private static func isNestedSuite(_ entry: Object, in parent: Object) -> Bool {
+        guard
+            let identifier = string("identifier", of: entry),
+            let outer = string("identifier", of: parent)
+        else {
+            return false
+        }
+        return identifier.hasPrefix(outer + "/") && identifier != string("name", of: entry)
+    }
+
+    private static func isGroup(_ entry: Object) -> Bool {
+        (entry["_type"] as? Object)?["_name"] as? String == "ActionTestSummaryGroup"
+    }
+
+    private static func isEmpty(_ group: Object) -> Bool {
+        values("subtests", of: group).isEmpty && values("failureSummaries", of: group).isEmpty
     }
 
     // MARK: The format's envelopes
