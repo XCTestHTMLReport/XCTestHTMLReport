@@ -200,18 +200,52 @@ final class PlaceholderGroupTests: XCTestCase {
         )
     }
 
-    /// Without the tool's own answer the plan is read as XCResultKit reads it.
-    func testAPlanIsStillReadWhenTheStoredOneCannotBe() throws {
+    /// XCResultKit would run the same command again, and nothing would compare
+    /// its answer with the stored plan.
+    func testAPlanTheToolRefusesIsNotReadAnotherWay() throws {
         try requireLegacyReader()
-        let file = try ResultFile(
-            url: bundle("SanityResults"),
+        let url = try bundle("SanityResults")
+        let id = try XCTUnwrap(
+            ResultFile(url: url, faultCollector: FaultCollector())
+                .getInvocationRecord()?.actions.first?.actionResult.testsRef?.id
+        )
+        let file = ResultFile(
+            url: url,
             faultCollector: FaultCollector(),
             toolClient: FailingClient()
         )
-        let id = try XCTUnwrap(
-            file.getInvocationRecord()?.actions.first?.actionResult.testsRef?.id
-        )
-        XCTAssertEqual(file.getTestPlanRunSummaries(id: id)?.summaries.count, 1)
+        XCTAssertNil(file.getTestPlanRunSummaries(id: id))
+    }
+
+    // MARK: Losses
+
+    /// Nothing is lost when a placeholder is taken out.
+    func testAPlaceholderIsNoFault() throws {
+        for placeholder in [
+            group("All tests"),
+            group("Selected tests"),
+            group("All tests", [group("App.xctest")]),
+            group("Selected tests", [group("App.xctest")]),
+            group("Selected tests", [group("App.xctest", [group("Case")])]),
+        ] {
+            let read = try read(adding: target([placeholder]))
+            XCTAssertEqual(read.faults, [], "\(placeholder)")
+            XCTAssertEqual(read.added?.nodes.count, 0, "\(placeholder)")
+        }
+    }
+
+    /// The array of its tests cannot be read, so the class looks empty and is
+    /// taken out. Only the stored plan still tells.
+    func testAClassWhoseTestsCannotBeReadIsAFault() throws {
+        var unread = group("Case")
+        unread["subtests"] = object("Array", ["_values": "?"]) as AnyObject
+        let read = try read(adding: target([
+            group("Selected tests", [group("App.xctest", [unread])]),
+        ]))
+        XCTAssertEqual(read.added?.nodes.count, 0)
+        XCTAssertEqual(read.faults, [
+            Fault(kind: .undecodableData, detail: "tests of a group or target: Case"),
+        ])
     }
 }
 
@@ -283,6 +317,19 @@ private extension PlaceholderGroupTests {
 
     func bundle(_ name: String) throws -> URL {
         try XCTUnwrap(Bundle.testBundle.url(forResource: name, withExtension: "xcresult"))
+    }
+
+    /// Reads `SanityResults` with one more target in its plan.
+    func read(adding target: Object) throws -> (added: ParsedTestable?, faults: [Fault]) {
+        try requireLegacyReader()
+        let url = try bundle("SanityResults")
+        let file = ResultFile(
+            url: url,
+            faultCollector: FaultCollector(),
+            toolClient: AddingTargets(to: XCResultToolClient(bundleURL: url), targets: [target])
+        )
+        let run = try XCTUnwrap(LegacyResultReader(file: file).read()?.runs.first)
+        return (run.testables.first { $0.targetName == "App" }, file.faultCollector.faults)
     }
 
     /// What the report counts as the target's tests: its test cases, and every

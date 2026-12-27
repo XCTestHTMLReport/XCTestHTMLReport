@@ -231,7 +231,7 @@ private extension UnreadableAttemptTests {
             url: URL(fileURLWithPath: "/nonexistent.xcresult"), faultCollector: FaultCollector()
         ))
         var remaining = attempts.makeIterator()
-        let group = reader.parseGroup(suite) { _ in
+        let group = reader.parseGroup(suite) { _, _ in
             guard let attempt = remaining.next(), attempt.isRead else {
                 return nil
             }

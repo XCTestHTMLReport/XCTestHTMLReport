@@ -11,13 +11,20 @@ import XCResultKit
 
 extension LegacyResultReader {
     /// An action's stored test plan, or `nil` when it has none or it cannot be
-    /// read: see `lostItsPlan` for which of the two it is.
-    func readPlan(of action: ActionRecord) -> ActionTestPlanRunSummaries? {
+    /// read: see `lostItsPlan` for which of the two it is. What could not be
+    /// decoded of a plan that was read goes to `report`.
+    func readPlan(
+        of action: ActionRecord, report: (LegacyLosses) -> Void
+    ) -> ActionTestPlanRunSummaries? {
         let result = action.actionResult
+        var losses = LegacyLosses()
         if let id = result.testsRef?.id,
-           let plan = file.getTestPlanRunSummaries(id: id),
+           let plan = file.getTestPlanRunSummaries(
+               id: id, inspect: { losses = LegacyLosses.inPlan($0) }
+           ),
            !Self.lacksItsTests(plan, of: result)
         {
+            report(losses)
             return plan
         }
         // A build has no tests to miss, so it is not worth a warning. Tests

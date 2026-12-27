@@ -317,10 +317,10 @@ an attachment with nothing behind it, and a failed attachment or log export.
 crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
 `main` exits 3 on.
 
-Exit 0 means no faults were *detected*, which is not yet the same as a guaranteed
-complete report: some XCResultKit decode failures are not reported at all in
-released builds, neither as a fault nor as a message on stderr. See
-[#569](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/569).
+Exit 0 means no faults were *detected*. Versions up to 4.0.0 can also exit 0 when
+data in a bundle could not be decoded and is missing from the report, such as a run, a
+test, a failure or an attachment. `main` exits 3 then. Data the bundle does not hold
+at all cannot always be told from data that never existed, so exit 0 is not a guarantee.
 
 Exit 1 covers failures to write the output. In 3.0.0 that includes `-o` pointing
 at a directory that does not exist. **Since 4.0** a missing `-o` directory is not one
