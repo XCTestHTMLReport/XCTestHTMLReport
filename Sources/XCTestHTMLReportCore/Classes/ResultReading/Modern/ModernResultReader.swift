@@ -96,6 +96,7 @@ struct ModernResultReader: ResultReader {
             }
 
             recordMissingTests(from: tests)
+            recordUnknownResults(in: tests)
 
             // Two passes over the same walk, so the per-test reads can
             // overlap (#162). Each test case costs one `activities`
