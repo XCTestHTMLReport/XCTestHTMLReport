@@ -297,6 +297,7 @@ struct LegacyLosses {
         for failure in failures {
             check("message", of: failure, as: String.self, "message of a failure")
             check("issueType", of: failure, as: String.self, "type of a failure")
+            check("detailedDescription", of: failure, as: String.self, "details of a failure")
             check("fileName", of: failure, as: String.self, "file of a failure")
             check("lineNumber", of: failure, as: Int.self, "line of a failure")
             check("timestamp", of: failure, as: Date.self, "time of a failure")

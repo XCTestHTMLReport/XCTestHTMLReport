@@ -12,6 +12,17 @@ import XCTest
 class SampleAppUnitTests: XCTestCase {
     func testFailure() {
         XCTAssert(false, "Test failed")
+        // Each text begins with its message, which tells whose it is (#656).
+        for (message, text) in [
+            ("Test failed with details", "Test failed with details\n\t<1>"),
+            ("Test failed again", "Test failed again\nSecond details"),
+        ] {
+            record(XCTIssue(
+                type: .assertionFailure,
+                compactDescription: message,
+                detailedDescription: text
+            ))
+        }
     }
 
     /// Records with result `Expected Failure` in the xcresult — one of exactly

@@ -73,6 +73,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestAttachment", "payloadRef"),
             ("ActionTestAttachment", "payloadSize"),
             ("ActionTestFailureSummary", "message"),
+            ("ActionTestFailureSummary", "detailedDescription"),
             ("ActionTestSummary", "skipNoticeSummary"),
             ("ActionTestMetadata", "duration"),
         ] {
@@ -120,6 +121,7 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestAttachment", "payloadSize", "size of an attachment"),
             ("ActionTestFailureSummary", "message", "message of a failure"),
             ("ActionTestFailureSummary", "issueType", "type of a failure"),
+            ("ActionTestFailureSummary", "detailedDescription", "details of a failure"),
             ("ActionTestFailureSummary", "fileName", "file of a failure"),
             ("ActionTestFailureSummary", "lineNumber", "line of a failure"),
             ("ActionTestFailureSummary", "timestamp", "time of a failure"),

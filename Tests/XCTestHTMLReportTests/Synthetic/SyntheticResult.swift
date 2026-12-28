@@ -123,7 +123,8 @@ enum SyntheticResult {
             isFailure: true,
             start: Date(timeIntervalSince1970: 1),
             attachments: [pngAttachment()],
-            subActivities: []
+            subActivities: [],
+            details: "(\n\t0   Synthetic  <main> & more + 42\n)"
         )
 
         // A failure two steps down (#323): the readers give the HTML a tree

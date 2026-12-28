@@ -10,9 +10,9 @@
 import Foundation
 
 extension ModernResultReader {
-    /// `document` without the attachments Xcode does not export: the ones it
-    /// made up itself (#633, see `isIssueDescription`), and those added to an
-    /// issue that was expected (#614).
+    /// `document` without the attachments Xcode does not export under their
+    /// id: the ones it made up itself (#633, see `isIssueDescription`), and those
+    /// added to an issue that was expected (#614).
     ///
     /// The legacy reader shows neither such an issue nor its attachments. What
     /// a test attaches beside the issue, also inside `XCTExpectFailure`, has a
@@ -70,12 +70,15 @@ extension ModernResultReader {
     /// runtime warnings, also in a test that passes.
     ///
     /// The bundle records no such attachment, so there is no payload to lose. The
+    /// text itself is exported under another id, see `addingIssueDescriptions`. The
     /// missing `payloadId` alone does not say so: a recorded attachment can lack
     /// it too, and is a fault then. But that one has the time it was added.
-    private static func isIssueDescription(_ attachment: ActivityAttachment) -> Bool {
+    static func isIssueDescription(_ attachment: ActivityAttachment) -> Bool {
         attachment.payloadId == nil && attachment.timestamp == nil
-            && attachment.name == "Complete Issue Description.txt"
+            && attachment.name == issueDescriptionName
     }
+
+    static let issueDescriptionName = "Complete Issue Description.txt"
 
     /// The messages of a test, in any of its runs, that can be of an expected
     /// failure: from Xcode 27.1 on, only a real failure has a location.

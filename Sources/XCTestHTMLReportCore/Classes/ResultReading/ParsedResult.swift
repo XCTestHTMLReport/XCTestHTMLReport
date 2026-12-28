@@ -352,6 +352,20 @@ public struct ParsedActivity {
     /// not in `--json`. Only the modern reader needs it: the legacy format
     /// lists known issues apart from the failures.
     var isKnownIssue = false
+    /// What a failure says beyond its message, such as the call stack of an
+    /// uncaught exception (#656). Internal, and only in the HTML report.
+    var details: String?
+
+    /// `text` as the `details` of a failure, or `nil` if it adds nothing to the
+    /// message. Xcode hands out the message itself for a long one.
+    static func details(_ text: String?, besides message: String) -> String? {
+        guard let text, text != message,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            return nil
+        }
+        return text
+    }
 
     /// Interleaves an iteration's failure rows among its top-level activities.
     ///
@@ -438,7 +452,9 @@ public struct ParsedActivity {
                     isFailure: step.isFailure,
                     start: step.start,
                     attachments: step.attachments,
-                    subActivities: fill(step.subActivities, at: path + [index])
+                    subActivities: fill(step.subActivities, at: path + [index]),
+                    isKnownIssue: step.isKnownIssue,
+                    details: step.details
                 )
             }
             let rows = failureRows.filter { $0.step == path }.map(\.row)

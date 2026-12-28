@@ -21,6 +21,7 @@ struct Activity: HTML {
     /// All that survives of the legacy activity taxonomy — see "Deciding the
     /// model before the port", answer 2.
     let isFailure: Bool
+    let details: ActivityDetails?
 
     var hasGlobalAttachment: Bool {
         let hasDirectAttachment = !attachments.isEmpty
@@ -68,6 +69,7 @@ struct Activity: HTML {
         uuid = identifierPath.identifier
         title = activity.title
         isFailure = activity.isFailure
+        details = activity.details.map { ActivityDetails(text: $0, padding: padding + 18) }
         subActivities = activity.subActivities.enumerated().map { index, sub in
             Activity(
                 activity: sub,
@@ -105,6 +107,7 @@ struct Activity: HTML {
             "PAPER_CLIP_CLASS": hasGlobalAttachment ? "inline-block" : "none",
             "PADDING": (subActivities.isEmpty && attachments.isEmpty) ? String(padding + 18) :
                 String(padding),
+            "DETAILS": details?.html ?? "",
             "ACTIVITY_TYPE_CLASS": cssClasses,
             "HAS_SUB-ACTIVITIES_CLASS": (subActivities.isEmpty && attachments.isEmpty) ?
                 "no-drop-down" : "",
@@ -113,6 +116,18 @@ struct Activity: HTML {
             "SUB_ACTIVITY": subActivities.accumulateHTMLAsString,
             "ATTACHMENTS": attachments.accumulateHTMLAsString,
         ]
+    }
+}
+
+/// What a failure says beyond its message (#656), folded below its row.
+struct ActivityDetails: HTML {
+    let text: String
+    let padding: Int
+
+    var htmlTemplate = HTMLTemplates.activityDetails
+
+    var htmlPlaceholderValues: [String: String] {
+        ["TEXT": text.stringByEscapingXMLChars, "PADDING": String(padding)]
     }
 }
 

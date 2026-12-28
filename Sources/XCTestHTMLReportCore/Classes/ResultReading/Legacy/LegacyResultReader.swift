@@ -463,7 +463,8 @@ struct LegacyResultReader: ResultReader {
             isFailure: true,
             start: summary.timestamp,
             attachments: summary.attachments.map(parseAttachment),
-            subActivities: []
+            subActivities: [],
+            details: ParsedActivity.details(summary.detailedDescription, besides: message)
         )
     }
 }

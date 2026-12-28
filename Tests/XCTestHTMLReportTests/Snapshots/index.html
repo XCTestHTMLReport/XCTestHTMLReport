@@ -1101,6 +1101,36 @@
     white-space: pre-wrap;
   }
 
+  /* What a failure says beyond its message (#656), folded below its row. A
+     `<details>`, so it opens from the keyboard and without script. The text
+     is a call stack more often than not: monospace, and wrapped rather than
+     scrolled, for the reasons `.log-body` gives. */
+  .activity-details {
+    padding: 0 var(--space-sm) 3px 14px;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-primary);
+  }
+
+  .activity-details > summary {
+    width: fit-content;
+    color: var(--color-accent-text);
+    cursor: pointer;
+  }
+
+  .activity-details > summary:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  .activity-details > pre {
+    margin: var(--space-xs) 0;
+    font-family: var(--font-family-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   .sub-activities {
     display: none;
   }
@@ -2085,6 +2115,13 @@
     <span class="row-name">Synthetic.swift:42: assertion failed</span>
     <span class="icon paperclip-icon" style="display: inline-block"></span>
   </p>
+  <details class="activity-details" style="margin-left: 18px">
+    <summary>Details</summary>
+    <pre>
+(
+	0   Synthetic  &lt;main&gt; &amp; more + 42
+)</pre>
+  </details>
   <div id="attachments-eab1e43262f622153d7b29bf5870292c" class="attachments">
       <p class="attachment list-item">
   <span class="icon screenshot-icon" style="margin-left: 16px"></span>
@@ -2176,6 +2213,13 @@
     <span class="row-name">Synthetic.swift:42: assertion failed</span>
     <span class="icon paperclip-icon" style="display: inline-block"></span>
   </p>
+  <details class="activity-details" style="margin-left: 18px">
+    <summary>Details</summary>
+    <pre>
+(
+	0   Synthetic  &lt;main&gt; &amp; more + 42
+)</pre>
+  </details>
   <div id="attachments-35ad28c1a36df8df00034ad8eb0a2ffb" class="attachments">
       <p class="attachment list-item">
   <span class="icon screenshot-icon" style="margin-left: 16px"></span>
@@ -2413,6 +2457,13 @@
     <span class="row-name">Synthetic.swift:42: assertion failed</span>
     <span class="icon paperclip-icon" style="display: inline-block"></span>
   </p>
+  <details class="activity-details" style="margin-left: 18px">
+    <summary>Details</summary>
+    <pre>
+(
+	0   Synthetic  &lt;main&gt; &amp; more + 42
+)</pre>
+  </details>
   <div id="attachments-d52daa3211c83b468e246ec5568bb84b" class="attachments">
       <p class="attachment list-item">
   <span class="icon screenshot-icon" style="margin-left: 16px"></span>

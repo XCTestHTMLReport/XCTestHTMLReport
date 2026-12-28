@@ -353,7 +353,9 @@ struct ModernResultReader: ResultReader {
         let identifier = node.nodeIdentifier ?? ""
         do {
             return try removingLeftOutAttachments(
-                from: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL),
+                from: addingIssueDescriptions(
+                    to: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
+                ),
                 of: node
             )
         } catch {
@@ -413,7 +415,8 @@ struct ModernResultReader: ResultReader {
             isFailure: flagged && !childFlagged,
             start: node.startTime.map { Date(timeIntervalSince1970: $0) },
             attachments: (node.attachments ?? []).map(parseAttachment),
-            subActivities: children
+            subActivities: children,
+            details: ParsedActivity.details(node.issueDescription, besides: node.title ?? "")
         )
     }
 

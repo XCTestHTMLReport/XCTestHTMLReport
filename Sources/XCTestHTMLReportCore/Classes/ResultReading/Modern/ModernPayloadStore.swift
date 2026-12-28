@@ -71,6 +71,23 @@ final class ModernPayloadStore: PayloadProviding {
         return exportDirectory != nil && fileNamesByUUID[uuid] == nil
     }
 
+    /// What Xcode wrote about the issues of a test on one device, in one
+    /// configuration and with one set of arguments: the content of each file it
+    /// made up for one, in the order of the manifest. Empty if one is unreadable,
+    /// because then it is not certain which issue the others are of.
+    func issueDescriptions(of origin: IssueOrigin) -> [String] {
+        ensureExported()
+        lock.lock()
+        defer { lock.unlock() }
+        guard let directory = exportDirectory, let names = issueDescriptionFiles[origin] else {
+            return []
+        }
+        let texts = names.compactMap {
+            try? String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8)
+        }
+        return texts.count == names.count ? texts : []
+    }
+
     /// Notes the id of an attachment's payload. It tells an attachment without
     /// bytes from one that lost them, which are both exported as an empty file
     /// (#654). Call it before the attachment is asked for.
@@ -184,6 +201,7 @@ final class ModernPayloadStore: PayloadProviding {
     private var exportDirectory: URL?
     private var fileNamesByUUID: [String: String] = [:]
     private var repetitionNumbersByUUID: [String: Int] = [:]
+    private var issueDescriptionFiles: [IssueOrigin: [String]] = [:]
     private var payloadIDsByUUID: [String: String] = [:]
     private var exportAttempted = false
 
@@ -254,6 +272,14 @@ final class ModernPayloadStore: PayloadProviding {
                     let uuid = (file as NSString).deletingPathExtension
                     fileNamesByUUID[uuid] = file
                     repetitionNumbersByUUID[uuid] = attachment.repetitionNumber
+                    if attachment.timestamp == nil,
+                       attachment.suggestedHumanReadableName
+                       == ModernResultReader.issueDescriptionName
+                    {
+                        issueDescriptionFiles[
+                            IssueOrigin(of: attachment, in: entry), default: []
+                        ].append(file)
+                    }
                 }
             }
         } catch {
