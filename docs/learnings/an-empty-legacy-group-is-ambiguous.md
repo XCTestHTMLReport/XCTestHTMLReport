@@ -40,8 +40,37 @@ drop tests without one**: if `provideScope` does not call its function, or calls
 modern format has no trace of it.
 
 With parallel testing there is no such level. A class sits right under its
-target, raised or filtered out, and an empty suite looks just like it. Both stay
-in the report. Only an empty suite nested in another is taken out.
+target, raised or filtered out, and an empty suite looks just like it. **There
+the action's log tells them apart** (#631), and `LegacySuiteLog` reads it. An
+empty group is taken out only if its target did not fail and the log has
+
+- the count "0 tests total, 0 passed" in every section of the class
+  (`testsPassedString`). A `setUp` that raised adds ", 1 uncaught exception";
+- no line `error: SomeClass : …` in the output of the target. XCTest runs the
+  class `setUp` and `tearDown` also when a filter left no test, and an `XCTFail`
+  there is stored nowhere else.
+
+If the log cannot be read, has no section for the class or words the count in
+another way, the group stays. The traps:
+
+- `emittedOutput` is cut into sections loosely. A line of one class is often in
+  the section of the class before or after it, so go by the name in the line and
+  search the whole target.
+- The output often ends before the last classes of a process, in ordinary runs
+  too. **Do not keep a class because its output is missing.** That kept 14
+  percent of the filtered-out classes, other ones each time, so the same tests
+  gave different totals.
+- A class whose `setUp` crashed or exited has the bare count and no such line.
+  Only the target's `failureSummaries` tell, so look at those first.
+
+**It is a limit that a failure recorded in the `setUp` or `tearDown` of a class
+whose tests were all filtered out keeps the class only if Xcode stored its
+line.** In 13 ordinary runs 74 of 546 such classes were lost. Neither Xcode nor
+the modern reader shows them at all, and without this rule they are shown as
+passed. A `setUp` that raised is not affected with Xcode 27.1, as the count has
+it. Older ones were not checked: without that count, it too would depend on its
+line. The diagnostics have all of the output, but exporting them took seconds
+and 450 MB for a small run with a failure.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by
 overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them
