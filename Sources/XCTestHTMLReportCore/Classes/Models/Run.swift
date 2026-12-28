@@ -10,7 +10,7 @@ import Foundation
 
 struct Run {
     let file: PayloadProviding
-    let runDestination: RunDestination
+    var runDestination: RunDestination
     let testSummaries: [TestSummary]
     let logContent: RenderingContent
     /// The log as text, for the Logs view to render in the page (#439, A3b).

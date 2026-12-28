@@ -88,6 +88,10 @@ off.
 **Not released yet:** the report has one `<testsuite>` per test target in each
 run, named `<target> - <device> - <OS version>`, or just `<target>` with `-e`.
 
+**Not released yet:** if one device was tested as both arm64 and x86_64, its name
+includes the architecture, as in `<target> - My Mac (arm64) - 27.3`. This is so
+in the HTML and JSON reports too. Other devices keep their plain name.
+
 ## JSON reports: `--json`
 
 `--json` also writes `report.json`, next to `index.html`.
