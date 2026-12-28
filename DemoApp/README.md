@@ -1,7 +1,7 @@
 # The demo shop
 
 A small, made-up grocery shop. Its test results are the sample report on the
-[demo site](https://xctesthtmlreport.github.io/XCTestHTMLReport/).
+[demo site](https://xctesthtmlreport.github.io/XCTestHTMLReport/report/).
 
 The app and its tests exist only for that report. `swift test` reads none of
 this: its fixtures come from `XCTestHTMLReportSampleApp`, so you can change the
