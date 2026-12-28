@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- The start page of the demo site. scripts/assemble_site.py copies it to the
+     site root, and leaves out the parts between "clip" and "/clip" when the
+     site has no clip. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XCTestHTMLReport: read Xcode test results in any browser</title>
+<meta name="description" content="Turn an Xcode test result into one web page that opens in any browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://xctesthtmlreport.github.io/XCTestHTMLReport/">
+<meta property="og:title" content="Read Xcode test results in any browser">
+<meta property="og:description" content="Turn an Xcode test result into one web page that opens in any browser.">
+<!-- clip -->
+<meta property="og:image" content="https://xctesthtmlreport.github.io/XCTestHTMLReport/media/report-light.png">
+<meta property="og:image:alt" content="A test report in a browser: a chart of the results, the failed test and the list of tests">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /clip -->
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mute:#555;--line:#d9d9de;--soft:#f5f5f7;--link:#1163cc}
+@media(prefers-color-scheme:dark){:root{--bg:#161618;--fg:#f2f2f4;--mute:#b0b0b6;--line:#3a3a3e;--soft:#222225;--link:#7db4ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:60rem;margin:auto;padding:2.5rem 1rem 4rem}
+h1{font-size:clamp(1.8rem,5vw,2.9rem);line-height:1.12;letter-spacing:-.02em;margin:0 0 .8rem;max-width:20ch}
+h2{font-size:1.3rem;margin:3rem 0 .6rem}
+p{max-width:42rem;margin:.5rem 0}
+a{color:var(--link)}
+.mute{color:var(--mute)}
+.go{display:flex;flex-wrap:wrap;gap:.7rem;margin:1.4rem 0 1.8rem}
+.go a{padding:.65rem 1.1rem;border-radius:9px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--fg)}
+.go a.first{background:#1163cc;border-color:#1163cc;color:#fff}
+video{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:12px}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:.9rem 1rem;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body><main>
+<h1>Read Xcode test results in any browser</h1>
+<p>Xcode saves a test run as an <code>.xcresult</code> bundle, which you need Xcode to open. <code>xchtmlreport</code> is a command-line tool that turns it into a web page with the tests, failures, screenshots, recordings and logs.</p>
+<div class="go"><a class="first" href="report/">Open a sample report</a><a href="#try">Try it on your tests</a></div>
+<!-- clip -->
+<video src="media/demo.mp4" poster="media/report-light.png" width="1280" height="800" controls muted playsinline preload="none" aria-label="A short tour of the sample report: open a failure, play its screen recording, show only the failed tests, dark mode"></video>
+<p class="mute">A short tour of the sample report, without sound.</p>
+<!-- /clip -->
+
+<h2 id="try">Try it on your tests</h2>
+<p>You need a Mac with Xcode to make the report, and only a browser to read it. Use your own project, scheme and simulator:</p>
+<pre tabindex="0">brew install xctesthtmlreport
+
+xcodebuild test -project MyApp.xcodeproj -scheme MyApp \
+  -destination 'platform=iOS Simulator,name=&lt;a simulator you have&gt;' \
+  -resultBundlePath TestResults.xcresult
+
+xchtmlreport -i TestResults.xcresult
+open index.html</pre>
+<!-- Take the next line out once Homebrew installs 4.0.1 or later. -->
+<p>Homebrew may still install 3.0.0, whose report looks older than the one here: <a href="https://github.com/XCTestHTMLReport/XCTestHTMLReport#installation">how to get 4.0.1</a>.</p>
+<p><code>xcodebuild</code> stops if <code>TestResults.xcresult</code> already exists, so delete the old one before the next run.</p>
+<p><code>-i</code> puts everything, pictures and recordings included, into one file that you can send to anyone.</p>
+<p>Your test results stay on your machine: the tool uploads nothing and needs no account.</p>
+
+<h2>On GitHub Actions</h2>
+<p><a href="https://github.com/XCTestHTMLReport/XCTestHTMLReport/blob/main/docs/github-actions.md">Copy a workflow</a> that runs your tests and keeps the report with the run, also when tests fail.</p>
+
+<h2>More</h2>
+<p><a href="https://github.com/XCTestHTMLReport/XCTestHTMLReport#readme">Documentation and source code</a> · <a href="v/">Sample reports of released versions</a></p>
+</main></body></html>

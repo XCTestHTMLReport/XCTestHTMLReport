@@ -14,10 +14,10 @@ on:
     inputs:
       render-ref:
         description: >-
-          Ref whose source is rendered into the site root. Callers must pass
+          Ref whose source is rendered into `/report/`. Callers must pass
           `main`. A called workflow inherits the CALLER's event context, so a
-          release run would otherwise rebuild `/` from the tag and roll the
-          demo back until the next merge.
+          release run would otherwise rebuild `/report/` from the tag and roll
+          the demo back until the next merge.
         type: string
         required: true
 
@@ -115,7 +115,24 @@ jobs:
           -o _site \
           DemoApp/DemoResults.xcresult
 
-    # Removes the store's .git, generates the version listing, and refuses to
+    # For the case that recording fails below: the site then keeps the clip and
+    # pictures it has. All or none, and without them the start page has no clip.
+    # No --retry: the curl of macOS then exits 0 on a 404
+    # (docs/learnings/curl-retry-hides-a-404.md).
+    - name: Fetch the clip and the pictures of the live site
+      run: |
+        mkdir _site/media
+        for name in demo.mp4 demo.gif report-light.png report-dark.png report-phone.png; do
+          if ! curl -fsS --connect-timeout 10 --max-time 60 -o "_site/media/$name" \
+            "https://xctesthtmlreport.github.io/XCTestHTMLReport/media/$name"; then
+            echo "::notice::Could not fetch $name from the live site, so without a new recording the start page has no clip."
+            rm -rf _site/media
+            break
+          fi
+        done
+
+    # Moves the report to report/, puts the start page at the root, removes the
+    # store's .git, generates the version listing, and refuses to
     # continue if the assembled tree does not match versions.json. deploy-pages
     # replaces the entire site, so publishing a truncated tree would delete
     # released versions in a run that still reported success.
@@ -132,39 +149,48 @@ jobs:
       with:
         path: _site
 
-  # Records the clip and the pictures from the report rendered above, and adds
-  # them to the site as /media/. A job of its own because it needs a browser,
-  # which installs faster on Linux, and because it may fail: the report is then
-  # published without them. The run still ends red, with the reason below.
+    # What the record job films.
+    - name: Upload the report
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sample-report
+        path: _site/report/index.html
+        if-no-files-found: error
+        retention-days: 1
+
+  # Records the clip and the pictures from the report rendered above. A job of
+  # its own because it needs a browser, which installs faster on Linux, and
+  # because it may fail: the site is then published with the clip it had. The run
+  # still ends red, with the reason below. It runs npm packages, so it gets the
+  # report alone and hands over the recorded files alone.
   record:
     needs: build
     runs-on: ubuntu-latest
-    # About a minute in practice. The deployment waits for this job. The steps
-    # that could hang have limits of their own, because a step that runs out of
-    # time fails the run, while a job that does only counts as cancelled.
-    timeout-minutes: 20
+    # About a minute in practice. The deployment waits for this job. A step that
+    # runs out of time fails the job, while a job that does counts as cancelled.
+    # So every step has a limit, and together they end before the job's
+    # (scripts/test_assemble_site.py checks that).
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 2
       with:
         ref: ${{ inputs.render-ref || github.sha }}
         persist-credentials: false
 
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      timeout-minutes: 3
       with:
         node-version: 26
         cache: npm
         cache-dependency-path: visual/package-lock.json
 
-    - name: Download the assembled site
+    - name: Download the report
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 2
       with:
-        name: github-pages
-        path: ${{ runner.temp }}/pages
-
-    - name: Unpack the site
-      run: |
-        mkdir _site
-        tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C _site
+        name: sample-report
+        path: report
 
     - name: Install
       timeout-minutes: 8
@@ -177,27 +203,75 @@ jobs:
     - name: Record the clip and the pictures
       timeout-minutes: 5
       working-directory: visual
-      run: npm run record -- ../_site/index.html ../_site/media
+      run: npm run record -- ../report/index.html ../media
 
-    - name: Assemble and verify the site with the clip
-      run: python3 scripts/assemble_site.py _site --with-clip
-
-    - name: Upload Pages artifact
-      uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+    - name: Upload the clip and the pictures
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      timeout-minutes: 2
       with:
-        name: github-pages-with-clip
-        path: _site
+        name: demo-media
+        path: media
+        if-no-files-found: error
+        retention-days: 1
 
     # A re-run would deploy the same commit again, which Pages ignores.
     - name: Say what is published instead
       if: failure()
+      timeout-minutes: 1
       run: |
-        echo "::error title=No clip on the demo site::Recording failed, so the report is published without the clip and pictures. Fix the cause and merge it; re-running this run does not change the site."
+        echo "::error title=No new clip on the demo site::Recording failed, so the site keeps the clip and pictures it had, or has none if the build job could not fetch them. Fix the cause and merge it; re-running this run does not change the site."
+
+  # Puts the recorded files on the site that the build job assembled.
+  add-clip:
+    needs: [build, record]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      timeout-minutes: 2
+      with:
+        ref: ${{ inputs.render-ref || github.sha }}
+        persist-credentials: false
+        sparse-checkout: |
+          scripts
+          site
+
+    - name: Download the assembled site
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 2
+      with:
+        name: github-pages
+        path: ${{ runner.temp }}/pages
+
+    - name: Unpack the site without its earlier clip
+      timeout-minutes: 1
+      run: |
+        mkdir _site
+        tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C _site
+        rm -rf _site/media
+
+    - name: Download the clip and the pictures
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 2
+      with:
+        name: demo-media
+        path: _site/media
+
+    - name: Assemble and verify the site with the clip
+      timeout-minutes: 1
+      run: python3 scripts/assemble_site.py _site --with-clip
+
+    - name: Upload Pages artifact
+      uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      timeout-minutes: 3
+      with:
+        name: github-pages-with-clip
+        path: _site
 
   # Split out so the macOS runner is released before the deploy waits on
   # Pages, and because deploy-pages needs write scopes the build has no use for.
   deploy:
-    needs: [build, record]
+    needs: [build, record, add-clip]
     # Also when recording failed, but never without a checked site.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
@@ -214,7 +288,7 @@ jobs:
       id: deployment
       uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       with:
-        artifact_name: ${{ needs.record.result == 'success' && 'github-pages-with-clip' || 'github-pages' }}
+        artifact_name: ${{ needs.add-clip.result == 'success' && 'github-pages-with-clip' || 'github-pages' }}
 
   # deploy-pages names the Pages deployment after GITHUB_SHA. A second deploy
   # under a commit that was already deployed reports success but leaves the
@@ -229,12 +303,13 @@ jobs:
   # The CDN ignores query strings and serves versions.json with max-age=600,
   # so a changed manifest becomes visible only once Pages purges it. The
   # script retries for 720 s. Each fetch, connect and TLS included, is cut off
-  # at a 20 s wall-clock deadline, so the slowest path ends by about 740 s.
+  # at a 20 s wall-clock deadline, so the slowest path, with a
+  # check for the report and one for the clip, ends by about 780 s.
   # Fifteen minutes leaves room for checkout and start-up, so the job is never
   # killed before it prints why it failed.
   # scripts/test_verify_live_site.py holds this number to that budget.
   verify:
-    needs: [build, record, deploy]
+    needs: [build, add-clip, deploy]
     # Without a condition a failed recording would skip this job.
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
@@ -250,5 +325,5 @@ jobs:
       env:
         PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         VERSIONS: ${{ needs.build.outputs.versions }}
-        CLIP: ${{ needs.record.result == 'success' && 'media/demo.mp4' || '' }}
-      run: python3 scripts/verify_live_site.py "$PAGE_URL" "$VERSIONS" ${CLIP:+"$CLIP"}
+        CLIP: ${{ needs.add-clip.result == 'success' && 'media/demo.mp4' || '' }}
+      run: python3 scripts/verify_live_site.py "$PAGE_URL" "$VERSIONS" report/ ${CLIP:+"$CLIP"}

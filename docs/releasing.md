@@ -86,6 +86,8 @@ Two things about those package managers and the tag scheme:
    the expected one only when `publish-version` passed and `verify` alone
    failed with `live site declares [<the previous versions>]`. Any other
    `verify` error, such as `could not read …/versions.json`, is a real fault.
+   A red `record` or `add-clip` job is neither: it costs only a new clip on the
+   start page and changes nothing about the release.
    In the expected case the version is in the `pages-site` store, and
    `/v/<version>/` goes live with the first Demo Site deploy of a *new* commit
    on `main` that starts after `publish-version` finished. A dispatched run on
