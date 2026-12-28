@@ -20,7 +20,8 @@ extension LegacyResultReader {
         var losses = LegacyLosses()
         if let id = result.testsRef?.id,
            let plan = file.getTestPlanRunSummaries(
-               id: id, inspect: { losses = LegacyLosses.inPlan($0) }
+               id: id, logReference: result.logRef?.id,
+               inspect: { losses = LegacyLosses.inPlan($0) }
            ),
            !Self.lacksItsTests(plan, of: result)
         {

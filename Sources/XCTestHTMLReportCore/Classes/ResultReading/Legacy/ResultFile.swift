@@ -75,10 +75,20 @@ class ResultFile {
     /// The stored test plan, without the groups that stand for no test: see
     /// `LegacyPlaceholders`. `inspect` gets the plan as it is stored, since a
     /// group whose tests cannot be read may be taken for one without any.
+    ///
+    /// `logReference` is the action's log, for the groups the plan alone does not
+    /// explain. It is only read if there is one, and rendering needs it anyway.
+    /// If it cannot be read they stay, and rendering reports it.
     func getTestPlanRunSummaries(
-        id: String, inspect: (LegacyLosses.Object) -> Void = { _ in }
+        id: String, logReference: String? = nil,
+        inspect: (LegacyLosses.Object) -> Void = { _ in }
     ) -> ActionTestPlanRunSummaries? {
-        storedObject(id: id, inspect: inspect, preparing: LegacyPlaceholders.removed(from:))
+        lazy var log = logReference.flatMap { try? runLogDocument(reference: $0) }
+        return storedObject(id: id, inspect: inspect, preparing: { plan in
+            LegacyPlaceholders.removed(from: plan) { suite, target in
+                log?.ranNothing(suite: suite, target: target) ?? false
+            }
+        })
     }
 
     func getActionTestSummary(

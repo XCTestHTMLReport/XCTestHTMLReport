@@ -40,8 +40,18 @@ drop tests without one**: if `provideScope` does not call its function, or calls
 modern format has no trace of it.
 
 With parallel testing there is no such level. A class sits right under its
-target, raised or filtered out, and an empty suite looks just like it. Both stay
-in the report. Only an empty suite nested in another is taken out.
+target, raised or filtered out, and an empty suite looks just like it. **There
+the action's log tells them apart** (#631). The section of each class has a
+`testsPassedString`: "0 tests total, 0 passed" if nothing ran, and "0 tests
+total, 0 passed, 1 uncaught exception" if its `setUp` raised. Two traps:
+
+- The printed output in the log is no substitute. It never has the closing
+  lines of the last suite of each test process, so "Executed 0 tests, with 0
+  failures" is missing for whichever class happened to run last.
+- A class whose `setUp` crashed or exited has the bare count too. Only the
+  target's `failureSummaries` tell, so look at those first.
+
+Without a readable log both stay in the report.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by
 overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them
