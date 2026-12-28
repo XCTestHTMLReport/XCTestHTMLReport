@@ -28,7 +28,7 @@ extension ModernResultReader {
     /// `configurationParts(of:runs:)`.
     ///
     /// - Parameter iteration: The test read from `node` alone, which has the
-    ///   status and the duration.
+    ///   status and, with a single configuration, the duration.
     func addingRuns(
         _ runs: [TestActivities.TestRun],
         of node: TestNode,
@@ -36,7 +36,7 @@ extension ModernResultReader {
     ) -> ParsedIteration {
         let hasConfigurations = !Self.configurations(of: node).isEmpty
         let allParts = hasConfigurations
-            ? configurationParts(of: node, runs: runs) : argumentParts(of: node, runs: runs).all
+            ? configurationParts(of: node, runs: runs) : argumentParts(of: node, runs: runs)
         let parts = allParts.map { part in
             var joined = joiningFailureMessages(
                 part.messages, into: part.activities, status: part.status
@@ -59,7 +59,8 @@ extension ModernResultReader {
         return ParsedIteration(
             iterationNumber: iteration.iterationNumber,
             status: iteration.status,
-            duration: iteration.duration,
+            // The test's own is the average of its configurations.
+            duration: Self.configurationsDuration(of: node) ?? iteration.duration,
             activities: parts.flatMap(\.activities),
             steps: parts.flatMap(\.steps)
         )
@@ -108,12 +109,6 @@ extension ModernResultReader {
         let knownIssues: [String]
     }
 
-    /// The nodes that hold what a test did in each configuration of its test
-    /// plan. A bundle with a single configuration has none.
-    static func configurations(of node: TestNode) -> [TestNode] {
-        (node.children ?? []).filter { $0.nodeType == "Test Plan Configuration" }
-    }
-
     private static func withoutFailureFlag(_ activity: ParsedActivity) -> ParsedActivity {
         ParsedActivity(
             title: activity.title,
@@ -128,51 +123,29 @@ extension ModernResultReader {
     /// The parts of each configuration, one configuration after the other, as
     /// the legacy reader has them.
     ///
-    /// The row is one test's, not one per configuration. So it has the steps of
-    /// the test's first run, and of each other run that failed or was skipped.
+    /// The row is one test's, not one per configuration, so it has the steps of
+    /// every run (#620).
     private func configurationParts(
         of node: TestNode, runs: [TestActivities.TestRun]
     ) -> [ArgumentPart] {
-        let configurations = Self.configurations(of: node)
-        let parts = configurations.flatMap { configuration -> [ArgumentPart] in
-            let own = runs.enumerated().filter {
-                $0.element.testPlanConfiguration?.configurationId == configuration.nodeIdentifier
+        let (byConfiguration, others) = Self.runs(runs, by: Self.configurations(of: node))
+        var parts: [ArgumentPart] = []
+        // Should some runs be of no known configuration, they are of one without
+        // runs. Failures are looked for in all of those, so none is listed twice.
+        var failures: [FailureMessage] = []
+        for (configuration, own) in byConfiguration {
+            let ownParts = argumentParts(of: configuration, runs: own)
+            if own.isEmpty, !others.isEmpty, Self.status(configuration.result) == .failed {
+                failures += ownParts.flatMap(\.messages)
+            } else {
+                parts += ownParts
             }
-            let parts = argumentParts(of: configuration, runs: own.map(\.element))
-            return zip(own, parts.placed).compactMap { run, part in
-                part.flatMap { run.offset == 0 || hasReason($0) ? $0 : nil }
-            } + [parts.rest]
         }
-        // Should the first run be of no known configuration, its steps stay.
-        guard
-            let first = runs.first,
-            !configurations.contains(where: {
-                $0.nodeIdentifier == first.testPlanConfiguration?.configurationId
-            })
-        else {
-            return parts
-        }
-        return [ArgumentPart(
-            status: Self.status(node.result), messages: [], activities: first.activities ?? []
-        )] + parts
-    }
-
-    /// Whether a run says why it failed or was skipped.
-    private func hasReason(_ part: ArgumentPart) -> Bool {
-        part.status == .failed || part.status == .skipped
-            || !failureTitles(in: part.activities).isEmpty
-    }
-
-    /// The part of each run, in the order of the runs, `nil` where it cannot be
-    /// told. All of those share the last part, so that nothing is lost and no
-    /// failure is listed twice.
-    private struct ArgumentParts {
-        let placed: [ArgumentPart?]
-        let rest: ArgumentPart
-
-        var all: [ArgumentPart] {
-            placed.compactMap { $0 } + [rest]
-        }
+        return others.isEmpty ? parts : parts + [ArgumentPart(
+            status: Self.status(node.result),
+            messages: failures,
+            activities: others.flatMap { $0.activities ?? [] }
+        )]
     }
 
     /// The runs as both documents have them.
@@ -386,10 +359,14 @@ extension ModernResultReader {
         )
     }
 
+    /// The part of each run, in the order of the runs, where it can be told. All
+    /// others share the last part, so that nothing is lost and no failure is
+    /// listed twice.
+    ///
     /// - Parameter node: A parameterized test, or a configuration of any test.
     private func argumentParts(
         of node: TestNode, runs: [TestActivities.TestRun]
-    ) -> ArgumentParts {
+    ) -> [ArgumentPart] {
         let children = node.children ?? []
         let own = runsByArgument(runs, of: node)
         var pending = own.executions
@@ -415,7 +392,7 @@ extension ModernResultReader {
                 .filter { $0.1 == nil }
                 .flatMap { $0.0.activities ?? [] }
         )
-        return ArgumentParts(placed: parts, rest: rest)
+        return parts.compactMap { $0 } + [rest]
     }
 
     /// Finds the execution each run is, among those of its argument.

@@ -47,8 +47,27 @@ struct ModernResultReader: ResultReader {
     /// the sample app gained a parameterized `@Test` it is also exercised by
     /// the `TestResults` fixture: one child node per argument set, whose
     /// `name` is the argument's value.
+    ///
+    /// Each configuration of a test plan lists them again. One that all of
+    /// them have is one argument.
     static func arguments(of node: TestNode) -> [String] {
-        (node.children ?? [])
+        let configurations = configurations(of: node)
+        guard configurations.isEmpty else {
+            var names: [String] = []
+            var counts: [String: Int] = [:]
+            for configuration in configurations {
+                var ownCounts: [String: Int] = [:]
+                for name in arguments(of: configuration) {
+                    ownCounts[name, default: 0] += 1
+                    if ownCounts[name, default: 0] > counts[name, default: 0] {
+                        counts[name, default: 0] += 1
+                        names.append(name)
+                    }
+                }
+            }
+            return names
+        }
+        return (node.children ?? [])
             .filter { $0.nodeType == "Arguments" }
             .compactMap(\.name)
     }
@@ -63,11 +82,7 @@ struct ModernResultReader: ResultReader {
     static func argumentsDuration(of node: TestNode) -> TimeInterval? {
         let durations = (node.children ?? [])
             .filter { $0.nodeType == "Arguments" }
-            .flatMap { argument -> [TestNode] in
-                let repetitions = (argument.children ?? [])
-                    .filter { $0.nodeType == "Repetition" }
-                return repetitions.isEmpty ? [argument] : repetitions
-            }
+            .flatMap(runNodes)
             .compactMap(\.durationInSeconds)
         return durations.isEmpty ? nil : durations.reduce(0, +)
     }
@@ -224,8 +239,13 @@ struct ModernResultReader: ResultReader {
         let identifier = node.nodeIdentifier ?? ""
         let argumentSets = Self.arguments(of: node)
 
+        let configurations = Self.configurations(of: node)
+
         let iterations: [ParsedIteration]
-        if repetitions.isEmpty, !argumentSets.isEmpty || !Self.configurations(of: node).isEmpty {
+        if Self.listsAttempts(configurations) {
+            iterations = attempts(in: configurations, runs: runs, of: identifier)
+        } else if repetitions.isEmpty, !argumentSets.isEmpty || !configurations.isEmpty {
+            reportMissingRuns(of: configurations, in: runs, of: identifier)
             iterations = [addingRuns(
                 runs ?? [],
                 of: node,
@@ -238,17 +258,7 @@ struct ModernResultReader: ResultReader {
                 nodes: activities(in: runs, for: identifier, iteration: nil)
             )]
         } else {
-            // The parent node's own `result` summarises the retries and is not
-            // the legacy status: a test that failed then passed reports
-            // "Passed" here while legacy reports mixed. Derive from children.
-            let runIndices = runIndices(of: repetitions, in: runs ?? [])
-            iterations = repetitions.enumerated().map { index, repetition in
-                parseIteration(
-                    repetition,
-                    number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
-                    nodes: activities(in: runs, for: identifier, iteration: runIndices[index])
-                )
-            }
+            iterations = attempts(repetitions, in: runs, of: identifier)
         }
 
         return ParsedTestCase(
@@ -271,14 +281,45 @@ struct ModernResultReader: ResultReader {
             // Either way this is how many times the test ran — the number
             // legacy recovers from its sibling entries. See
             // `ParsedTestCase.executionCount`.
-            executionCount: max(repetitions.count, argumentSets.count, 1),
-            iterations: iterations
+            //
+            // Several configurations are counted run by run, so an argument
+            // that was repeated in one counts each time, as on legacy.
+            executionCount: configurations.isEmpty
+                ? max(repetitions.count, argumentSets.count, 1)
+                : configurations.reduce(0) { $0 + Self.runNodes(of: $1).count },
+            iterations: iterations,
+            configurationCount: max(configurations.count, 1)
         )
+    }
+
+    /// One iteration for each repetition of a test without arguments.
+    ///
+    /// The parent node's own `result` summarises the retries and is not the
+    /// legacy status: a test that failed then passed reports "Passed" there
+    /// while legacy reports mixed. So the status is derived from these.
+    func attempts(
+        _ repetitions: [TestNode],
+        in runs: [TestActivities.TestRun]?,
+        of identifier: String,
+        configuration: ParsedConfiguration? = nil
+    ) -> [ParsedIteration] {
+        let runIndices = runIndices(of: repetitions, in: runs ?? [])
+        return repetitions.enumerated().map { index, repetition in
+            parseIteration(
+                repetition,
+                number: repetition.nodeIdentifier.flatMap(Int.init) ?? (index + 1),
+                nodes: activities(in: runs, for: identifier, iteration: runIndices[index]),
+                configuration: configuration
+            )
+        }
     }
 
     /// One execution of a test: the test node itself, or one `Repetition`.
     func parseIteration(
-        _ node: TestNode, number: Int?, nodes: [ActivityNode]
+        _ node: TestNode,
+        number: Int?,
+        nodes: [ActivityNode],
+        configuration: ParsedConfiguration? = nil
     ) -> ParsedIteration {
         let status = Self.status(node.result)
         let messages = failureMessages(of: node)
@@ -291,7 +332,8 @@ struct ModernResultReader: ResultReader {
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status
             )),
-            isFromRetryRun: Self.isFromRetryRun(node)
+            isFromRetryRun: Self.isFromRetryRun(node),
+            configuration: configuration
         )
     }
 

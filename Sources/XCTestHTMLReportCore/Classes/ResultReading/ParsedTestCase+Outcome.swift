@@ -27,7 +27,8 @@ extension ParsedTestCase {
     /// Xcode's rule for a single run (#592): any failed attempt fails the
     /// test, unless the run used `-retry-tests-on-failure` and a later attempt
     /// passed. Each argument set of a parameterized test is retried on its
-    /// own, so each is judged on its own.
+    /// own, so each is judged on its own. So is each configuration of a test
+    /// plan.
     ///
     /// A merged bundle lists the attempts of several runs together, not in run
     /// order. The rule holds for each of those runs, and an attempt says which
@@ -35,10 +36,17 @@ extension ParsedTestCase {
     /// substitute there: it changes with the order of the merge, and can say
     /// passed when one of the runs failed.
     var standingFailures: Set<Int> {
-        let attemptsByArguments = Dictionary(grouping: iterations.indices) {
-            iterations[$0].argumentsID
+        struct Key: Hashable {
+            let argumentsID: String?
+            let configuration: Int?
         }
-        return Set(attemptsByArguments.values.flatMap { attempts -> [Int] in
+        let attemptsByKey = Dictionary(grouping: iterations.indices) {
+            Key(
+                argumentsID: iterations[$0].argumentsID,
+                configuration: iterations[$0].configuration?.index
+            )
+        }
+        return Set(attemptsByKey.values.flatMap { attempts -> [Int] in
             let failures = attempts.filter { iterations[$0].status == .failed }
             return failures.filter { !iterations[$0].isFromRetryRun }
                 + unrescuedFailures(among: attempts.filter { iterations[$0].isFromRetryRun })

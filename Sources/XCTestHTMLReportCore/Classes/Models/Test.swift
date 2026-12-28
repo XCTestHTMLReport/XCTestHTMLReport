@@ -248,6 +248,11 @@ struct TestCase: Test {
     /// `iterations.count`, since an iteration is an execution with a row.
     let executionCount: Int
 
+    /// See `ParsedTestCase.configurationCount`.
+    let configurationCount: Int
+    /// How many argument sets the reader names, 0 on legacy.
+    let argumentCount: Int
+
     /// The executions the tree draws no row for. Non-zero on one shape any
     /// fixture produces: an unrepeated parameterized `@Test(arguments:)`,
     /// whose argument executions are one row on both backends. A repeated test
@@ -277,6 +282,8 @@ struct TestCase: Test {
 
         Logger.substep("Initializing TestCase \(identifier)")
 
+        configurationCount = testCase.configurationCount
+        argumentCount = testCase.arguments.count
         executionCount = max(testCase.executionCount, testCase.iterations.count)
 
         // The reader already merged repetitions into ordered iterations, so
@@ -315,14 +322,17 @@ extension TestCase {
     /// Rendered markup, and the element goes with it: an empty `<span>` on
     /// every unparameterized row would be a tag per test to say nothing.
     /// Nothing here needs escaping — a count and a fixed word.
+    ///
+    /// A test that ran in several configurations of its test plan says so too,
+    /// because its row holds the steps of them all.
     private var executionNote: String {
-        let undrawn = undrawnExecutions
-        guard undrawn > 0 else {
-            return ""
-        }
-        let sets = undrawn + 1
-        return "\n            <span class=\"row-note row-arguments\">\(sets) argument"
-            + (sets == 1 ? "" : "s") + "</span>"
+        let sets = argumentCount > 0 || configurationCount > 1
+            ? argumentCount : undrawnExecutions + 1
+        let notes = [(sets, "arguments"), (configurationCount, "configurations")]
+            .filter { $0.0 > 1 }
+            .map { "\($0.0) \($0.1)" }
+        return notes.isEmpty ? "" : "\n            <span class=\"row-note row-arguments\">"
+            + notes.joined(separator: ", ") + "</span>"
     }
 
     var htmlPlaceholderValues: [String: String] {
