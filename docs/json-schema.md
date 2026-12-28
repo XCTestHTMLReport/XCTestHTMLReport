@@ -47,7 +47,7 @@ fields whose type below says "or null".
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `displayName` | string | E.g. `"iPhone 16 Pro"`. Followed by the architecture, as in `"My Mac (arm64)"`, only if the document has tests from devices with the same name and OS version but different architectures. |
+| `displayName` | string | E.g. `"iPhone 16 Pro"`. Followed by the architecture, as in `"My Mac (arm64)"`, only if the document has tests from devices with the same name and OS version but different architectures. `"Mac Catalyst"` is added in the same way, as in `"My Mac (Mac Catalyst)"`, if the document also has tests from the same Mac that are not known to have run as Mac Catalyst. |
 | `deviceIdentifier` | string | The device UDID. |
 | `modelName` | string | E.g. `"iPhone 16 Pro"`. |
 | `operatingSystemVersion` | string | E.g. `"26.2"`. |

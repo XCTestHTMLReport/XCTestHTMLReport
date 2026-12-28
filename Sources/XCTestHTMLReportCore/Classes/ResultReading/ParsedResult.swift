@@ -65,19 +65,24 @@ public struct ParsedDestination {
     /// What the tests ran as, which need not be what the device is: `x86_64`
     /// under Rosetta. `nil` or empty if the bundle does not say.
     public let architecture: String?
+    /// Whether the tests ran as Mac Catalyst for certain. `false` if the bundle
+    /// does not say: see `TestLaunch.isMacCatalyst`.
+    public let isMacCatalyst: Bool
 
     init(
         displayName: String,
         deviceIdentifier: String,
         modelName: String,
         operatingSystemVersion: String,
-        architecture: String? = nil
+        architecture: String? = nil,
+        isMacCatalyst: Bool = false
     ) {
         self.displayName = displayName
         self.deviceIdentifier = deviceIdentifier
         self.modelName = modelName
         self.operatingSystemVersion = operatingSystemVersion
         self.architecture = architecture
+        self.isMacCatalyst = isMacCatalyst
     }
 }
 

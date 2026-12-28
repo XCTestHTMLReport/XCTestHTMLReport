@@ -3,13 +3,15 @@
 //  XCTestHTMLReportCore
 //
 //  One Mac can be tested as arm64 and as x86_64, and a simulator too where it
-//  still runs under Rosetta. Those are two devices with one name (#635).
+//  still runs under Rosetta. Those are two devices with one name (#635). So is
+//  a Mac tested as macOS and as Mac Catalyst (#682).
 //
 
 import Foundation
 
 /// What the report calls its devices: the name in the bundle, followed by the
-/// architecture where devices of the same name and OS version differ in it.
+/// architecture where devices of the same name and OS version differ in it, and
+/// by "Mac Catalyst" where that is all that differs.
 ///
 /// Needs the devices of every bundle in the report, so it can only be made once
 /// all of them are read.
@@ -21,29 +23,50 @@ struct DeviceNames {
         let osVersion: String
     }
 
-    private let architectures: [Label: Set<String>]
+    /// What the tests ran as on a device.
+    struct Platform: Hashable {
+        let architecture: String?
+        /// `false` if the bundle does not say, so a name without "Mac Catalyst"
+        /// must not claim that it was macOS.
+        let isMacCatalyst: Bool
+
+        fileprivate var knownArchitecture: String? {
+            architecture?.isEmpty == true ? nil : architecture
+        }
+    }
+
+    private let platforms: [Label: Set<Platform>]
 
     /// A run without tests does not count. For a build merged with a test run,
     /// only the modern reader has one.
     init(of runs: [ParsedRun]) {
-        architectures = runs.filter(\.hasTests).reduce(into: [:]) { result, run in
+        platforms = runs.filter(\.hasTests).reduce(into: [:]) { result, run in
             let device = run.destination
-            guard let architecture = device.architecture, !architecture.isEmpty else {
-                return
-            }
             let label = Label(name: device.displayName, osVersion: device.operatingSystemVersion)
-            result[label, default: []].insert(architecture)
+            result[label, default: []].insert(device.platform)
         }
     }
 
-    func name(for name: String, osVersion: String, architecture: String?) -> String {
-        guard
-            let architecture, !architecture.isEmpty,
-            let all = architectures[Label(name: name, osVersion: osVersion)], all.count > 1
-        else {
-            return name
+    func name(for name: String, osVersion: String, platform: Platform) -> String {
+        let all = platforms[Label(name: name, osVersion: osVersion)] ?? []
+        var additions: [String] = []
+        if let own = platform.knownArchitecture,
+           Set(all.compactMap(\.knownArchitecture)).count > 1
+        {
+            additions.append(own)
         }
-        return "\(name) (\(architecture))"
+        if platform.isMacCatalyst, all.contains(where: {
+            !$0.isMacCatalyst && $0.knownArchitecture == platform.knownArchitecture
+        }) {
+            additions.append("Mac Catalyst")
+        }
+        return additions.isEmpty ? name : "\(name) (\(additions.joined(separator: ", ")))"
+    }
+}
+
+private extension ParsedDestination {
+    var platform: DeviceNames.Platform {
+        .init(architecture: architecture, isMacCatalyst: isMacCatalyst)
     }
 }
 
@@ -52,7 +75,10 @@ extension Run {
         var run = self
         let device = runDestination.targetDevice
         run.runDestination.name = names.name(
-            for: runDestination.name, osVersion: device.osVersion, architecture: device.architecture
+            for: runDestination.name, osVersion: device.osVersion,
+            platform: .init(
+                architecture: device.architecture, isMacCatalyst: device.isMacCatalyst
+            )
         )
         return run
     }
@@ -69,7 +95,7 @@ extension ParsedRun {
     func renamingDevice(with names: DeviceNames) -> ParsedRun {
         let name = names.name(
             for: destination.displayName, osVersion: destination.operatingSystemVersion,
-            architecture: destination.architecture
+            platform: destination.platform
         )
         return ParsedRun(
             destination: ParsedDestination(
@@ -77,7 +103,8 @@ extension ParsedRun {
                 deviceIdentifier: destination.deviceIdentifier,
                 modelName: destination.modelName,
                 operatingSystemVersion: destination.operatingSystemVersion,
-                architecture: destination.architecture
+                architecture: destination.architecture,
+                isMacCatalyst: destination.isMacCatalyst
             ),
             logReference: logReference,
             testables: testables

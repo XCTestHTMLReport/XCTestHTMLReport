@@ -128,6 +128,15 @@ class ResultFile {
         return spans
     }
 
+    /// Whether the log of an action says that its tests ran as Mac Catalyst.
+    ///
+    /// One target is enough, as an action has one destination. No fault when the
+    /// log cannot be read, for the same reason as in `actionSpans`.
+    func ranAsMacCatalyst(logReference: String?) -> Bool {
+        logReference.flatMap { try? runLogDocument(reference: $0) }?
+            .root.launches.contains(where: \.isMacCatalyst) ?? false
+    }
+
     /// Notes the size the bundle states for a payload with one attachment, and
     /// says whether that attachment is empty. If all that share the payload are,
     /// exporting it writes an empty file, which is then no failure (#638). Call
