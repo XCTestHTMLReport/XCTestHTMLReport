@@ -6,6 +6,9 @@
 //  and all other white space as it is. Nodes that get the same name so are in the
 //  order in which their arguments first ran.
 //
+//  It also cuts a name after 256 characters, so longer descriptions that begin
+//  alike share one too (#670).
+//
 //  All runs fail with the same text, unless a test says otherwise. The number of
 //  a run stands for the line it really failed on.
 //
@@ -84,6 +87,114 @@ final class WhitespaceArgumentTests: XCTestCase {
         )
     }
 
+    /// A space and a combining mark are one character, a line feed and a mark two.
+    func testARunThatIsMissingWithAMarkAfterALineFeed() throws {
+        let titles = try titles(
+            nodes: [Node("a \u{301}b", [1]), Node("a \u{301}b", [2]), Node("q", [3])],
+            runs: [Run("a\n\u{301}b", 1), Run("q", 3)]
+        )
+        XCTAssertEqual(
+            titles, ["1", "F.swift:1: boom", "3", "F.swift:3: boom", "F.swift:2: boom"]
+        )
+    }
+
+    // MARK: Names that are cut
+
+    /// The nodes with the same name are in the order of the first runs.
+    func testLongDescriptionsThatBeginAlike() throws {
+        let start = String(repeating: "x", count: 256)
+        try assertLines(
+            nodes: [Node("q", [4]), Node(start, [1]), Node(start, [2]), Node(start, [3])],
+            runs: [Run(start + "a", 1), Run(start + "b", 2), Run(start, 3), Run("q", 4)]
+        )
+    }
+
+    /// The name alone tells these apart.
+    func testLongDescriptionsThatBeginDifferently() throws {
+        try assertLines(
+            nodes: ["r", "q", "p"].enumerated().map {
+                Node(String(repeating: $1, count: 256), [3 - $0])
+            },
+            runs: ["p", "q", "r"].enumerated().map {
+                Run(String(repeating: $1, count: 300), $0 + 1)
+            }
+        )
+    }
+
+    /// The descriptions of all values are joined before the name is cut.
+    func testSeveralValuesThatAreLongTogether() throws {
+        let first = String(repeating: "x", count: 200)
+        let second = String(repeating: "y", count: 54)
+        try assertLines(
+            nodes: [
+                Node("b\(first), \(second.dropLast())", [3]),
+                Node("\(first), \(second)", [1]), Node("\(first), \(second)", [2]),
+            ],
+            runs: [
+                Run([first, second + "1"], 1), Run([first, second + "2"], 2),
+                Run(["b" + first, second + "1"], 3),
+            ]
+        )
+    }
+
+    /// The name is cut before a line feed becomes a space, and `\r\n` is one of
+    /// the 256 characters, as is an emoji of several scalars.
+    func testTheNameIsCutByCharacters() throws {
+        let start = String(repeating: "x", count: 255)
+        try assertLines(
+            nodes: [
+                Node(start + "👨‍👩‍👧", [4]), Node(start + "e\u{301}", [3]), Node(start + " ", [2]),
+                Node(start + "\r ", [1]),
+            ],
+            runs: [
+                Run(start + "\r\nyy", 1), Run(start + "\nyy", 2), Run(start + "e\u{301}yy", 3),
+                Run(start + "👨‍👩‍👧yy", 4),
+            ]
+        )
+    }
+
+    /// Another version of the tool may not cut them.
+    func testLongNamesThatAreNotCutStillMatch() throws {
+        let start = String(repeating: "x", count: 256)
+        try assertLines(
+            nodes: [Node(start + "  b", [2]), Node(start + " a", [1])],
+            runs: [Run(start + "\na", 1), Run(start + "  b", 2)]
+        )
+        // Nor write them as they are.
+        try assertLines(
+            nodes: [Node(start + " b", [2]), Node(start + " a", [1])],
+            runs: [Run(start + "  a", 1), Run(start + "  b", 2)]
+        )
+    }
+
+    /// The first 256 characters of the one run are the name of the node whose run
+    /// is missing.
+    func testARunThatIsMissingWithLongNamesThatAreNotCut() throws {
+        let start = String(repeating: "x", count: 256)
+        let titles = try titles(
+            nodes: [Node(start, [1]), Node(start + " b", [2])], runs: [Run(start + "  b", 2)]
+        )
+        XCTAssertEqual(titles, ["2", "F.swift:2: boom", "F.swift:1: boom"])
+    }
+
+    /// Whose lines are whose is not certain then, so none of them is placed. The
+    /// other arguments keep their own, and no failure gets lost.
+    func testARunWithALongDescriptionThatIsMissing() throws {
+        let start = String(repeating: "x", count: 256)
+        let other = String(repeating: "y", count: 256)
+        let titles = try titles(
+            nodes: [
+                Node(start, [1]), Node(start, [2]), Node(start, [3]), Node(other, [4]),
+                Node("q", [5]),
+            ],
+            runs: [Run(start + "a", 1), Run(start + "b", 2), Run(other + "a", 4), Run("q", 5)]
+        )
+        XCTAssertEqual(titles, [
+            "4", "F.swift:4: boom", "5", "F.swift:5: boom", "1", "2",
+            "F.swift:1: boom", "F.swift:2: boom", "F.swift:3: boom",
+        ])
+    }
+
     // MARK: Crafted documents
 
     private typealias JSON = [String: Any]
@@ -124,19 +235,23 @@ final class WhitespaceArgumentTests: XCTestCase {
     }
 
     private struct Run {
-        let description: String
+        let descriptions: [String]
         let line: Int
         let text: String
 
-        init(_ description: String, _ line: Int, text: String = "boom") {
-            self.description = description
+        init(_ descriptions: [String], _ line: Int, text: String = "boom") {
+            self.descriptions = descriptions
             self.line = line
             self.text = text
         }
 
+        init(_ description: String, _ line: Int, text: String = "boom") {
+            self.init([description], line, text: text)
+        }
+
         var json: JSON {
             [
-                "arguments": [["value": description]],
+                "arguments": descriptions.map { ["value": $0] },
                 "activities": [
                     ["title": "\(line)", "startTime": 1],
                     ["title": text, "startTime": 2, "isAssociatedWithFailure": true],

@@ -324,3 +324,62 @@ extension ConfigurationFailureTests {
         XCTAssertEqual(iteration.activities.map { $0.start?.timeIntervalSince1970 }, [1, 2])
     }
 }
+
+// MARK: - Arguments with a name that was cut
+
+/// Xcode cuts the name of an `Arguments` node after 256 characters (#670). What
+/// the report leaves out for a short argument it leaves out for a long one too.
+extension ConfigurationFailureTests {
+    /// Two arguments with short descriptions, and two with long ones that begin
+    /// alike.
+    private var argumentPairs: [(descriptions: [String], names: [String])] {
+        let start = String(repeating: "x", count: 256)
+        return [(["1", "2"], ["1", "2"]), ([start + "1", start + "2"], [start, start])]
+    }
+
+    /// Only the first run of the test, and those that failed, have their steps.
+    func testAPassedRunOfALongArgumentAddsNoSteps() throws {
+        for (descriptions, names) in argumentPairs {
+            func arguments(_ children: [JSON], result: String) -> [JSON] {
+                [
+                    node("Arguments", names[0], result: "Passed"),
+                    node("Arguments", names[1], children, result: result),
+                ]
+            }
+            let iteration = try read(
+                [
+                    configuration("1", arguments([], result: "Passed"), result: "Passed"),
+                    configuration("2", arguments([message("boom", line: 7)], result: "Failed")),
+                ],
+                runs: [
+                    run("1", [step("first", 1)], arguments: [descriptions[0]]),
+                    run("1", [step("second", 2)], arguments: [descriptions[1]]),
+                    run("2", [step("third", 3)], arguments: [descriptions[0]]),
+                    run(
+                        "2", [step("fourth", 4), failure("boom", 5)], arguments: [descriptions[1]]
+                    ),
+                ]
+            )
+            XCTAssertEqual(
+                describe(iteration.activities), ["first", "fourth", "! F.swift:7: boom"]
+            )
+        }
+    }
+
+    /// The report draws no expected failure of a run that had nothing else.
+    func testAnExpectedFailureOfALongArgumentIsNotReported() throws {
+        for (descriptions, names) in argumentPairs {
+            let iteration = try read(
+                [configuration("1", [
+                    node("Arguments", names[0], [message("why")], result: "Expected Failure"),
+                    node("Arguments", names[1], [message("boom", line: 7)], result: "Failed"),
+                ])],
+                runs: [
+                    run("1", [step("one", 1), known("why", 2)], arguments: [descriptions[0]]),
+                    run("1", [step("two", 3), failure("boom", 4)], arguments: [descriptions[1]]),
+                ]
+            )
+            XCTAssertEqual(describe(iteration.activities), ["one", "two", "! F.swift:7: boom"])
+        }
+    }
+}
