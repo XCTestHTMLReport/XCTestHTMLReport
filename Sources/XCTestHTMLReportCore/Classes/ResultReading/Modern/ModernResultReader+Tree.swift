@@ -51,11 +51,10 @@ extension ModernResultReader {
     /// once to place what was read. It is `nil` for a test that, once read,
     /// turns out not to have run on the device.
     ///
-    /// - Parameter macCatalyst: The IDs of the devices on which the tests ran as
-    ///   Mac Catalyst.
+    /// - Parameter macPlatforms: What the tests ran as, by the ID of the device.
     func runs(
         on devices: [TestResultsDevice],
-        _ macCatalyst: Set<String> = [],
+        _ macPlatforms: [String: MacPlatform] = [:],
         from tests: TestResultsTests,
         testCase: (TestNode) -> ParsedTestCase?
     ) -> [ParsedRun] {
@@ -67,7 +66,7 @@ extension ModernResultReader {
                     modelName: device.modelName ?? "",
                     operatingSystemVersion: device.osVersion ?? "",
                     architecture: device.architecture,
-                    isMacCatalyst: device.deviceId.map(macCatalyst.contains) ?? false
+                    macPlatform: device.deviceId.flatMap { macPlatforms[$0] }
                 ),
                 // The action log has no reference id in the new format;
                 // the payload store forwards this to `get log --type`.

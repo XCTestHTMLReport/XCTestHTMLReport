@@ -24,7 +24,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [Argument names lose their line feeds](argument-names-lose-their-line-feeds.md) — each becomes a space, all other white space stays; do not collapse it to compare
 - [Test identifiers leave out the target](test-identifiers-leave-out-the-target.md) — two targets can share one; the URL tells them apart, from Xcode 16.3 on
 - [One test node for all test plan configurations](one-test-node-for-all-configurations.md) — its duration is an average and its result a summary; the legacy format has a test per configuration
-- [Mac Catalyst looks like macOS](mac-catalyst-looks-like-macos.md) — same device, platform and SDK; only a launch variable in the log tells, and not with a host app
+- [Mac Catalyst looks like macOS](mac-catalyst-looks-like-macos.md) — same device, platform and SDK; only a launch variable in the log tells, and not with a host app: keep "unknown" apart from macOS
 - [The pinned schema writes a known issue as a failure](known-issues-look-like-failures.md) — only 0.2.0 and later tells them apart; do not infer it from 0.1.0
 - [An empty legacy group is ambiguous](an-empty-legacy-group-is-ambiguous.md) — nothing ran in a class or suite, the target crashed, a class `setUp` raised, or XCResultKit dropped what it could not decode
 - [Expected failures are not exported](expected-failures-are-not-exported.md) — their attachments are missing on purpose, and the description Xcode adds to an issue has another id; a lost payload looks the same in the manifest

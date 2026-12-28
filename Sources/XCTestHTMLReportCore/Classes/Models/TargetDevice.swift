@@ -25,7 +25,7 @@ struct TargetDevice {
     let osVersion: String
     let model: String
     let architecture: String?
-    let isMacCatalyst: Bool
+    let macPlatform: MacPlatform?
 
     init(destination: ParsedDestination, identifierPath: IdentifierPath) {
         Logger.substep("Parsing target device")
@@ -34,6 +34,6 @@ struct TargetDevice {
         osVersion = destination.operatingSystemVersion
         model = destination.modelName
         architecture = destination.architecture
-        isMacCatalyst = destination.isMacCatalyst
+        macPlatform = destination.macPlatform
     }
 }

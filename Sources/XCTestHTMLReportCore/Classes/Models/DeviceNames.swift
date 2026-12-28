@@ -11,7 +11,10 @@ import Foundation
 
 /// What the report calls its devices: the name in the bundle, followed by the
 /// architecture where devices of the same name and OS version differ in it, and
-/// by "Mac Catalyst" where that is all that differs.
+/// by "Mac Catalyst" beside the same Mac tested as macOS.
+///
+/// Beside a run that may have been either, the plain name of that one would look
+/// like macOS, so no name says anything then.
 ///
 /// Needs the devices of every bundle in the report, so it can only be made once
 /// all of them are read.
@@ -26,9 +29,8 @@ struct DeviceNames {
     /// What the tests ran as on a device.
     struct Platform: Hashable {
         let architecture: String?
-        /// `false` if the bundle does not say, so a name without "Mac Catalyst"
-        /// must not claim that it was macOS.
-        let isMacCatalyst: Bool
+        /// `nil` if the bundle does not say.
+        let mac: MacPlatform?
 
         fileprivate var knownArchitecture: String? {
             architecture?.isEmpty == true ? nil : architecture
@@ -55,9 +57,8 @@ struct DeviceNames {
         {
             additions.append(own)
         }
-        if platform.isMacCatalyst, all.contains(where: {
-            !$0.isMacCatalyst && $0.knownArchitecture == platform.knownArchitecture
-        }) {
+        let alike = all.filter { $0.knownArchitecture == platform.knownArchitecture }
+        if platform.mac == .macCatalyst, Set(alike.map(\.mac)) == [.macOS, .macCatalyst] {
             additions.append("Mac Catalyst")
         }
         return additions.isEmpty ? name : "\(name) (\(additions.joined(separator: ", ")))"
@@ -66,7 +67,7 @@ struct DeviceNames {
 
 private extension ParsedDestination {
     var platform: DeviceNames.Platform {
-        .init(architecture: architecture, isMacCatalyst: isMacCatalyst)
+        .init(architecture: architecture, mac: macPlatform)
     }
 }
 
@@ -76,9 +77,7 @@ extension Run {
         let device = runDestination.targetDevice
         run.runDestination.name = names.name(
             for: runDestination.name, osVersion: device.osVersion,
-            platform: .init(
-                architecture: device.architecture, isMacCatalyst: device.isMacCatalyst
-            )
+            platform: .init(architecture: device.architecture, mac: device.macPlatform)
         )
         return run
     }
@@ -104,7 +103,7 @@ extension ParsedRun {
                 modelName: destination.modelName,
                 operatingSystemVersion: destination.operatingSystemVersion,
                 architecture: destination.architecture,
-                isMacCatalyst: destination.isMacCatalyst
+                macPlatform: destination.macPlatform
             ),
             logReference: logReference,
             testables: testables

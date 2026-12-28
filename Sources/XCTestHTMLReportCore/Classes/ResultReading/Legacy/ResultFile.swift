@@ -128,13 +128,13 @@ class ResultFile {
         return spans
     }
 
-    /// Whether the log of an action says that its tests ran as Mac Catalyst.
-    ///
-    /// One target is enough, as an action has one destination. No fault when the
-    /// log cannot be read, for the same reason as in `actionSpans`.
-    func ranAsMacCatalyst(logReference: String?) -> Bool {
-        logReference.flatMap { try? runLogDocument(reference: $0) }?
-            .root.launches.contains(where: \.isMacCatalyst) ?? false
+    /// What the tests of an action ran as, if its log says so. No fault when the log
+    /// cannot be read, for the same reason as in `actionSpans`.
+    func macPlatform(logReference: String?) -> MacPlatform? {
+        guard let logReference, let log = try? runLogDocument(reference: logReference) else {
+            return nil
+        }
+        return MacPlatform(ofActionWith: log.root.launches)
     }
 
     /// Notes the size the bundle states for a payload with one attachment, and

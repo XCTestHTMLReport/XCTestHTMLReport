@@ -134,8 +134,8 @@ struct ModernResultReader: ResultReader {
                 readIsolated(node, testID: Self.testID(of: node, sharedIdentifiers: shared))
             }
             var cursor = read.makeIterator()
-            let macCatalyst = Self.macCatalystDevices(in: actions)
-            return ParsedResult(runs: runs(on: devices, macCatalyst, from: tests) { _ in
+            let macPlatforms = Self.macPlatforms(in: actions)
+            return ParsedResult(runs: runs(on: devices, macPlatforms, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // an empty row instead of crashing the tool.

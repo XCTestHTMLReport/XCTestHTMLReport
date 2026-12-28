@@ -7,33 +7,55 @@
 import XCTest
 @testable import XCTestHTMLReportCore
 
-final class MacCatalystTests: XCTestCase {
+final class MacCatalystTests: XCTestCase, MacLaunches {
     // MARK: The launch
 
     func testALaunchSaysWhatTheTestsRanAs() throws {
-        let native = try XCTUnwrap(TestLaunch(commandDetails: launch()))
-        XCTAssertEqual(native.target, "AppTests")
-        XCTAssertEqual(native.deviceIdentifier, "M")
-        XCTAssertFalse(native.isMacCatalyst)
-
-        let catalyst = try XCTUnwrap(TestLaunch(commandDetails: launch(catalyst)))
-        XCTAssertEqual(catalyst.target, "AppTests")
-        XCTAssertEqual(catalyst.deviceIdentifier, "M")
-        XCTAssertTrue(catalyst.isMacCatalyst)
+        for (variable, platform) in [("TERM=dumb", MacPlatform.macOS), (catalyst, .macCatalyst)] {
+            let read = try XCTUnwrap(TestLaunch(commandDetails: launch(variable)))
+            XCTAssertEqual(read.target, "AppTests")
+            XCTAssertEqual(read.deviceIdentifier, "M")
+            XCTAssertEqual(read.platform, platform)
+        }
     }
 
-    /// Neither a folder, which a project can name, nor anything but the variable.
+    /// Neither a folder, which a project can name, nor another variable.
     func testNothingElseMakesALaunchMacCatalyst() throws {
         for details in [
             launch(folder: "/dd/Debug-maccatalyst"),
-            launch("DYLD_FORCE_PLATFORM=2"),
-            launch("DYLD_FORCE_PLATFORM=66"),
             launch("MY_DYLD_FORCE_PLATFORM=6"),
             "Launch arguments:\n\(catalyst)\n\n" + launch(),
         ] {
-            XCTAssertFalse(
-                try XCTUnwrap(TestLaunch(commandDetails: details)).isMacCatalyst, details
+            XCTAssertEqual(
+                try XCTUnwrap(TestLaunch(commandDetails: details)).platform, .macOS, details
             )
+        }
+    }
+
+    /// With a host app Xcode does not set the variable for Catalyst, and a user who
+    /// sets it changes nothing.
+    func testALaunchWithAHostAppDoesNotSay() throws {
+        for details in [
+            hosted(), hosted(variable: catalyst),
+            // The runner of UI tests is one too, without a variable of its own.
+            hosted().replacingOccurrences(of: "XCInjectBundleInto=unused\n", with: ""),
+            launch("XCInjectBundleInto=unused"),
+        ] {
+            let read = try XCTUnwrap(TestLaunch(commandDetails: details))
+            XCTAssertEqual(read.target, "AppTests")
+            XCTAssertNil(read.platform, details)
+        }
+    }
+
+    func testAnyOtherLaunchDoesNotSay() throws {
+        for details in [
+            launch("DYLD_FORCE_PLATFORM=2"),
+            launch("DYLD_FORCE_PLATFORM=66"),
+            launch("DYLD_FORCE_PLATFORM=2\n\(catalyst)"),
+            launch().replacingOccurrences(of: "platform.macosx", with: "platform.iphonesimulator"),
+            launch().replacingOccurrences(of: "RUN_DESTINATION_DEVICE_PLATFORM", with: "OTHER"),
+        ] {
+            XCTAssertNil(try XCTUnwrap(TestLaunch(commandDetails: details)).platform, details)
         }
     }
 
@@ -46,7 +68,7 @@ final class MacCatalystTests: XCTestCase {
     // MARK: The names
 
     func testMacCatalystIsNamedBesideTheSameMac() throws {
-        let summary = summary([mac(), mac(isMacCatalyst: true)])
+        let summary = summary([mac(), mac(as: .macCatalyst)])
 
         XCTAssertEqual(names(summary), ["My Mac", "My Mac (Mac Catalyst)"])
         XCTAssertTrue(summary.generatedHtmlReport().contains(
@@ -68,11 +90,21 @@ final class MacCatalystTests: XCTestCase {
 
     func testMacCatalystIsNotNamedWhereNothingNeedsTellingApart() {
         for runs in [
-            [mac(isMacCatalyst: true)],
-            [mac(isMacCatalyst: true), mac(isMacCatalyst: true)],
-            [mac(osVersion: "26.4"), mac(isMacCatalyst: true)],
+            [mac(as: .macCatalyst)],
+            [mac(as: .macCatalyst), mac(as: .macCatalyst)],
+            [mac(osVersion: "26.4"), mac(as: .macCatalyst)],
             // A build, which ran no tests.
-            [mac(testables: []), mac(isMacCatalyst: true)],
+            [mac(testables: []), mac(as: .macCatalyst)],
+        ] {
+            XCTAssertEqual(Set(names(summary(runs))), ["My Mac"])
+        }
+    }
+
+    /// The plain name of a run that may have been Catalyst too would look like macOS.
+    func testMacCatalystIsNotNamedBesideARunThatMayBeEither() {
+        for runs in [
+            [mac(as: nil), mac(as: .macCatalyst)],
+            [mac(as: nil), mac(), mac(as: .macCatalyst)],
         ] {
             XCTAssertEqual(Set(names(summary(runs))), ["My Mac"])
         }
@@ -81,11 +113,11 @@ final class MacCatalystTests: XCTestCase {
     func testMacCatalystAndTheArchitecture() {
         // The architecture is enough.
         XCTAssertEqual(
-            names(summary([mac("x86_64"), mac(isMacCatalyst: true)])),
+            names(summary([mac("x86_64"), mac(as: .macCatalyst)])),
             ["My Mac (x86_64)", "My Mac (arm64)"]
         )
         XCTAssertEqual(
-            names(summary([mac("x86_64"), mac(), mac(isMacCatalyst: true)])),
+            names(summary([mac("x86_64"), mac(), mac(as: .macCatalyst)])),
             ["My Mac (x86_64)", "My Mac (arm64)", "My Mac (arm64, Mac Catalyst)"]
         )
     }
@@ -102,41 +134,59 @@ final class MacCatalystTests: XCTestCase {
             detail.hasPrefix("AppTests ran as macOS and as Mac Catalyst on My Mac,"), detail
         )
         // Not one or the other.
-        XCTAssertEqual(read.isMacCatalyst, [false])
+        XCTAssertEqual(read.platforms, [nil])
     }
 
     func testRunsThatAgreeAreNotReported() throws {
-        for (launches, isMacCatalyst) in [
-            ([launch(), launch()], false),
-            ([launch(catalyst), launch(catalyst)], true),
+        for (launches, platform) in [
+            ([launch(), launch()], MacPlatform.macOS),
+            ([launch(catalyst), launch(catalyst)], .macCatalyst),
         ] {
             let read = try read(launches.map { action([$0]) })
             XCTAssertEqual(read.faults.map(\.kind), [])
-            XCTAssertEqual(read.isMacCatalyst, [isMacCatalyst])
+            XCTAssertEqual(read.platforms, [platform])
         }
     }
 
     /// The log of a bundle with one action is that action's.
     func testABundleWithOneRun() throws {
-        for (launches, isMacCatalyst) in [
-            ([launch()], false), ([launch(catalyst)], true),
+        for (launches, platform) in [
+            ([launch()], MacPlatform.macOS), ([launch(catalyst)], .macCatalyst),
+            ([hosted(variable: catalyst)], nil),
             // A target with a host app does not say what it ran as, but its action
             // has only one destination.
-            ([launch(target: "HostedTests"), launch(catalyst)], true),
+            ([hosted(), launch(target: "Other")], .macOS),
+            ([hosted(), launch(catalyst, target: "Other")], .macCatalyst),
+            // These cannot both be right.
+            ([launch(), launch(catalyst, target: "Other")], nil),
         ] {
             let read = try read(log: action(launches))
             XCTAssertEqual(read.faults.map(\.kind), [])
-            XCTAssertEqual(read.isMacCatalyst, [isMacCatalyst])
+            XCTAssertEqual(read.platforms, [platform])
         }
     }
 
-    /// Another target may have a host app, and then it proves nothing that the log
-    /// does not call it Catalyst.
-    func testAnotherTargetIsNotCompared() throws {
-        let read = try read([action([launch(target: "HostedTests")]), action([launch(catalyst)])])
+    /// Two runs as macOS of a target with a host app, one with the variable set by
+    /// the user, or a target of the same name without one in another project.
+    func testATargetWithAHostAppIsNotReported() throws {
+        for launches in [
+            [hosted(), hosted(variable: catalyst)],
+            [hosted(), launch(catalyst)],
+            [hosted(variable: catalyst), launch()],
+        ] {
+            let read = try read(launches.map { action([$0]) })
+            XCTAssertEqual(read.faults.map(\.kind), [])
+            XCTAssertEqual(read.platforms, [nil])
+        }
+    }
+
+    func testAnActionThatContradictsItselfIsNotReported() throws {
+        let read = try read([
+            action([launch(), launch(catalyst, target: "Other")]), action([launch(catalyst)]),
+        ])
 
         XCTAssertEqual(read.faults.map(\.kind), [])
-        XCTAssertEqual(read.isMacCatalyst, [false])
+        XCTAssertEqual(read.platforms, [nil])
     }
 
     /// An action that does not say where it ran may have been on this Mac.
@@ -144,7 +194,7 @@ final class MacCatalystTests: XCTestCase {
         let read = try read([action([]), action([launch(catalyst)])])
 
         XCTAssertEqual(read.faults.map(\.kind), [])
-        XCTAssertEqual(read.isMacCatalyst, [false])
+        XCTAssertEqual(read.platforms, [nil])
     }
 
     func testAnotherMacIsNotCompared() throws {
@@ -154,7 +204,7 @@ final class MacCatalystTests: XCTestCase {
         )
 
         XCTAssertEqual(read.faults.map(\.kind), [])
-        XCTAssertEqual(read.isMacCatalyst, [true, false])
+        XCTAssertEqual(read.platforms, [.macCatalyst, .macOS])
     }
 
     /// Xcode has these as two devices, and a launch does not say which it was on.
@@ -165,7 +215,7 @@ final class MacCatalystTests: XCTestCase {
         )
 
         XCTAssertEqual(read.faults.map(\.kind), [])
-        XCTAssertEqual(read.isMacCatalyst, [false, false])
+        XCTAssertEqual(read.platforms, [nil, nil])
     }
 
     /// The span of the run is from the same document, and must survive.
@@ -176,7 +226,7 @@ final class MacCatalystTests: XCTestCase {
             ]
             let read = try read(log: log)
             XCTAssertEqual(read.spans, 1)
-            XCTAssertEqual(read.isMacCatalyst, [false])
+            XCTAssertEqual(read.platforms, [nil])
         }
     }
 
@@ -189,17 +239,27 @@ final class MacCatalystTests: XCTestCase {
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "SanityResults", withExtension: "xcresult")
         )
-        for (variable, isMacCatalyst) in [("OTHER=6", false), (catalyst, true)] {
+        let withoutHost = [
+            // The runner of the UI tests in this bundle, which ran on a simulator.
+            "XCTestBundlePath=PlugIns": #"XCTestBundlePath=\/PlugIns"#,
+            "com.apple.platform.iphonesimulator": "com.apple.platform.macosx",
+        ]
+        let variable = ["Environment variables:": #"Environment variables:\n\#(catalyst)"#]
+        for (edits, platform) in [
+            (withoutHost, MacPlatform.macOS),
+            (withoutHost.merging(variable) { $1 }, .macCatalyst),
+            (variable, nil),
+        ] {
             let file = ResultFile(
                 url: url, faultCollector: FaultCollector(),
                 toolClient: LaunchEditingTool(
-                    client: XCResultToolClient(bundleURL: url), variable: variable
+                    client: XCResultToolClient(bundleURL: url), edits: edits
                 )
             )
             XCTAssertEqual(
                 try XCTUnwrap(LegacyResultReader(file: file).read())
-                    .runs.map(\.destination.isMacCatalyst),
-                [isMacCatalyst]
+                    .runs.map(\.destination.macPlatform),
+                [platform]
             )
         }
     }
@@ -209,35 +269,15 @@ final class MacCatalystTests: XCTestCase {
 
 extension MacCatalystTests {
     private struct Read {
-        let isMacCatalyst: [Bool]
+        let platforms: [MacPlatform?]
         let spans: Int?
         let faults: [Fault]
     }
 
-    private struct CraftedClient: XCResultToolInvoking {
-        let log: Data
-        let tests: Data
-
-        var bundleDescription: String {
-            "Crafted.xcresult"
-        }
-
-        func run(_ arguments: [String]) throws -> Data {
-            if arguments.contains("log") {
-                return log
-            }
-            return arguments.contains("summary") ? Data(#"{"totalTestCount": 0}"#.utf8) : tests
-        }
-
-        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
-            try JSONDecoder().decode(type, from: run(arguments))
-        }
-    }
-
-    /// The real tool, with one more variable in the environment of each launch.
+    /// The real tool, with these texts replaced in what it says of the launches.
     private struct LaunchEditingTool: XCResultToolInvoking {
         let client: XCResultToolClient
-        let variable: String
+        let edits: [String: String]
 
         var bundleDescription: String {
             client.bundleDescription
@@ -253,36 +293,11 @@ extension MacCatalystTests {
 
         func runUnversioned(_ arguments: [String]) throws -> Data {
             let answer = try client.runUnversioned(arguments)
-            return Data(String(bytes: answer, encoding: .utf8)?.replacingOccurrences(
-                of: #"Environment variables:\n"#, with: #"Environment variables:\n\#(variable)\n"#
-            ).utf8 ?? "".utf8)
+            let text = edits.reduce(String(bytes: answer, encoding: .utf8) ?? "") { text, edit in
+                text.replacingOccurrences(of: edit.key, with: edit.value)
+            }
+            return Data(text.utf8)
         }
-    }
-
-    private var catalyst: String {
-        "DYLD_FORCE_PLATFORM=6"
-    }
-
-    /// What Xcode 27.1 and 27.3 write, without the variables that do not matter.
-    private func launch(
-        _ variable: String = "TERM=dumb", target: String = "AppTests", on device: String = "M",
-        folder: String = "/dd/Debug"
-    ) -> String {
-        """
-        Environment variables:
-        RUN_DESTINATION_DEVICE_UDID=\(device)
-        DYLD_LIBRARY_PATH=\(folder)
-        \(variable)
-        XCTestBundlePath=\(folder)/\(target).xctest
-        """
-    }
-
-    private func action(_ launches: [String]) -> [String: Any] {
-        let sections = launches.map { ["commandInvocationDetails": ["commandDetails": $0]] }
-        return [
-            "title": "Test App", "startTime": 1, "duration": 2,
-            "subsections": [["title": "Launch actions", "subsections": sections]],
-        ]
     }
 
     private func read(
@@ -295,37 +310,26 @@ extension MacCatalystTests {
         log: [String: Any], devices: [(id: String, architecture: String)] = [("M", "arm64")]
     ) throws -> Read {
         let faults = FaultCollector()
-        let result = try XCTUnwrap(ModernResultReader(
-            client: CraftedClient(
-                log: JSONSerialization.data(withJSONObject: log),
-                tests: JSONSerialization.data(withJSONObject: [
-                    "devices": devices.map {
-                        [
-                            "deviceId": $0.id, "deviceName": "My Mac",
-                            "architecture": $0.architecture, "osVersion": "27.3",
-                        ]
-                    },
-                    "testNodes": [],
-                ])
-            ),
-            payloadStore: nil, faultCollector: faults
-        ).read())
+        let result = try XCTUnwrap(
+            CraftedMacBundle(log: log, devices: devices).read(faults: faults)
+        )
         return Read(
-            isMacCatalyst: result.runs.map(\.destination.isMacCatalyst),
+            platforms: result.runs.map(\.destination.macPlatform),
             spans: result.actionSpans?.count,
             faults: faults.faults
         )
     }
 
     private func mac(
-        _ architecture: String = "arm64", isMacCatalyst: Bool = false, osVersion: String = "27.3",
+        _ architecture: String = "arm64", as platform: MacPlatform? = .macOS,
+        osVersion: String = "27.3",
         testables: [ParsedTestable] = SyntheticResult.parsedRun.testables
     ) -> ParsedRun {
         ParsedRun(
             destination: ParsedDestination(
                 displayName: "My Mac", deviceIdentifier: "M", modelName: "MacBook Pro",
                 operatingSystemVersion: osVersion, architecture: architecture,
-                isMacCatalyst: isMacCatalyst
+                macPlatform: platform
             ),
             logReference: SyntheticResult.logReference,
             testables: testables

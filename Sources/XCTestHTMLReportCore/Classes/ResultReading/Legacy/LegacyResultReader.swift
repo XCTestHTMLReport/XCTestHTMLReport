@@ -90,7 +90,7 @@ struct LegacyResultReader: ResultReader {
                 // Not the device's `nativeArchitecture`, which is the same
                 // under Rosetta.
                 architecture: action.runDestination.targetArchitecture,
-                isMacCatalyst: file.ranAsMacCatalyst(logReference: action.actionResult.logRef?.id)
+                macPlatform: file.macPlatform(logReference: action.actionResult.logRef?.id)
             ),
             logReference: action.actionResult.logRef?.id,
             testables: plan.summaries.flatMap(\.testableSummaries).map { summary in
