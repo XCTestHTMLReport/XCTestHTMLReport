@@ -12,8 +12,9 @@
 //  change; this file is the contract and changes only with a `schemaVersion`
 //  bump per the documented policy.
 //
-//  Two model fields are deliberately not on the wire: `ParsedRun
-//  .logReference` and `ParsedAttachment.payloadReference` are opaque
+//  Three model fields are deliberately not on the wire. `ParsedDestination
+//  .architecture` is in `displayName` where it matters: see `DeviceNames`.
+//  `ParsedRun.logReference` and `ParsedAttachment.payloadReference` are opaque
 //  backend-internal handles (a legacy CAS id, a modern attachment uuid) that
 //  are meaningless outside this process and could never agree across
 //  backends.

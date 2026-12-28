@@ -61,7 +61,8 @@ extension ModernResultReader {
                     displayName: device.deviceName ?? "",
                     deviceIdentifier: device.deviceId ?? "",
                     modelName: device.modelName ?? "",
-                    operatingSystemVersion: device.osVersion ?? ""
+                    operatingSystemVersion: device.osVersion ?? "",
+                    architecture: device.architecture
                 ),
                 // The action log has no reference id in the new format;
                 // the payload store forwards this to `get log --type`.

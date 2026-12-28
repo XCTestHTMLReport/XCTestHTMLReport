@@ -112,8 +112,9 @@ public struct Summary {
                 }
             runs.append(contentsOf: resultRuns)
         }
-        self.runs = runs
-        self.parsedRuns = parsedRuns
+        let deviceNames = DeviceNames(of: parsedRuns)
+        self.runs = runs.map { $0.renamingDevice(with: deviceNames) }
+        self.parsedRuns = parsedRuns.map { $0.renamingDevice(with: deviceNames) }
         self.actionSpans = actionSpans
     }
 
@@ -142,7 +143,8 @@ public struct Summary {
         self.faultCollector = faultCollector
         self.actionSpans = actionSpans
         self.bundleNames = bundleNames
-        self.parsedRuns = parsedRuns
+        let deviceNames = DeviceNames(of: parsedRuns)
+        self.parsedRuns = parsedRuns.map { $0.renamingDevice(with: deviceNames) }
         // Mirrors the path-based initialiser's shape above
         // (`bundle\(resultIndex)`/`action\(actionIndex)`), rather than the
         // unrelated `run-\(index)`, so the goldens pin an identifier set a
@@ -158,7 +160,7 @@ public struct Summary {
                 renderingMode: renderingMode,
                 downsizeImagesEnabled: downsizeImagesEnabled,
                 downsizeScaleFactor: downsizeScaleFactor
-            )
+            )?.renamingDevice(with: deviceNames)
         }
     }
 

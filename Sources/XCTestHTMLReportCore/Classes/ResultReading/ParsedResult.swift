@@ -62,6 +62,23 @@ public struct ParsedDestination {
     public let deviceIdentifier: String
     public let modelName: String
     public let operatingSystemVersion: String
+    /// What the tests ran as, which need not be what the device is: `x86_64`
+    /// under Rosetta. `nil` or empty if the bundle does not say.
+    public let architecture: String?
+
+    init(
+        displayName: String,
+        deviceIdentifier: String,
+        modelName: String,
+        operatingSystemVersion: String,
+        architecture: String? = nil
+    ) {
+        self.displayName = displayName
+        self.deviceIdentifier = deviceIdentifier
+        self.modelName = modelName
+        self.operatingSystemVersion = operatingSystemVersion
+        self.architecture = architecture
+    }
 }
 
 /// One test target within a run — `ActionTestableSummary` on legacy, a

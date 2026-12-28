@@ -26,7 +26,8 @@ import Foundation
 /// `Run.status`, which is the same value the summary band's bars are built
 /// from.
 struct RunDestination {
-    let name: String
+    /// As in the bundle, until `DeviceNames` tells it from another's.
+    var name: String
     let targetDevice: TargetDevice
 
     init(destination: ParsedDestination, identifierPath: IdentifierPath) {

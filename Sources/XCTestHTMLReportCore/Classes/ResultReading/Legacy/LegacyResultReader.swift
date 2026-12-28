@@ -86,7 +86,10 @@ struct LegacyResultReader: ResultReader {
                 displayName: action.runDestination.displayName,
                 deviceIdentifier: device.identifier,
                 modelName: device.modelName,
-                operatingSystemVersion: device.operatingSystemVersion
+                operatingSystemVersion: device.operatingSystemVersion,
+                // Not the device's `nativeArchitecture`, which is the same
+                // under Rosetta.
+                architecture: action.runDestination.targetArchitecture
             ),
             logReference: action.actionResult.logRef?.id,
             testables: plan.summaries.flatMap(\.testableSummaries).map { summary in

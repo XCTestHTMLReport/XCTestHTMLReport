@@ -24,6 +24,7 @@ struct TargetDevice {
 
     let osVersion: String
     let model: String
+    let architecture: String?
 
     init(destination: ParsedDestination, identifierPath: IdentifierPath) {
         Logger.substep("Parsing target device")
@@ -31,5 +32,6 @@ struct TargetDevice {
         uniqueIdentifier = identifierPath.appending(destination.deviceIdentifier).identifier
         osVersion = destination.operatingSystemVersion
         model = destination.modelName
+        architecture = destination.architecture
     }
 }
