@@ -23,8 +23,11 @@ struct DeviceNames {
 
     private let architectures: [Label: Set<String>]
 
+    /// A run without tests does not count. For a build merged with a test run,
+    /// only the modern reader has one.
     init(of runs: [ParsedRun]) {
-        architectures = runs.map(\.destination).reduce(into: [:]) { result, device in
+        architectures = runs.filter(\.hasTests).reduce(into: [:]) { result, run in
+            let device = run.destination
             guard let architecture = device.architecture, !architecture.isEmpty else {
                 return
             }
@@ -56,6 +59,13 @@ extension Run {
 }
 
 extension ParsedRun {
+    /// Whether the report shows a test for this run. A group with nothing in it
+    /// is shown as one: the legacy reader has no more of a run that crashed, or
+    /// of tests that could not be read.
+    fileprivate var hasTests: Bool {
+        testables.contains { !$0.nodes.isEmpty }
+    }
+
     func renamingDevice(with names: DeviceNames) -> ParsedRun {
         let name = names.name(
             for: destination.displayName, osVersion: destination.operatingSystemVersion,

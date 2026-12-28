@@ -47,7 +47,7 @@ fields whose type below says "or null".
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `displayName` | string | E.g. `"iPhone 16 Pro"`. Followed by the architecture, as in `"My Mac (arm64)"`, only if the document has devices with the same name and OS version but different architectures. |
+| `displayName` | string | E.g. `"iPhone 16 Pro"`. Followed by the architecture, as in `"My Mac (arm64)"`, only if the document has tests from devices with the same name and OS version but different architectures. |
 | `deviceIdentifier` | string | The device UDID. |
 | `modelName` | string | E.g. `"iPhone 16 Pro"`. |
 | `operatingSystemVersion` | string | E.g. `"26.2"`. |

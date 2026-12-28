@@ -105,32 +105,164 @@ final class DeviceNamesTests: XCTestCase {
         XCTAssertEqual(runs.map(\.destination.architecture), ["arm64", "x86_64"])
     }
 
-    /// The two readers must take the same one of the bundle's architectures: a
-    /// device's own, which the legacy format has too, is `arm64e` on any recent
-    /// Mac, also for the tests that ran as x86_64.
-    func testReadersAgreeOnTheArchitecture() throws {
-        guard case .use(.legacy) = ResultBackend.legacy.resolve() else {
-            throw XCTSkip("Toolchain has no legacy commands.")
+    /// For a build merged with a test run, the modern reader has a run without
+    /// tests and the legacy reader has none, so it must not change the names.
+    func testARunWithoutTestsIsNoOtherDevice() {
+        let suite = SyntheticResult.parsedRun.testables
+        // Nothing left of the target, or a target in which nothing ran.
+        for empty in [[], [ParsedTestable(targetName: "SyntheticTests", nodes: [])]] {
+            let build = mac("x86_64", testables: empty)
+            XCTAssertEqual(names(summary([mac("arm64"), build])), ["My Mac", "My Mac"])
+            XCTAssertEqual(
+                names(summary([mac("arm64", testables: empty), build])), ["My Mac", "My Mac"]
+            )
+            XCTAssertEqual(
+                names(summary([mac("arm64"), build, mac("x86_64", testables: suite)])),
+                ["My Mac (arm64)", "My Mac (x86_64)", "My Mac (x86_64)"]
+            )
         }
-        let url = try XCTUnwrap(
-            Bundle.testBundle.url(forResource: "SanityResults", withExtension: "xcresult")
+    }
+
+    /// The legacy reader has only an empty group of a run that crashed, or whose
+    /// tests could not be read. The report shows that as a test.
+    func testARunWithOnlyAnEmptyGroupIsAnotherDevice() {
+        let crashed = ParsedTestable(targetName: "SyntheticTests", groups: [ParsedGroup(
+            name: "System Failures", identifier: "System Failures", duration: 0, children: []
+        )])
+
+        XCTAssertEqual(
+            names(summary([mac("arm64"), mac("x86_64", testables: [crashed])])),
+            ["My Mac (arm64)", "My Mac (x86_64)"]
         )
-        let file = ResultFile(url: url, faultCollector: FaultCollector())
-        let legacy = try XCTUnwrap(LegacyResultReader(file: file).read())
+    }
+
+    /// From the bundles on, as the command-line tool makes a report. In the
+    /// second one, the database that the modern reader's documents come from
+    /// says that the tests ran as x86_64.
+    func testArchitecturesInBundlesAreCompared() throws {
+        let arm64 = try scratchFixture("SanityResults")
+        let intel = try scratchFixture("SanityResults")
+        for (bundle, architecture) in [(arm64, "arm64"), (intel, "x86_64")] {
+            // Builds the database if the fixture has none yet.
+            _ = try XCResultToolClient(bundleURL: bundle).run(["get", "test-results", "summary"])
+            try setArchitecture(architecture, in: bundle)
+        }
+        func summary(_ bundles: [URL]) -> Summary {
+            Summary(
+                resultPaths: bundles.map(\.path),
+                renderingMode: .inline,
+                downsizeImagesEnabled: false,
+                downsizeScaleFactor: 0.5,
+                backend: .modern
+            )
+        }
+        let plain = try XCTUnwrap(names(summary([arm64])).first)
+        XCTAssertEqual(names(summary([intel])), [plain])
+
+        let both = summary([arm64, intel])
+
+        XCTAssertEqual(names(both), ["\(plain) (arm64)", "\(plain) (x86_64)"])
+        XCTAssertEqual(try jsonNames(both), ["\(plain) (arm64)", "\(plain) (x86_64)"])
+    }
+
+    func testReadersAgreeOnTheArchitecture() throws {
+        try requireLegacyCommands()
+        let url = try sanityResults()
         let modern = try XCTUnwrap(ModernResultReader(
             client: XCResultToolClient(bundleURL: url),
             payloadStore: nil, faultCollector: FaultCollector()
         ).read())
 
-        let architectures = legacy.runs.map(\.destination.architecture)
+        let architectures = try legacyArchitectures(XCResultToolClient(bundleURL: url))
         XCTAssertEqual(architectures, modern.runs.map(\.destination.architecture))
         XCTAssertFalse(architectures.contains { $0?.isEmpty ?? true }, "\(architectures)")
     }
 
+    /// The device's own architecture is another field, and is `arm64e` on a
+    /// recent Mac also for the tests that ran as x86_64.
+    func testTheLegacyReaderReadsWhatTheTestsRanAs() throws {
+        try requireLegacyCommands()
+        let tool = try RosettaTool(client: XCResultToolClient(bundleURL: sanityResults()))
+
+        XCTAssertEqual(try legacyArchitectures(tool), ["x86_64"])
+    }
+
     // MARK: Private
 
+    /// The real tool, but its record says that a Mac ran the tests under Rosetta.
+    private struct RosettaTool: XCResultToolInvoking {
+        let client: XCResultToolClient
+
+        var bundleDescription: String {
+            client.bundleDescription
+        }
+
+        func run(_ arguments: [String]) throws -> Data {
+            try client.run(arguments)
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try client.json(arguments, as: type)
+        }
+
+        func runUnversioned(_ arguments: [String]) throws -> Data {
+            let answer = try client.runUnversioned(arguments)
+            return try JSONSerialization.data(
+                withJSONObject: edited(JSONSerialization.jsonObject(with: answer))
+            )
+        }
+
+        private func edited(_ value: Any) -> Any {
+            if let array = value as? [Any] {
+                return array.map(edited)
+            }
+            guard var object = (value as? [String: Any])?.mapValues(edited) else {
+                return value
+            }
+            for (key, architecture) in [
+                "targetArchitecture": "x86_64", "nativeArchitecture": "arm64e",
+            ] where object[key] != nil {
+                object[key] = ["_type": ["_name": "String"], "_value": architecture]
+            }
+            return object
+        }
+    }
+
+    private func requireLegacyCommands() throws {
+        guard case .use(.legacy) = ResultBackend.legacy.resolve() else {
+            throw XCTSkip("Toolchain has no legacy commands.")
+        }
+    }
+
+    private func sanityResults() throws -> URL {
+        try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "SanityResults", withExtension: "xcresult")
+        )
+    }
+
+    private func legacyArchitectures(_ tool: XCResultToolInvoking) throws -> [String?] {
+        let file = try ResultFile(
+            url: sanityResults(), faultCollector: FaultCollector(), toolClient: tool
+        )
+        return try XCTUnwrap(LegacyResultReader(file: file).read())
+            .runs.map(\.destination.architecture)
+    }
+
+    private func setArchitecture(_ architecture: String, in bundle: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        process.arguments = [
+            bundle.appendingPathComponent("database.sqlite3").path,
+            "UPDATE RunDestinations SET architecture = '\(architecture)'",
+        ]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "Xcode has changed the database")
+    }
+
     private func mac(
-        _ architecture: String?, name: String = "My Mac", osVersion: String = "27.3"
+        _ architecture: String?, name: String = "My Mac", osVersion: String = "27.3",
+        testables: [ParsedTestable] = SyntheticResult.parsedRun.testables
     ) -> ParsedRun {
         ParsedRun(
             destination: ParsedDestination(
@@ -141,7 +273,7 @@ final class DeviceNamesTests: XCTestCase {
                 architecture: architecture
             ),
             logReference: SyntheticResult.logReference,
-            testables: SyntheticResult.parsedRun.testables
+            testables: testables
         )
     }
 
