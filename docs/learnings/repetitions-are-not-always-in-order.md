@@ -113,8 +113,8 @@ its `durationInSeconds`, and merged test runs can have run at the same time.
 
 **Arguments with different values can share a description** (`Codable` ones with
 the same `testDescription`). They have no `&disc=`, only another `?args=` hash.
-Grouping by the whole URL, in order of first appearance, gives the right order
-in a serialized suite, but nothing says that a suite was serialized. A parallel
+Grouping by those two, in order of first appearance, gives the right order in a
+serialized suite, but nothing says that a suite was serialized. A parallel
 test with two arguments often lists them in the same order in every round by
 chance, and sorting it then swaps lines that were right.
 
