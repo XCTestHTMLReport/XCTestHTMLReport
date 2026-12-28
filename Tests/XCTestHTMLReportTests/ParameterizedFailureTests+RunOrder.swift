@@ -72,16 +72,25 @@ extension ParameterizedFailureTests {
     /// In a serialized suite all runs of the first argument end before those of
     /// the second.
     func testRepeatedArgumentsWithTheSameNameInASerializedSuite() throws {
-        let iteration = try read(
-            children: [argument("same", [
-                repetition([message("boom", line: 11)], number: 1),
-                repetition([message("boom", line: 21)], duplicate: 1, number: 1),
-                repetition([message("boom", line: 12)], number: 2),
-                repetition([message("boom", line: 22)], duplicate: 1, number: 2),
-            ])],
-            runs: (1 ... 4).map { run(["same"], [failure("boom", $0)]) }
-        )
-        XCTAssertEqual(lines(iteration), [11, 12, 21, 22].map { "! F.swift:\($0): boom" })
+        for isInURL in [false, true] {
+            func failed(at line: Int, duplicate: Int = 0, number: Int) -> JSON {
+                repetition(
+                    [message("boom", line: line)], duplicate: duplicate, number: number,
+                    isNumberInURL: isInURL
+                )
+            }
+            let iteration = try read(
+                children: [argument("same", [
+                    failed(at: 11, number: 1), failed(at: 21, duplicate: 1, number: 1),
+                    failed(at: 12, number: 2), failed(at: 22, duplicate: 1, number: 2),
+                ])],
+                runs: (1 ... 4).map { run(["same"], [failure("boom", $0)]) }
+            )
+            XCTAssertEqual(
+                lines(iteration), [11, 12, 21, 22].map { "! F.swift:\($0): boom" },
+                "number in the URL: \(isInURL)"
+            )
+        }
     }
 
     /// In parallel they end in any order, and both documents list them so.

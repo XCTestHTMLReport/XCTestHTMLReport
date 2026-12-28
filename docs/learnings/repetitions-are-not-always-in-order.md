@@ -9,7 +9,7 @@ run. Two real bundles break it (Xcode 27.1, #571):
   repeated run gives 0, 1, 2 or 1, 0, 2. Two repeated runs give 1, 1, 2, 2. The
   order is not run order. The legacy format keeps the runs apart.
 - **Repeated parameterized tests, legacy format.** Every argument's attempts
-  are entries of one test, mixed together. The `?args=` hash in
+  are entries of one test, mixed together. The `args=` hash in
   `identifierURL` says which argument an entry belongs to. The modern format
   nests the repetitions under each `Arguments` node.
 
@@ -18,6 +18,12 @@ was wrong for 63 of 546 tests, checked against how each run had ended. It can
 say passed when one run failed outright (attempt 1 passed, attempt 0 failed) and
 failed when every run ended in a pass (1 failed, 0 passed, 2 passed). It also
 changes with the merge order.
+
+**Read the URL of a run by the names of its parts, never up to its end.** Xcode
+27.3 added the number of the attempt, so `?args=<hash>&disc=1` became
+`?args=<hash>&disc=1&i=2`, and `?i=2` for a test without arguments. Taken whole,
+each attempt looked like another argument: a rescued test failed, and failures
+got wrong lines (#684). `TestArgumentURL` reads it for both readers.
 
 **The attempts say which kind of run they are from** (#592), and that decides
 what a failure means:
@@ -38,11 +44,12 @@ them a rescued test counts as failed, but no failure is hidden.
 - **A retry run stops at its first pass**, so each pass is one run that ended
   well. With as many passes as runs, every failure was made up for. This works
   in merged bundles too, where the numbers do not say which run went on.
-- **One merged case stays open.** Swift Testing retries a known issue too. A
-  retry run whose first attempt met one, and in which no later attempt passed,
-  did not fail. Merged with a rescued run, it lists the same attempts as a pair
-  in which one run failed, so the test counts as failed. The later attempts can
-  be known issues again or a skip.
+- **One merged case stays open.** Before Xcode 27.3, Swift Testing retried a
+  known issue too (27.3 runs such a test once). A retry run whose first attempt
+  met one, and in which no later attempt passed, did not fail. Merged with a
+  rescued run, it lists the same attempts as a pair in which one run failed, so
+  the test counts as failed. The later attempts can be known issues again or a
+  skip.
 - **Only a pass makes up for a failure.** Xcode calls a test failed that
   failed and was then skipped, or then failed as expected.
 

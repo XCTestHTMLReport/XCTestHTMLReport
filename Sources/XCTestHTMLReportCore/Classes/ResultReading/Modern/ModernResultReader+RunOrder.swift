@@ -45,15 +45,9 @@ extension ModernResultReader {
     }
 
     /// Which of the arguments with the same description a repetition is of, from
-    /// the `&disc=1` its URL ends in. The first has none, and neither does a
+    /// the `disc=1` in its URL. The first has none, and neither does a
     /// bundle that does not say, whose repetitions so stay in their order.
     private static func duplicateNumber(of repetition: TestNode) -> Int {
-        guard
-            let url = repetition.nodeIdentifierURL,
-            let key = url.range(of: "&disc=", options: .backwards)
-        else {
-            return 0
-        }
-        return Int(url[key.upperBound...]) ?? 0
+        repetition.nodeIdentifierURL.map { TestArgumentURL($0).duplicateNumber } ?? 0
     }
 }

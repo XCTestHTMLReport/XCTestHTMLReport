@@ -76,7 +76,8 @@ extension LegacyResultReader {
             return known
         }
         let argumentsIDs = zip(entries, read).map { entry, iteration in
-            iteration.map(\.argumentsID) ?? argumentsID(in: entry.identifierURL)
+            iteration.map(\.argumentsID)
+                ?? entry.identifierURL.flatMap { TestArgumentURL($0).argumentsID }
         }
         // An entry that names no argument set beside ones that do cannot be
         // told to belong to any of them.
