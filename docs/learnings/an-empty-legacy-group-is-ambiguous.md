@@ -67,9 +67,10 @@ another way, the group stays. The traps:
 whose tests were all filtered out keeps the class only if Xcode stored its
 line.** In 13 ordinary runs 74 of 546 such classes were lost. Neither Xcode nor
 the modern reader shows them at all, and without this rule they are shown as
-passed. A `setUp` that raised is not affected, as the count has it. The
-diagnostics have all of the output, but exporting them took seconds and 450 MB
-for a small run with a failure.
+passed. A `setUp` that raised is not affected with Xcode 27.1, as the count has
+it. Older ones were not checked: without that count, it too would depend on its
+line. The diagnostics have all of the output, but exporting them took seconds
+and 450 MB for a small run with a failure.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by
 overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them
