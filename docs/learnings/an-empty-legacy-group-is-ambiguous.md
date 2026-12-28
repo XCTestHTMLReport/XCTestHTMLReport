@@ -49,7 +49,9 @@ empty group is taken out only if its target did not fail and the log has
 - no line `error: SomeClass : …` in the output of the target. XCTest runs the
   class `setUp` and `tearDown` also when a filter left no test, and an `XCTFail`
   there is stored nowhere else. A raise has such a line too;
-- the line that says the class started. Without it the output is not all there.
+- the lines that say the class started and ended, for each process that has the
+  class. Without them the output is not all there. The last class of a process
+  only needs the first.
 
 Otherwise, or without a readable log, the group stays. The traps:
 
@@ -57,14 +59,15 @@ Otherwise, or without a readable log, the group stays. The traps:
   the section of the class before or after it, so go by the name in the line and
   search the whole target.
 - The output can end too early. The closing lines ("Executed 0 tests, with 0
-  failures") of the last class of each process are never there, so they cannot
-  be asked for. On a busy Mac the last classes may be missing altogether.
+  failures") of the last class of a process are often missing in any run, so
+  asking for them would keep that class at random. On a busy Mac the last
+  classes may be missing altogether.
 - A class whose `setUp` crashed or exited has the bare count and no such line.
   Only the target's `failureSummaries` tell, so look at those first.
 
-**It is a limit that a recorded failure can be lost** if the output ends between
-the start of its class and the failure: 3 of 156 at a load of about 400, none in
-other runs. The diagnostics have all of the output, but exporting them took
+**It is a limit that a recorded failure can be lost** if its class was the last of
+its process and the output ends between its start and the failure: 1 of 156 at a
+load of about 400, none in other runs. The diagnostics have all of the output, but exporting them took
 seconds and 450 MB for a small run with a failure.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by

@@ -19,18 +19,34 @@ import Foundation
 /// The printed output has two traps. It is cut into sections loosely, so a line
 /// may be in the section of another class, and all output of the target is
 /// searched. And it can end before the last classes of a process, more of them
-/// the busier the Mac. So a class only counts if the output shows its start.
-/// Its last lines may be missing even then: the closing one always is for the
-/// last class, so it cannot be asked for, and very rarely the failure is too.
+/// the busier the Mac. So each process that has the class must show that it
+/// started, and that it ended too unless it was the last one: the closing line
+/// of that is often missing. Rarely, a failure of the last class is missing too.
 struct LegacySuiteLog {
     typealias Object = LegacyPlaceholders.Object
 
-    private struct Target {
-        /// By suite, one for each configuration, and for each launch if tests
-        /// are repeated.
+    /// One launch of a target, with an output of its own. There is one for each
+    /// parallel worker, each configuration, and each relaunch.
+    private struct Process {
         var counts: [String: [String?]] = [:]
+        var lastSuite: String?
         /// As printed: `'Class'`, `Suite` or `"Display name of a suite"`.
         var started: Set<String> = []
+        var ended: Set<String> = []
+
+        func shows(_ suite: String, displayName: String?) -> Bool {
+            let printed = "'\(suite)'"
+            if started.contains(printed) {
+                return ended.contains(printed) || lastSuite == suite
+            }
+            // Swift Testing. A suite has no `setUp` that could fail.
+            return started.contains(suite)
+                || displayName.map { started.contains("\"\($0)\"") } == true
+        }
+    }
+
+    private struct Target {
+        var processes: [Process] = []
         var failed: Set<String> = []
     }
 
@@ -40,7 +56,7 @@ struct LegacySuiteLog {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? Object else {
             return nil
         }
-        add(root, to: nil)
+        addTargets(in: root)
     }
 
     /// Whether no test of a class or suite ran, and nothing went wrong in it.
@@ -48,47 +64,63 @@ struct LegacySuiteLog {
     /// A class whose `setUp` crashed looks the same. Ask only about a target
     /// that did not fail.
     func ranNothing(suite: String, displayName: String?, target: String) -> Bool {
-        guard let target = targets[target], let counts = target.counts[suite] else {
+        guard let target = targets[target], !target.failed.contains(suite) else {
             return false
         }
-        let printed = ["'\(suite)'", suite] + (displayName.map { ["\"\($0)\""] } ?? [])
-        return counts.allSatisfy { $0 == "0 tests total, 0 passed" }
-            && !target.started.isDisjoint(with: printed)
-            && !target.failed.contains(suite)
+        let processes = target.processes.filter { $0.counts[suite] != nil }
+        return !processes.isEmpty && processes.allSatisfy { process in
+            process.counts[suite]?.allSatisfy { $0 == "0 tests total, 0 passed" } == true
+                && process.shows(suite, displayName: displayName)
+        }
     }
 
     // MARK: Private
 
     private static let targetTitle = "Test target "
 
-    /// The second is a lookahead because an app may print the same word, without
+    /// The last is a lookahead because an app may print the same word, without
     /// a line feed, before XCTest's own line.
     private static let started = try? NSRegularExpression(pattern: "Suite (.+?) started")
+    private static let ended = try? NSRegularExpression(pattern: "Suite (.+?) (?:passed|failed) at")
     private static let failed = try? NSRegularExpression(pattern: "error: (?=(.+?) : )")
 
-    private mutating func add(_ section: Object, to target: String?) {
-        var target = target
-        if let title = Self.string("title", of: section), title.hasPrefix(Self.targetTitle) {
-            target = String(title.dropFirst(Self.targetTitle.count))
+    private mutating func addTargets(in section: Object) {
+        guard
+            let title = Self.string("title", of: section), title.hasPrefix(Self.targetTitle)
+        else {
+            Self.subsections(of: section).forEach { addTargets(in: $0) }
+            return
         }
-        if let target {
-            // A test's own section has the name of its suite too.
-            if let suite = Self.string("suiteName", of: section),
-               Self.string("testName", of: section) == nil
-            {
-                targets[target, default: Target()].counts[suite, default: []]
-                    .append(Self.string("testsPassedString", of: section))
-            }
-            if let output = Self.string("emittedOutput", of: section) {
-                targets[target, default: Target()].started
-                    .formUnion(Self.names(Self.started, in: output))
-                targets[target, default: Target()].failed
-                    .formUnion(Self.names(Self.failed, in: output))
-            }
+        let name = String(title.dropFirst(Self.targetTitle.count))
+        var target = targets[name] ?? Target()
+        for subsection in Self.subsections(of: section) {
+            var process = Process()
+            Self.add(subsection, to: &process, failed: &target.failed)
+            target.processes.append(process)
         }
-        for child in (section["subsections"] as? Object)?["_values"] as? [Object] ?? [] {
-            add(child, to: target)
+        targets[name] = target
+    }
+
+    private static func add(
+        _ section: Object, to process: inout Process, failed: inout Set<String>
+    ) {
+        // A test's own section has the name of its suite too.
+        if let suite = string("suiteName", of: section), string("testName", of: section) == nil {
+            process.counts[suite, default: []].append(string("testsPassedString", of: section))
+            process.lastSuite = suite
         }
+        if let output = string("emittedOutput", of: section) {
+            process.started.formUnion(names(started, in: output))
+            process.ended.formUnion(names(ended, in: output))
+            failed.formUnion(names(Self.failed, in: output))
+        }
+        for subsection in subsections(of: section) {
+            add(subsection, to: &process, failed: &failed)
+        }
+    }
+
+    private static func subsections(of section: Object) -> [Object] {
+        (section["subsections"] as? Object)?["_values"] as? [Object] ?? []
     }
 
     private static func names(_ pattern: NSRegularExpression?, in output: String) -> [String] {

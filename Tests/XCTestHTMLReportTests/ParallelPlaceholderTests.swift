@@ -111,6 +111,28 @@ final class ParallelPlaceholderTests: XCTestCase {
         }
     }
 
+    /// Only the last class of a process never has its closing line. For another
+    /// it means that the output ends there, maybe before a failure.
+    func testAClassWhoseOutputIsCutStays() throws {
+        let started = "Test Suite 'Case' started at 2026-12-27 22:14:57.682.\n"
+        let closed = started + "Test Suite 'Case' passed at 2026-12-27 22:14:57.683.\n"
+        for (output, expected) in [(started, ["Case"]), (closed, [])] {
+            let log = [section("App", [
+                suite("Case", Self.nothing, output: output), suite("Next", Self.nothing),
+            ])]
+            XCTAssertEqual(try read(target([group("Case")]), log: log).groups, expected)
+        }
+    }
+
+    /// The output of one launch says nothing about another.
+    func testEveryLaunchHasToShowTheClass() throws {
+        let log = [
+            section("App", [suite("Case", Self.nothing)]),
+            section("App", [suite("Case", Self.nothing, output: .some(nil))]),
+        ]
+        XCTAssertEqual(try read(target([group("Case")]), log: log).groups, ["Case"])
+    }
+
     /// Swift Testing prints the display name, which the plan has as `summary`.
     func testAnEmptySwiftTestingSuiteIsTakenOut() throws {
         var named = group("Named")
@@ -303,8 +325,7 @@ private extension ParallelPlaceholderTests {
         ])])
     }
 
-    /// Without an `output`, the one of a class that has nothing to say but that
-    /// it started, as the last class of a process has it.
+    /// Without an `output`, the one of a class in which nothing went wrong.
     func suite(
         _ name: String, _ count: String?, _ tests: [Object] = [], output: String?? = .none
     ) -> Object {
@@ -314,6 +335,7 @@ private extension ParallelPlaceholderTests {
         ]
         fields["emittedOutput"] = (
             output ?? "Test Suite '\(name)' started at 2026-12-27 19:20:59.691.\n"
+                + "Test Suite '\(name)' passed at 2026-12-27 19:20:59.691.\n"
         ).map(string)
         fields["testsPassedString"] = count.map(string)
         return object("ActivityLogUnitTestSection", fields)
