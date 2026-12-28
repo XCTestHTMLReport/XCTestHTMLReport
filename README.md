@@ -5,7 +5,7 @@
 [![](https://img.shields.io/endpoint?color=blue&style=flat&url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FXCTestHTMLReport%2FXCTestHTMLReport%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/XCTestHTMLReport/XCTestHTMLReport)
 [![](https://img.shields.io/endpoint?color=blue&style=flat&url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FXCTestHTMLReport%2FXCTestHTMLReport%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/XCTestHTMLReport/XCTestHTMLReport)
 
-![title](https://i.imgur.com/yTtjLP6.png)
+![XCTestHTMLReport](docs/images/logo.png)
 
 ## What is it?
 
@@ -20,9 +20,9 @@ only a browser to read it.
 Your test results stay on your machine: the tool uploads nothing and needs no
 account.
 
-**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/)** — made from this repository's own sample tests with the newest code on `main`. Version 3.0.0, which [Homebrew may still install](#installation), looks older.
+**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/report/)** — made from this repository's own sample tests with the newest code on `main`. Version 3.0.0, which [Homebrew may still install](#installation), looks older.
 
-![screenshot](https://i.imgur.com/NHRzoXG.jpg)
+[![A short tour of a report: open a failure, play its screen recording, show only the failed tests, dark mode](https://xctesthtmlreport.github.io/XCTestHTMLReport/media/demo.gif)](https://xctesthtmlreport.github.io/XCTestHTMLReport/)
 
 ## Try it
 

@@ -49,5 +49,5 @@ can open it.
 [Runs in this repository](https://github.com/XCTestHTMLReport/XCTestHTMLReport/actions/workflows/example.yml):
 open the newest one that finished. It runs a few sample tests once a month, so there
 is always a report that has not expired. Not signed in? The
-[live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/) is open to
+[live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/report/) is open to
 everyone, but is made by the newest code on `main`, not by this workflow.

@@ -1,9 +1,8 @@
 name: Demo Site
 
-# The README's only pictures of this tool's output are two imgur uploads that
-# predate 4.0 and that nobody here controls. A report rendered from the current
-# tree on every merge replaces both with something that cannot go stale and
-# cannot be taken down by a third party.
+# Publishes a sample report rendered from the current tree on every merge, with
+# a clip and pictures of it. The README shows media/demo.gif, so what people see
+# there does not go stale and is not in the hands of a third party.
 on:
   push:
     branches: [ main ]
