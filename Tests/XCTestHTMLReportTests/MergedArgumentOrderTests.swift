@@ -249,8 +249,8 @@ final class MergedArgumentOrderTests: XCTestCase {
         )
         // Each run is an iteration, and those are sorted by number.
         XCTAssertEqual(
-            Set(testCase.iterations.map { $0.activities.map(\.title) }),
-            Set(runs.map { ["\($0.line)", "F.swift:\(expected[$0.line] ?? 0): boom"] }),
+            testCase.iterations.map { $0.activities.map(\.title).joined(separator: " ") }.sorted(),
+            runs.map { "\($0.line) F.swift:\(expected[$0.line] ?? 0): boom" }.sorted(),
             "attempt in URL: \(attemptInURL)", file: file, line: line
         )
     }

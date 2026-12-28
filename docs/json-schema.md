@@ -172,12 +172,15 @@ all configurations, and the legacy reader one for each. On modern:
 
 **Tests with arguments.** If any argument was repeated, each attempt of each
 argument is an iteration, so an `iterationNumber` can occur more than once. An
-argument that ran once beside them has the number 1. A retry of one argument
-does not make up for a failure of another.
+argument that ran once has the number 1 if another was repeated in the same
+configuration, and else `null`. A retry of one argument does not make up for a
+failure of another.
 
 If none was repeated, the test has one iteration for all of them. Its `status`
-is `"failed"` if one failed, else `"skipped"` if one was skipped or cancelled.
-A known issue of some arguments leaves it `"passed"`.
+is `"failed"` if one failed or Xcode calls the test failed, else `"skipped"` if
+one was skipped or cancelled. A known issue of some arguments leaves it
+`"passed"`. On the modern reader, if that differs between test plan
+configurations and nothing failed, it is the one Xcode gives the test.
 
 The two readers differ in one case: a run with `-retry-tests-on-failure` or
 another repetition option in which every argument of the test ran only once. The

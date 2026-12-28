@@ -200,6 +200,7 @@ extension ParameterizedFailureTests {
             runs: [run(["7"], [failure("boom", 1)]), run(["7"])], result: "Passed"
         )
         XCTAssertEqual(merged.iterations.map(\.status), [.failed, .passed])
+        XCTAssertEqual(merged.iterations.map(\.iterationNumber), [1, 1])
         XCTAssertEqual(merged.status, .failure)
     }
 

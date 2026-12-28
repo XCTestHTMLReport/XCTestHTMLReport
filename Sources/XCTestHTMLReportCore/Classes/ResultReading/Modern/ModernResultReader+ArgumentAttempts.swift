@@ -55,10 +55,12 @@ extension ModernResultReader {
             // One that ran once is its first attempt, if others had more.
             let single = hasRepeatedArgument(part) ? 1 : nil
             for attempt in attempts {
+                // One that was not repeated in its run of a merged bundle has 0.
+                let number = Self.repetitionNumber(of: attempt.node).flatMap { $0 == 0 ? nil : $0 }
                 isComplete = isComplete && attempt.activities != nil
                 iterations.append(parseIteration(
                     attempt.node,
-                    number: Self.repetitionNumber(of: attempt.node) ?? single,
+                    number: number ?? single,
                     nodes: attempt.activities ?? [],
                     configuration: configuration,
                     argumentsID: attempt.argumentsID

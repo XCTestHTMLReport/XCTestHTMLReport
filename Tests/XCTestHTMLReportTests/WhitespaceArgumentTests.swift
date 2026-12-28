@@ -317,8 +317,9 @@ final class WhitespaceArgumentTests: XCTestCase {
         let testCase = try XCTUnwrap(
             parsed?.runs.first?.testables.first?.groups.first?.allTestCases.first
         )
+        let order = Dictionary(uniqueKeysWithValues: runs.enumerated().map { ("\($1.line)", $0) })
         let rows = testCase.iterations.map { $0.activities.map(\.title) }
-        let inRunOrder = runs.flatMap { run in rows.filter { $0.first == "\(run.line)" } }
-        return testCase.iterations.count == 1 ? rows[0] : inRunOrder.flatMap { $0 }
+        // One that belongs to no run comes last, and must not be missed.
+        return rows.sorted { order[$0[0]] ?? .max < order[$1[0]] ?? .max }.flatMap { $0 }
     }
 }
