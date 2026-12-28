@@ -28,9 +28,15 @@ final class DeviceNamesTests: XCTestCase {
         XCTAssertEqual(junit.suites.map(\.name), [
             "SyntheticTests - My Mac (arm64) - 27.3", "SyntheticTests - My Mac (x86_64) - 27.3",
         ])
-        XCTAssertTrue(junit.suites[1].cases.allSatisfy {
-            $0.classname.hasSuffix(" - My Mac (x86_64) - 27.3")
-        })
+        for (suite, architecture) in zip(junit.suites, ["arm64", "x86_64"]) {
+            XCTAssertFalse(suite.cases.isEmpty)
+            for testCase in suite.cases {
+                XCTAssertTrue(
+                    testCase.classname.hasSuffix(" - My Mac (\(architecture)) - 27.3"),
+                    testCase.classname
+                )
+            }
+        }
     }
 
     /// Without the device in the names, there is nothing to tell apart in them.
@@ -38,6 +44,7 @@ final class DeviceNamesTests: XCTestCase {
         let junit = summary([mac("arm64"), mac("x86_64")]).junit(includeRunDestinationInfo: false)
 
         XCTAssertEqual(junit.suites.map(\.name), ["SyntheticTests", "SyntheticTests"])
+        XCTAssertFalse(junit.suites.flatMap(\.cases).contains { $0.classname.contains("Mac") })
     }
 
     /// Merged bundles can hold several runs of each.
