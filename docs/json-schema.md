@@ -159,20 +159,34 @@ can list the same attempts, so the failure is counted rather than hidden.
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:
 
-- A test without arguments that was repeated in any configuration has an
-  iteration for each attempt in each of them, so an `iterationNumber` can occur
-  more than once. Where the test ran once in a configuration, it is `null`.
+- A test that was repeated in any configuration has an iteration for each
+  attempt in each of them, so an `iterationNumber` can occur more than once.
+  Where the test ran once in a configuration, it is `null`.
   Which configuration an attempt ran in is not in this document, only in the
   HTML report.
 - A retry in one configuration does not make up for a failure in another.
-- A test that was not repeated, or that takes arguments, has one iteration. It
-  holds the activities of every run, one configuration after the other, and its
-  `status` is the one Xcode gives the test: `"passed"` if it passed in one
-  configuration and was skipped in the others.
+- A test that was not repeated has one iteration. It holds the activities of
+  every run, one configuration after the other. Its `status` is `"failed"` if a
+  run failed, and else the one Xcode gives the test: `"passed"` if it passed in
+  one configuration and was skipped in the others.
 
-**Known difference.** If a retry made up for the failed argument of a
-parameterized test, `status` is `"failed"` on the modern reader and `"mixed"`
-on legacy ([#589](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/589)).
+**Tests with arguments.** If any argument was repeated, each attempt of each
+argument is an iteration, so an `iterationNumber` can occur more than once. An
+argument that ran once beside them has the number 1. A retry of one argument
+does not make up for a failure of another.
+
+If none was repeated, the test has one iteration for all of them. Its `status`
+is `"failed"` if one failed, else `"skipped"` if one was skipped or cancelled.
+A known issue of some arguments leaves it `"passed"`.
+
+The two readers differ in one case: a run with `-retry-tests-on-failure` or
+another repetition option in which every argument of the test ran only once. The
+modern format does not say that such an option was used, so the test has one
+iteration there. The legacy reader has one for each argument, and `status` is
+`"mixed"` if they differ without a failure.
+
+If the modern reader cannot tell which attempt some run of a repeated argument
+is, the test has one iteration, which is `"failed"` if any attempt failed.
 
 ## Units and formats
 
@@ -217,8 +231,8 @@ Most iterations hold one run. Some hold several, and then the rows of one run
 follow those of another. So `start` can go back, and a `null` can be in the
 middle, where the next run begins:
 
-- **A test with arguments** that has one iteration for all of them, on both
-  readers. The runs are in the order in which the bundle lists them for the
+- **A test with arguments**, none of them repeated, that has one iteration for
+  all of them, on both readers. The runs are in the order in which the bundle lists them for the
   reader, which need not be the same on both and need not be the order of
   `arguments`.
 - **A test in several test plan configurations** that has one iteration for all

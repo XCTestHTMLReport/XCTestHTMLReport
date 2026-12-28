@@ -14,9 +14,13 @@ import Foundation
 /// - `disc` tells equal argument sets apart. The first has none.
 /// - `i` is the number of the attempt. Only Xcode 27.3 and later write it, also
 ///   for a test without arguments (#684).
+/// - `config` is the name of the test plan configuration, if there are several.
+///   It comes first: `?config=A&args=6b86b2…&i=1`. Only Xcode 27.3 and later
+///   write it too.
 ///
 /// Only the first two say whose run it is. Any other part is ignored, since
 /// what a newer Xcode adds must not make each attempt an argument of its own.
+/// The configuration need not be read here: both formats keep them apart.
 struct TestArgumentURL: Hashable {
     init(_ url: String) {
         let parts = url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)

@@ -185,6 +185,10 @@ them:
   every device, also those that ran only on another one, and exits 0.
 - For a test with arguments, the modern reader shows the average duration of its
   runs, not the total.
+- For a test with arguments, the modern reader takes the result `xcresulttool`
+  gives the test. With Xcode 27.1 a test that a retry rescued is shown as failed.
+  With Xcode 27.3 a test can be shown as passed although an argument failed every
+  attempt.
 - The modern reader shows `(0.00s)` as the duration of every suite.
 - The legacy reader can name the folder the report was made in as the location of
   a failure without a file.

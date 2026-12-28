@@ -17,13 +17,19 @@ run. Two real bundles break it (Xcode 27.1, #571):
 was wrong for 63 of 546 tests, checked against how each run had ended. It can
 say passed when one run failed outright (attempt 1 passed, attempt 0 failed) and
 failed when every run ended in a pass (1 failed, 0 passed, 2 passed). It also
-changes with the merge order.
+changes with the merge order. The results of a test with arguments, and of its
+`Arguments` nodes, are no better, also without a merge (#685): Xcode 27.1 calls
+them failed although a retry rescued the argument, and 27.3 passed although it
+failed for good in one of the merged runs, or an equal argument passed. Only the
+result of a run is reliable.
 
 **Read the URL of a run by the names of its parts, never up to its end.** Xcode
 27.3 added the number of the attempt, so `?args=<hash>&disc=1` became
 `?args=<hash>&disc=1&i=2`, and `?i=2` for a test without arguments. Taken whole,
 each attempt looked like another argument: a rescued test failed, and failures
-got wrong lines (#684). `TestArgumentURL` reads it for both readers.
+got wrong lines (#684). With several test plan configurations it also puts the
+name of the configuration first: `?config=A&args=<hash>&i=1`. `TestArgumentURL`
+reads the URL for both readers.
 
 **The attempts say which kind of run they are from** (#592), and that decides
 what a failure means:
@@ -56,7 +62,7 @@ them a rescued test counts as failed, but no failure is hidden.
 **In a retry run, `xcodebuild` and the bundle can disagree.** `xcodebuild`
 exits 0 for that failed-then-skipped test, and for a parameterized test whose
 failing argument passed on retry, while the bundle calls both failed. For the
-parameterized test the two readers still differ (#589).
+parameterized test both readers go by the attempts, and call it mixed (#589).
 
 **An attempt whose summary cannot be read** (legacy, #594) has lost both its
 number and the kind of run: its entry in the test list states neither. The

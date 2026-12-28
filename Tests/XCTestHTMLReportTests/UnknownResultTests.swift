@@ -56,7 +56,8 @@ final class UnknownResultTests: XCTestCase {
         let attempts = ["Passed", "unknown"].map { node("Repetition", "1", $0) }
         let argument = node("Arguments", "1", "Passed", attempts)
         XCTAssertEqual(
-            try read([test("a()", "Passed", [argument])]).map(\.detail),
+            try read([test("a()", "Passed", [argument])])
+                .filter { $0.kind == .undecodableData }.map(\.detail),
             ["status of a test of unexpected value unknown: S/a()"]
         )
     }

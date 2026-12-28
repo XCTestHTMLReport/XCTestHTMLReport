@@ -244,6 +244,8 @@ struct ModernResultReader: ResultReader {
         let iterations: [ParsedIteration]
         if Self.listsAttempts(configurations) {
             iterations = attempts(in: configurations, runs: runs, of: identifier)
+        } else if let attempts = argumentAttempts(of: node, in: runs, identifier: identifier) {
+            iterations = attempts
         } else if repetitions.isEmpty, !argumentSets.isEmpty || !configurations.isEmpty {
             reportMissingRuns(of: configurations, in: runs, of: identifier)
             iterations = [addingRuns(
@@ -275,17 +277,11 @@ struct ModernResultReader: ResultReader {
                 : (identifier.components(separatedBy: "/").last ?? node.name ?? ""),
             identifier: identifier,
             arguments: argumentSets,
-            // Repetitions are executions the format lists individually; an
-            // unrepeated parameterized case has one per argument set, in
-            // `Arguments` children the renderer collapses into a single row.
-            // Either way this is how many times the test ran — the number
-            // legacy recovers from its sibling entries. See
+            // Counted run by run, as on legacy: each repetition, also of an
+            // argument, and each argument that was not repeated. See
             // `ParsedTestCase.executionCount`.
-            //
-            // Several configurations are counted run by run, so an argument
-            // that was repeated in one counts each time, as on legacy.
             executionCount: configurations.isEmpty
-                ? max(repetitions.count, argumentSets.count, 1)
+                ? Self.runNodes(of: node).count
                 : configurations.reduce(0) { $0 + Self.runNodes(of: $1).count },
             iterations: iterations,
             configurationCount: max(configurations.count, 1)
@@ -293,6 +289,8 @@ struct ModernResultReader: ResultReader {
     }
 
     /// One iteration for each repetition of a test without arguments.
+    ///
+    /// See `argumentAttempts(of:in:identifier:)` for one with arguments.
     ///
     /// The parent node's own `result` summarises the retries and is not the
     /// legacy status: a test that failed then passed reports "Passed" there
@@ -319,7 +317,8 @@ struct ModernResultReader: ResultReader {
         _ node: TestNode,
         number: Int?,
         nodes: [ActivityNode],
-        configuration: ParsedConfiguration? = nil
+        configuration: ParsedConfiguration? = nil,
+        argumentsID: String? = nil
     ) -> ParsedIteration {
         let status = Self.status(node.result)
         let messages = failureMessages(of: node)
@@ -332,6 +331,7 @@ struct ModernResultReader: ResultReader {
             steps: nestingFailureRows(removingExpectedFailures(
                 from: joined, messages: messages, nodes: nodes, status: status
             )),
+            argumentsID: argumentsID,
             isFromRetryRun: Self.isFromRetryRun(node),
             configuration: configuration
         )

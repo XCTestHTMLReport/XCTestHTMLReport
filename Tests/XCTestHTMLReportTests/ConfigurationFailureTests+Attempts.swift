@@ -139,16 +139,76 @@ extension ConfigurationFailureTests {
         let testCase = try readCase(configurations, runs: runs, faults: faults)
         XCTAssertEqual(testCase.arguments, ["a", "b", "b", "c"])
         XCTAssertEqual(testCase.executionCount, 7)
-        XCTAssertEqual(testCase.iterations.map(\.duration), [8], "of every run")
+        // An iteration for each, because an argument was repeated.
+        XCTAssertEqual(testCase.iterations.map(\.duration), [1, 1, 1, 1, 1, 1, 2])
+        XCTAssertEqual(testCase.iterations.map(\.iterationNumber), [nil, nil, nil, 1, 1, 1, 2])
         XCTAssertEqual(
             testCase.iterations.map { describe($0.steps) },
-            [["1a", "1b", "1b", "2b", "2a", "! F.swift:1: boom", "2c"]]
+            [["1a"], ["1b"], ["1b"], ["2b"], ["2a"], ["! F.swift:1: boom"], ["2c"]]
         )
+        XCTAssertEqual(testCase.status, .mixed)
         XCTAssertFalse(faults.faults.contains { $0.kind == .missingActivities })
 
         let html = try summary(configurations, runs: runs).generatedHtmlReport()
-        XCTAssertTrue(html.contains(">4 arguments, 2 configurations</span>"))
+        XCTAssertTrue(html.contains("Iteration 2, Configuration 2</span>"))
         XCTAssertTrue(html.contains("data-runs=\"7\""))
+    }
+
+    /// Without a repetition the test is one row that counts them.
+    func testTheRowCountsTheArgumentsOfEveryConfiguration() throws {
+        func arguments(_ names: [String]) -> [JSON] {
+            names.map { node("Arguments", $0, result: "Passed") }
+        }
+        let html = try summary(
+            [configuration("1", arguments(["a", "b", "b"])), configuration("2", arguments(["c"]))],
+            runs: ["a", "b", "b"].map { run("1", arguments: [$0]) } + [run("2", arguments: ["c"])]
+        ).generatedHtmlReport()
+        XCTAssertTrue(html.contains(">4 arguments, 2 configurations</span>"))
+        XCTAssertTrue(html.contains("data-runs=\"4\""))
+    }
+
+    /// `result` is what Xcode calls the test.
+    func testAFailedArgumentInOneConfigurationCounts() throws {
+        func arguments(_ second: [JSON], _ result: String) -> [JSON] {
+            [
+                node("Arguments", "1", result: "Passed"),
+                node("Arguments", "2", second, result: result),
+            ]
+        }
+        let runs = [
+            run("1", arguments: ["1"]), run("1", [failure("boom", 1)], arguments: ["2"]),
+            run("1", arguments: ["2"]), run("2", arguments: ["1"]),
+            run("2", [failure("boom", 2)], arguments: ["2"]),
+        ]
+        for result in ["Passed", "Failed"] {
+            let testCase = try readCase(
+                [
+                    configuration("1", arguments(retried("Failed", "Passed"), "Passed")),
+                    configuration("2", arguments([message("boom", line: 9)], "Failed")),
+                ],
+                runs: runs, result: result
+            )
+            XCTAssertEqual(testCase.status, .failure, result)
+            XCTAssertEqual(testCase.standingFailures.count, 1, result)
+
+            let rescued = try readCase(
+                [
+                    configuration("1", arguments(retried("Failed", "Passed"), "Passed")),
+                    configuration("2", arguments([], "Passed")),
+                ],
+                runs: runs, result: result
+            )
+            XCTAssertEqual(rescued.status, .mixed, result)
+
+            let unrepeated = try read(
+                [
+                    configuration("1", arguments([], "Passed")),
+                    configuration("2", arguments([message("boom", line: 9)], "Failed")),
+                ],
+                runs: [], result: result
+            )
+            XCTAssertEqual(unrepeated.status, .failed, result)
+        }
     }
 
     /// A test without arguments ran more than once too, and has none to count.
