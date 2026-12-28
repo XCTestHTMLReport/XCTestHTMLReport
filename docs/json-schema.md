@@ -159,10 +159,11 @@ rather than hidden.
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:
 
-- A test that was repeated in any configuration has an iteration for each
-  attempt in each of them, so an `iterationNumber` can occur more than once.
-  Where the test ran once in a configuration, it is `null`. Which configuration
-  an attempt ran in is not in this document, only in the HTML report.
+- A test without arguments that was repeated in any configuration has an
+  iteration for each attempt in each of them, so an `iterationNumber` can occur
+  more than once. Where the test ran once in a configuration, it is `null`.
+  Which configuration an attempt ran in is not in this document, only in the
+  HTML report.
 - A retry in one configuration does not make up for a failure in another.
 - A test that was not repeated, or that takes arguments, has one iteration. It
   holds the activities of every run, one configuration after the other, and its
