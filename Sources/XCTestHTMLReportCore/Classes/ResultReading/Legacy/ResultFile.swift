@@ -83,7 +83,8 @@ class ResultFile {
         id: String, logReference: String? = nil,
         inspect: (LegacyLosses.Object) -> Void = { _ in }
     ) -> ActionTestPlanRunSummaries? {
-        lazy var log = logReference.flatMap(suiteLog)
+        // Not `flatMap(suiteLog)`: Xcode 16 does not build that in a `lazy var`.
+        lazy var log = logReference.flatMap { suiteLog(reference: $0) }
         return storedObject(id: id, inspect: inspect, preparing: { plan in
             LegacyPlaceholders.removed(from: plan) { suite, displayName, target in
                 log?.ranNothing(suite: suite, displayName: displayName, target: target) ?? false
