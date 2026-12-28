@@ -93,7 +93,7 @@ the presence of other keys.
 | `iterationNumber` | integer or null | 1-based repetition number. `null` when the backend reports no repetition information (every non-repeated test). |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
-| `activities` | array of Activity | The iteration's timeline, top level only here; nesting is inside each activity. See "Ordering". |
+| `activities` | array of Activity | The iteration's timeline, top level only here; nesting is inside each activity. See "Ordering guarantees". |
 
 ### Activity
 
@@ -205,11 +205,31 @@ deterministic:
   `arguments`: the backend's document order, which is stable for a given
   bundle and reader.
 - `iterations`: ascending `iterationNumber`, source order on ties.
-- `activities`: total order — ascending `start` with `null` last, activities
-  before failure rows on equal `start`, source order last. Both readers place
-  failure rows through one shared function, so this order is identical
-  across backends.
+- `activities`: run by run, and by `start` only within a run. See below.
 - Object keys are lexicographically sorted.
+
+**The order of `activities`.** The rows of one run of a test are in a total
+order: ascending `start` with `null` last, activities before failure rows on
+equal `start`, source order last. Both readers place failure rows through one
+shared function, so the order within a run is the same on both.
+
+Most iterations hold one run. Some hold several, and then the rows of one run
+follow those of another. So `start` can go back, and a `null` can be in the
+middle, where the next run begins:
+
+- **A test with arguments** that has one iteration for all of them, on both
+  readers. The runs are in the order in which the bundle lists them for the
+  reader, which need not be the same on both and need not be the order of
+  `arguments`.
+- **A test in several test plan configurations** that has one iteration for all
+  of them, on the modern reader. The configurations are in the order in which
+  the bundle lists them, which need not be the order they ran in. Within each,
+  the runs are in the order above.
+
+If the modern reader cannot tell which result some runs belong to, it puts
+their rows after those of the other runs of the configuration, or of the test
+if there is only one, and orders them as if they were one run. A failure
+message that it can assign to no run comes last there, with a `null` `start`.
 
 ## Identical across backends — and the three permitted exceptions
 

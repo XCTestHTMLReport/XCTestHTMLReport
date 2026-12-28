@@ -299,6 +299,10 @@ public struct ParsedIteration {
     /// level, placed by `ParsedActivity.interleavingFailureRows`. Both are
     /// published output, so this list keeps that shape although the bundle
     /// says more — see `steps`.
+    ///
+    /// An iteration can hold several runs, one for each argument or test plan
+    /// configuration. They follow one another, and only the rows within a run
+    /// are ordered by `start`.
     public let activities: [ParsedActivity]
     /// The same rows as the HTML report draws them: each failure inside the
     /// step it was recorded in, as Xcode shows it (#323). A failure the bundle
@@ -384,7 +388,8 @@ public struct ParsedActivity {
         return text
     }
 
-    /// Interleaves an iteration's failure rows among its top-level activities.
+    /// Interleaves the failure rows of one run among its top-level activities.
+    /// An iteration that holds several runs has them one after the other.
     ///
     /// One function, called by **both** readers, is what makes the two
     /// backends' failure-row placement agree by construction: legacy feeds it
