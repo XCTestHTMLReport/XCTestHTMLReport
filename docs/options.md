@@ -191,11 +191,18 @@ plans, `xcresulttool` lists the tests of only one plan, so the modern reader
 cannot show the others. The run then exits 3 and says how many tests are missing
 (**not released yet**: 4.0.1 exits 0). The legacy reader shows them all.
 
+With several test plan configurations, the modern reader shows each test once,
+with what it did in all of them, and the legacy reader once for each
+configuration. So the number of tests differs, but not the number of executions
+(**not released yet**: 4.0.1 leaves out steps and attachments of runs that
+passed, and does not count or list all runs).
+
 Measured durations can differ too: usually by no more than about a millisecond
-per run of a test, but by more for a bundle with several test plan
-configurations, or from one Mac tested as both arm64 and x86_64, where the modern
-reader reports an average
-([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)).
+per run of a test, but by more for some runs, such as one that crashed, which the
+legacy reader times much shorter or as 0, or for one Mac tested as both arm64 and
+x86_64, where the modern reader reports an average
+([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). In
+4.0.1 it also does so for several test plan configurations.
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing
 `@Test(arguments:)` values), which only the modern reader can populate — the

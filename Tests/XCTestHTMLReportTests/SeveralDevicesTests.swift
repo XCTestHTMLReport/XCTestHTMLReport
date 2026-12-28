@@ -129,7 +129,7 @@ final class SeveralDevicesTests: XCTestCase {
         ])
 
         XCTAssertEqual(
-            read.rows, ["A t() passed 2.0: A1", "B t() failed 2.0: B1, ! F.swift:7: boom"]
+            read.rows, ["A t() passed 2.0: A1, A2", "B t() failed 2.0: B1, ! F.swift:7: boom"]
         )
     }
 

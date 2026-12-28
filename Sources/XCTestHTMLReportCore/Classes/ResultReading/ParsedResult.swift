@@ -263,6 +263,17 @@ public struct ParsedTestCase {
     /// it needs that fixture first.
     public let executionCount: Int
     public let iterations: [ParsedIteration]
+    /// In how many configurations of its test plan the test ran. Only the modern
+    /// reader has more than one: legacy lists the test once for each. Internal,
+    /// and not in `--json`.
+    var configurationCount = 1
+}
+
+/// The configuration of a test plan that an attempt ran in.
+struct ParsedConfiguration {
+    /// Its position among the test's configurations. Two can share a name.
+    let index: Int
+    let name: String
 }
 
 /// Test outcome, in neither backend's spelling.
@@ -305,6 +316,10 @@ public struct ParsedIteration {
     /// that a failure is counted rather than hidden. Internal, like
     /// `argumentsID`.
     let isFromRetryRun: Bool
+    /// Set by the modern reader for a test that was repeated in several
+    /// configurations. A retry in one of them does not make up for a failure in
+    /// another (#619). Internal, like `argumentsID`.
+    let configuration: ParsedConfiguration?
 
     /// `steps` defaults to `activities`, which is right only for an iteration
     /// with no failure inside a step.
@@ -315,7 +330,8 @@ public struct ParsedIteration {
         activities: [ParsedActivity],
         steps: [ParsedActivity]? = nil,
         argumentsID: String? = nil,
-        isFromRetryRun: Bool = false
+        isFromRetryRun: Bool = false,
+        configuration: ParsedConfiguration? = nil
     ) {
         self.iterationNumber = iterationNumber
         self.status = status
@@ -324,6 +340,7 @@ public struct ParsedIteration {
         self.steps = steps ?? activities
         self.argumentsID = argumentsID
         self.isFromRetryRun = isFromRetryRun
+        self.configuration = configuration
     }
 }
 

@@ -83,7 +83,7 @@ the presence of other keys.
 | `name` | string | The function-form name, e.g. `"testTwo()"`. |
 | `identifier` | string | Suite-qualified, e.g. `"FirstSuite/testTwo()"`. Stable across backends; use this as the diff key. |
 | `status` | string | The test's outcome, the same as in the HTML and JUnit reports. See "A test's status and its attempts". Since 1.1.0. |
-| `arguments` | array of string | Swift Testing `@Test(arguments:)` values, one per argument set, in document order. `[]` for non-parameterized tests and always `[]` on the legacy reader (see class 2 below). |
+| `arguments` | array of string | Swift Testing `@Test(arguments:)` values, one per argument set, in document order. With several test plan configurations, one that all of them have is listed once. `[]` for non-parameterized tests and always `[]` on the legacy reader (see class 2 below). |
 | `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. Ascending iteration number. |
 
 ### Iteration
@@ -156,6 +156,19 @@ known issue on its first attempt and did not pass on any retry. A pair in which
 one run really failed can list the same attempts, so the failure is counted
 rather than hidden.
 
+**Several test plan configurations.** The modern reader has one test case for
+all configurations, and the legacy reader one for each. On modern:
+
+- A test that was repeated in any configuration has an iteration for each
+  attempt in each of them, so an `iterationNumber` can occur more than once.
+  Where the test ran once in a configuration, it is `null`. Which configuration
+  an attempt ran in is not in this document, only in the HTML report.
+- A retry in one configuration does not make up for a failure in another.
+- A test that was not repeated, or that takes arguments, has one iteration. It
+  holds the activities of every run, one configuration after the other, and its
+  `status` is the one Xcode gives the test: `"passed"` if it passed in one
+  configuration and was skipped in the others.
+
 **Known difference.** If a retry made up for the failed argument of a
 parameterized test, `status` is `"failed"` on the modern reader and `"mixed"`
 on legacy ([#589](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/589)).
@@ -227,13 +240,12 @@ equality.
 **Class 3 — independent measurement:** a `duration` agrees to within about a
 millisecond per run of the test but is **not** byte-identical, because the two
 formats report it from different documents. On both, a parameterized Swift
-Testing test lasts as long as all its argument runs together. A group's
-`duration` inherits whatever its tests differ by. These limits do
-not hold for a bundle with several test plan configurations, where modern reports
-the average of all the test's runs, on all devices if there are several, nor for
-one Mac tested as both arm64 and x86_64, where modern reports the average of the
-two if their results are the same
-([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). Treat every
+Testing test lasts as long as all its argument runs together. With several test plan
+configurations, the one test case of the modern reader lasts as long as those of
+legacy together. A group's `duration` inherits whatever its tests differ by.
+These limits do not hold for some runs, such as one that crashed, which legacy
+times much shorter or as 0, nor for one Mac tested as both arm64 and x86_64, where modern reports the average of
+the two if their results are the same. Treat every
 `duration` as a per-backend measurement, not a comparison key.
 
 ## What is deliberately not in the schema
