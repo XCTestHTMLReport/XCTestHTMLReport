@@ -48,27 +48,28 @@ empty group is taken out only if its target did not fail and the log has
   (`testsPassedString`). A `setUp` that raised adds ", 1 uncaught exception";
 - no line `error: SomeClass : …` in the output of the target. XCTest runs the
   class `setUp` and `tearDown` also when a filter left no test, and an `XCTFail`
-  there is stored nowhere else. A raise has such a line too;
-- the lines that say the class started and ended, for each process that has the
-  class. Without them the output is not all there. The last class of a process
-  only needs the first.
+  there is stored nowhere else.
 
-Otherwise, or without a readable log, the group stays. The traps:
+If the log cannot be read, has no section for the class or words the count in
+another way, the group stays. The traps:
 
 - `emittedOutput` is cut into sections loosely. A line of one class is often in
   the section of the class before or after it, so go by the name in the line and
   search the whole target.
-- The output can end too early. The closing lines ("Executed 0 tests, with 0
-  failures") of the last class of a process are often missing in any run, so
-  asking for them would keep that class at random. On a busy Mac the last
-  classes may be missing altogether.
+- The output often ends before the last classes of a process, in ordinary runs
+  too. **Do not keep a class because its output is missing.** That kept 14
+  percent of the filtered-out classes, other ones each time, so the same tests
+  gave different totals.
 - A class whose `setUp` crashed or exited has the bare count and no such line.
   Only the target's `failureSummaries` tell, so look at those first.
 
-**It is a limit that a recorded failure can be lost** if its class was the last of
-its process and the output ends between its start and the failure: 1 of 156 at a
-load of about 400, none in other runs. The diagnostics have all of the output, but exporting them took
-seconds and 450 MB for a small run with a failure.
+**It is a limit that a failure recorded in the `setUp` or `tearDown` of a class
+whose tests were all filtered out keeps the class only if Xcode stored its
+line.** In 13 ordinary runs 74 of 546 such classes were lost. Neither Xcode nor
+the modern reader shows them at all, and without this rule they are shown as
+passed. A `setUp` that raised is not affected, as the count has it. The
+diagnostics have all of the output, but exporting them took seconds and 450 MB
+for a small run with a failure.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by
 overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them

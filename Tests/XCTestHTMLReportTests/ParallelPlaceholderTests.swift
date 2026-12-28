@@ -102,48 +102,37 @@ final class ParallelPlaceholderTests: XCTestCase {
         XCTAssertEqual(try read(target([group("Case")]), log: other).groups, [])
     }
 
-    /// On a busy Mac the stored output can end before the last classes, and
-    /// then does not say whether they failed.
-    func testAClassWhoseOutputIsNotStoredStays() throws {
-        for output in [nil, "", "Test Suite 'Case2' started at 2026-12-27 22:13:17.972.\n"] {
-            let log = [section("App", [suite("Case", Self.nothing, output: .some(output))])]
-            XCTAssertEqual(try read(target([group("Case")]), log: log).groups, ["Case"])
-        }
-    }
-
-    /// Only the last class of a process never has its closing line. For another
-    /// it means that the output ends there, maybe before a failure.
-    func testAClassWhoseOutputIsCutStays() throws {
-        let started = "Test Suite 'Case' started at 2026-12-27 22:14:57.682.\n"
-        let closed = started + "Test Suite 'Case' passed at 2026-12-27 22:14:57.683.\n"
-        for (output, expected) in [(started, ["Case"]), (closed, [])] {
-            let log = [section("App", [
-                suite("Case", Self.nothing, output: output), suite("Next", Self.nothing),
-            ])]
-            XCTAssertEqual(try read(target([group("Case")]), log: log).groups, expected)
-        }
-    }
-
-    /// The output of one launch says nothing about another.
-    func testEveryLaunchHasToShowTheClass() throws {
-        let log = [
-            section("App", [suite("Case", Self.nothing)]),
-            section("App", [suite("Case", Self.nothing, output: .some(nil))]),
-        ]
-        XCTAssertEqual(try read(target([group("Case")]), log: log).groups, ["Case"])
-    }
-
-    /// Swift Testing prints the display name, which the plan has as `summary`.
-    func testAnEmptySwiftTestingSuiteIsTakenOut() throws {
-        var named = group("Named")
-        named["summary"] = string("A name")
-        for (group, line) in [
-            (group("Named"), "\u{1007C8} Suite Named started.\n"),
-            (named, "\u{1007C8} Suite \"A name\" started.\n"),
+    /// The stored output often ends before the last classes, by chance. That is
+    /// no sign of a failure, and the totals must not depend on it.
+    func testAClassWithoutAStoredFailureIsTakenOut() throws {
+        for output in [
+            nil, "",
+            "Test Suite 'Case' started at 2026-12-27 22:14:57.682.\n",
+            "Test Suite 'Other' started at 2026-12-27 22:14:57.682.\n",
+            "\u{1007C8} Suite \"A Swift Testing suite\" started.\n",
         ] {
-            let log = [section("App", [suite("Named", Self.nothing, output: line)])]
-            XCTAssertEqual(try read(target([group]), log: log).groups, [])
+            let log = [section("App", [
+                suite("Case", Self.nothing, output: .some(output)), suite("Next", Self.nothing),
+            ])]
+            XCTAssertEqual(
+                try read(target([group("Case")]), log: log).groups, [], output ?? "none"
+            )
         }
+    }
+
+    /// A test may print anything. Going to the end of the line from each "error: "
+    /// took minutes for this one.
+    func testALongLineIsReadOnce() throws {
+        let output = String(repeating: "error: some message, ", count: 50000)
+            + "error: Failed : failed\nerror: Clean\n : "
+        let data = try JSONSerialization.data(withJSONObject: section("App", [
+            suite("Failed", Self.nothing, output: output), suite("Clean", Self.nothing),
+        ]))
+        let start = Date()
+        let log = try XCTUnwrap(LegacySuiteLog(data))
+        XCTAssertFalse(log.ranNothing(suite: "Failed", target: "App"))
+        XCTAssertTrue(log.ranNothing(suite: "Clean", target: "App"))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
     }
 
     /// Only this one count says that nothing ran and nothing went wrong.

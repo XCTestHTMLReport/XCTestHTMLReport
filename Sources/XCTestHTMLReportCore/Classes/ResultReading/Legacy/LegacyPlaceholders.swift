@@ -37,16 +37,13 @@ import Foundation
 /// read looks like one that had none; here it does not, and it stays.
 enum LegacyPlaceholders {
     typealias Object = [String: AnyObject]
-    typealias RanNothing = (
-        _ suite: String, _ displayName: String?, _ target: String
-    ) -> Bool
+    typealias RanNothing = (_ suite: String, _ target: String) -> Bool
 
-    /// `ranNothing` gets the identifier of an empty group, the display name if it
-    /// is a Swift Testing suite with one, and the name of its target. It is only
-    /// asked about a group that the plan does not explain.
+    /// `ranNothing` gets the identifier of an empty group and the name of its
+    /// target. It is only asked about one that the plan does not explain.
     static func removed(
         from plan: Object,
-        ranNothing: RanNothing = { _, _, _ in false }
+        ranNothing: RanNothing = { _, _ in false }
     ) -> Object {
         replacing("summaries", of: plan) { summary in
             replacing("testableSummaries", of: summary) {
@@ -78,7 +75,7 @@ enum LegacyPlaceholders {
                 if !hasWrapper, isGroup(entry), isEmpty(entry),
                    let suite = string("identifier", of: entry),
                    let name = string("targetName", of: target),
-                   ranNothing(suite, string("summary", of: entry), name)
+                   ranNothing(suite, name)
                 {
                     return nil
                 }
