@@ -223,7 +223,8 @@ reports across readers.
 
 Xcode has no field that tells a run as Mac Catalyst from one as macOS on the same
 Mac. Only the log says so, and only for a test target without a host app (Xcode
-27.1 and 27.3).
+27.1 and 27.3). If the log does not have the launch of the tests, it is as with a
+host app.
 
 **Not released yet:** what the report shows if the same tests ran as both:
 
@@ -238,8 +239,9 @@ The modern reader also exits 0 on a bundle in which the same Mac was tested as
 x86_64 too, although two of the results are under one device.
 
 So with a host app, or to be sure, write each run to a bundle of its own, with a
-`-resultBundlePath` that says which it is, and make a report of each. Up to 4.0.1
-no name says "Mac Catalyst", and the modern reader always exits 0.
+`-resultBundlePath` that says which it is, and make a report of each, with its own
+`-o` directory. Up to 4.0.1 no name says "Mac Catalyst", and the modern reader
+exits 0 in all of these cases.
 
 ## Exit codes
 
