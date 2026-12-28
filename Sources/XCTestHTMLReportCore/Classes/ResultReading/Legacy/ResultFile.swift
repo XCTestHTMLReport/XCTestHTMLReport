@@ -83,10 +83,10 @@ class ResultFile {
         id: String, logReference: String? = nil,
         inspect: (LegacyLosses.Object) -> Void = { _ in }
     ) -> ActionTestPlanRunSummaries? {
-        lazy var log = logReference.flatMap { try? runLogDocument(reference: $0) }
+        lazy var log = logReference.flatMap(suiteLog)
         return storedObject(id: id, inspect: inspect, preparing: { plan in
-            LegacyPlaceholders.removed(from: plan) { suite, target in
-                log?.ranNothing(suite: suite, target: target) ?? false
+            LegacyPlaceholders.removed(from: plan) { suite, displayName, target in
+                log?.ranNothing(suite: suite, displayName: displayName, target: target) ?? false
             }
         })
     }
@@ -486,5 +486,21 @@ extension ResultFile: PayloadProviding {
         runLogs[reference] = document
         runLogLock.unlock()
         return document
+    }
+
+    /// The same log, read for what it says about each suite. Rendering needs the
+    /// document next, so it is kept, and the log costs one call all the same.
+    private func suiteLog(reference: String) -> LegacySuiteLog? {
+        guard let data = try? toolClient.runUnversioned(
+            ["get", "--legacy", "--id", reference, "--format", "json"]
+        ) else {
+            return nil
+        }
+        if let document = try? JSONDecoder().decode(LegacyRunLogDocument.self, from: data) {
+            runLogLock.lock()
+            runLogs[reference] = document
+            runLogLock.unlock()
+        }
+        return LegacySuiteLog(data)
     }
 }

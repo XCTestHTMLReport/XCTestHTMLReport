@@ -3,7 +3,8 @@
 //
 //  With parallel testing Xcode puts an XCTest class right under its target. An
 //  empty one was filtered out, or its `setUp` raised an exception, and the test
-//  plan has the same for both. The action's log counts the exception (#631).
+//  plan has the same for both. The action's log tells: it counts the exception,
+//  and has the line XCTest printed for any failure of the class (#631).
 //
 //  The counts are the ones Xcode 27.1 stored for a package whose classes were
 //  filtered out, raised, crashed and ran, on macOS and on simulator clones.
@@ -11,6 +12,8 @@
 
 import XCTest
 @testable import XCTestHTMLReportCore
+
+private typealias Object = [String: Any]
 
 final class ParallelPlaceholderTests: XCTestCase {
     func testOnlyAClassThatWasFilteredOutIsTakenOut() throws {
@@ -39,6 +42,86 @@ final class ParallelPlaceholderTests: XCTestCase {
         XCTAssertEqual(read.groups, [])
         XCTAssertEqual(read.faults, [])
         XCTAssertEqual(read.summary.runs.map(\.numberOfTests), [1])
+    }
+
+    /// `+setUp` and `+tearDown` run for a class without tests too. Xcode stores
+    /// a failure recorded there nowhere but in the output.
+    func testAClassThatRecordedAFailureStays() throws {
+        let failure = "Test Suite 'Case' started at 2026-12-27 21:30:58.209.\n"
+            + "/tmp/T.swift:3: error: Case : failed - in class setUp\n"
+        XCTAssertEqual(
+            try read(target([group("Case")]), log: [section("App", [
+                suite("Case", Self.nothing, output: failure),
+            ])]).groups,
+            ["Case"]
+        )
+    }
+
+    /// Not seen in a bundle: an Xcode that does not count exceptions.
+    func testAClassThatRaisedStaysWithOnlyTheBareCount() throws {
+        let raise = "Test Suite 'Case' started at 2026-12-27 19:20:59.676.\n"
+            + "<unknown>:0: error: Case : class setUp raised\n(\n\t0   CoreFoundation"
+        XCTAssertEqual(
+            try read(target([group("Case")]), log: [section("App", [
+                suite("Case", Self.nothing, output: raise),
+            ])]).groups,
+            ["Case"]
+        )
+    }
+
+    /// The output is cut into sections loosely: a line is often in the section
+    /// of a class before or after its own. The name in it is what counts.
+    func testAFailureBelongsToTheClassItNames() throws {
+        let clean = [
+            "Test Suite 'Failed' started at 2026-12-27 22:13:17.972.\n"
+                + "Test Suite 'Clean' started at 2026-12-27 22:13:17.994.\n",
+            // Printed without a line feed before XCTest's own line.
+            "error: an app may print this/tmp/T.swift:3: error: Failed : failed - in tearDown\n"
+                + "/tmp/T.swift:9: error: -[App.Ran testOne] : failed\nerror: and this\n",
+        ]
+        for outputs in [clean, clean.reversed()] {
+            let log = [section("App", [
+                suite("Failed", Self.nothing, output: outputs[0]),
+                suite("Clean", Self.nothing, output: outputs[1]),
+            ])]
+            XCTAssertEqual(
+                try read(target([group("Failed"), group("Clean")]), log: log).groups, ["Failed"]
+            )
+        }
+    }
+
+    /// Each worker has a process, and so an output, of its own.
+    func testAFailureInTheOutputOfAWorkerCounts() throws {
+        let output = "Test Suite 'Case' started at 2026-12-27 22:13:17.972.\n"
+            + "/tmp/T.swift:3: error: Case : failed\n"
+        let log = [section("App", [suite("Case", Self.nothing)], output: output)]
+        XCTAssertEqual(try read(target([group("Case")]), log: log).groups, ["Case"])
+        let other = [
+            section("App", [suite("Case", Self.nothing)]), section("Other", [], output: output),
+        ]
+        XCTAssertEqual(try read(target([group("Case")]), log: other).groups, [])
+    }
+
+    /// On a busy Mac the stored output can end before the last classes, and
+    /// then does not say whether they failed.
+    func testAClassWhoseOutputIsNotStoredStays() throws {
+        for output in [nil, "", "Test Suite 'Case2' started at 2026-12-27 22:13:17.972.\n"] {
+            let log = [section("App", [suite("Case", Self.nothing, output: .some(output))])]
+            XCTAssertEqual(try read(target([group("Case")]), log: log).groups, ["Case"])
+        }
+    }
+
+    /// Swift Testing prints the display name, which the plan has as `summary`.
+    func testAnEmptySwiftTestingSuiteIsTakenOut() throws {
+        var named = group("Named")
+        named["summary"] = string("A name")
+        for (group, line) in [
+            (group("Named"), "\u{1007C8} Suite Named started.\n"),
+            (named, "\u{1007C8} Suite \"A name\" started.\n"),
+        ] {
+            let log = [section("App", [suite("Named", Self.nothing, output: line)])]
+            XCTAssertEqual(try read(target([group]), log: log).groups, [])
+        }
     }
 
     /// Only this one count says that nothing ran and nothing went wrong.
@@ -94,8 +177,6 @@ final class ParallelPlaceholderTests: XCTestCase {
     }
 
     // MARK: Private
-
-    private typealias Object = [String: Any]
 
     private static let nothing = "0 tests total, 0 passed"
     private static let raised = "0 tests total, 0 passed, 1 uncaught exception"
@@ -179,10 +260,12 @@ final class ParallelPlaceholderTests: XCTestCase {
             )
         )
     }
+}
 
-    // MARK: The test plan
+// MARK: - The test plan
 
-    private func target(_ tests: [Object], failures: Int = 0) -> Object {
+private extension ParallelPlaceholderTests {
+    func target(_ tests: [Object], failures: Int = 0) -> Object {
         object("ActionTestableSummary", [
             "targetName": string("App"),
             "tests": array(tests),
@@ -192,14 +275,14 @@ final class ParallelPlaceholderTests: XCTestCase {
         ])
     }
 
-    private func group(_ name: String, _ subtests: [Object] = []) -> Object {
+    func group(_ name: String, _ subtests: [Object] = []) -> Object {
         object("ActionTestSummaryGroup", [
             "name": string(name), "identifier": string(name),
             "duration": object("Double", ["_value": "0.0"]), "subtests": array(subtests),
         ])
     }
 
-    private func test(_ identifier: String) -> Object {
+    func test(_ identifier: String) -> Object {
         object("ActionTestMetadata", [
             "identifier": string(identifier), "testStatus": string("Success"),
         ])
@@ -207,29 +290,36 @@ final class ParallelPlaceholderTests: XCTestCase {
 
     // MARK: The log
 
-    private func section(_ target: String, _ suites: [Object]) -> Object {
-        object("ActivityLogMajorSection", ["subsections": array([
+    func section(
+        _ target: String, _ suites: [Object], output: String? = nil
+    ) -> Object {
+        var worker: Object = ["title": string("xctest (1)"), "subsections": array(suites)]
+        worker["emittedOutput"] = output.map(string)
+        return object("ActivityLogMajorSection", ["subsections": array([
             object("ActivityLogUnitTestSection", [
                 "title": string("Test target \(target)"),
-                "subsections": array([
-                    object("ActivityLogUnitTestSection", [
-                        "title": string("xctest (1)"), "subsections": array(suites),
-                    ]),
-                ]),
+                "subsections": array([object("ActivityLogUnitTestSection", worker)]),
             ]),
         ])])
     }
 
-    private func suite(_ name: String, _ count: String?, _ tests: [Object] = []) -> Object {
+    /// Without an `output`, the one of a class that has nothing to say but that
+    /// it started, as the last class of a process has it.
+    func suite(
+        _ name: String, _ count: String?, _ tests: [Object] = [], output: String?? = .none
+    ) -> Object {
         var fields: Object = [
             "title": string("Run test suite \(name)"), "suiteName": string(name),
             "subsections": array(tests),
         ]
+        fields["emittedOutput"] = (
+            output ?? "Test Suite '\(name)' started at 2026-12-27 19:20:59.691.\n"
+        ).map(string)
         fields["testsPassedString"] = count.map(string)
         return object("ActivityLogUnitTestSection", fields)
     }
 
-    private func testCase(_ suite: String, _ name: String, _ count: String? = nil) -> Object {
+    func testCase(_ suite: String, _ name: String, _ count: String? = nil) -> Object {
         var fields: Object = [
             "title": string("Run test case \(name)"), "suiteName": string(suite),
             "testName": string(name),

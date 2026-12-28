@@ -29,20 +29,24 @@ import Foundation
 ///
 /// With parallel testing Xcode does not add that level. An empty group right
 /// under the target may then be a class that raised, so it only goes if the
-/// action's log says that nothing ran in it and nothing was raised: see
-/// `LegacyRunLogDocument.ranNothing(suite:target:)`.
+/// action's log says that nothing ran in it and nothing went wrong: see
+/// `LegacySuiteLog`.
 ///
 /// This reads the stored JSON, not XCResultKit's objects, because XCResultKit
 /// drops an entry it cannot decode. There, a class whose tests could not be
 /// read looks like one that had none; here it does not, and it stays.
 enum LegacyPlaceholders {
     typealias Object = [String: AnyObject]
+    typealias RanNothing = (
+        _ suite: String, _ displayName: String?, _ target: String
+    ) -> Bool
 
-    /// `ranNothing` gets the identifier of an empty group and the name of its
-    /// target. It is only asked about one that the plan does not explain.
+    /// `ranNothing` gets the identifier of an empty group, the display name if it
+    /// is a Swift Testing suite with one, and the name of its target. It is only
+    /// asked about a group that the plan does not explain.
     static func removed(
         from plan: Object,
-        ranNothing: (_ suite: String, _ target: String) -> Bool = { _, _ in false }
+        ranNothing: RanNothing = { _, _, _ in false }
     ) -> Object {
         replacing("summaries", of: plan) { summary in
             replacing("testableSummaries", of: summary) {
@@ -60,7 +64,7 @@ enum LegacyPlaceholders {
     /// A target left with nothing is still listed, without tests. Xcode stores
     /// it like that itself when it runs targets in parallel.
     private static func removed(
-        fromTarget target: Object, ranNothing: (_ suite: String, _ target: String) -> Bool
+        fromTarget target: Object, ranNothing: RanNothing
     ) -> Object {
         guard
             values("failureSummaries", of: target).isEmpty,
@@ -74,7 +78,7 @@ enum LegacyPlaceholders {
                 if !hasWrapper, isGroup(entry), isEmpty(entry),
                    let suite = string("identifier", of: entry),
                    let name = string("targetName", of: target),
-                   ranNothing(suite, name)
+                   ranNothing(suite, string("summary", of: entry), name)
                 {
                     return nil
                 }

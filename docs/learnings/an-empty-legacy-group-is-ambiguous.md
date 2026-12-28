@@ -41,17 +41,31 @@ modern format has no trace of it.
 
 With parallel testing there is no such level. A class sits right under its
 target, raised or filtered out, and an empty suite looks just like it. **There
-the action's log tells them apart** (#631). The section of each class has a
-`testsPassedString`: "0 tests total, 0 passed" if nothing ran, and "0 tests
-total, 0 passed, 1 uncaught exception" if its `setUp` raised. Two traps:
+the action's log tells them apart** (#631), and `LegacySuiteLog` reads it. An
+empty group is taken out only if its target did not fail and the log has
 
-- The printed output in the log is no substitute. It never has the closing
-  lines of the last suite of each test process, so "Executed 0 tests, with 0
-  failures" is missing for whichever class happened to run last.
-- A class whose `setUp` crashed or exited has the bare count too. Only the
-  target's `failureSummaries` tell, so look at those first.
+- the count "0 tests total, 0 passed" in every section of the class
+  (`testsPassedString`). A `setUp` that raised adds ", 1 uncaught exception";
+- no line `error: SomeClass : …` in the output of the target. XCTest runs the
+  class `setUp` and `tearDown` also when a filter left no test, and an `XCTFail`
+  there is stored nowhere else. A raise has such a line too;
+- the line that says the class started. Without it the output is not all there.
 
-Without a readable log both stay in the report.
+Otherwise, or without a readable log, the group stays. The traps:
+
+- `emittedOutput` is cut into sections loosely. A line of one class is often in
+  the section of the class before or after it, so go by the name in the line and
+  search the whole target.
+- The output can end too early. The closing lines ("Executed 0 tests, with 0
+  failures") of the last class of each process are never there, so they cannot
+  be asked for. On a busy Mac the last classes may be missing altogether.
+- A class whose `setUp` crashed or exited has the bare count and no such line.
+  Only the target's `failureSummaries` tell, so look at those first.
+
+**It is a limit that a recorded failure can be lost** if the output ends between
+the start of its class and the failure: 3 of 156 at a load of about 400, none in
+other runs. The diagnostics have all of the output, but exporting them took
+seconds and 450 MB for a small run with a failure.
 
 **Do not take a nested group for a suite.** A class can nest its own tests by
 overriding `defaultTestSuite`, and its `setUp` can raise too. What tells them

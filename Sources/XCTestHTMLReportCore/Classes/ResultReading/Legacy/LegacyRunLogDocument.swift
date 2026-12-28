@@ -49,22 +49,6 @@ struct LegacyRunLogDocument: Decodable {
         return DateInterval(start: start, duration: duration)
     }
 
-    /// Whether no test of a class or suite ran and nothing was raised in it.
-    ///
-    /// Xcode adds ", 1 uncaught exception" to the count of a class whose `setUp`
-    /// raised, so only the bare count says so. The printed output is no use: it
-    /// lacks the last lines of the last suite of each test process.
-    ///
-    /// There is a section for each configuration, and for each launch if tests
-    /// are repeated. All of them have to agree.
-    ///
-    /// A class whose `setUp` crashed has the bare count too. Ask only about a
-    /// target that did not fail.
-    func ranNothing(suite: String, target: String) -> Bool {
-        let counts = root.testCounts(ofSuite: suite, inSection: "Test target \(target)")
-        return !counts.isEmpty && counts.allSatisfy { $0 == "0 tests total, 0 passed" }
-    }
-
     // MARK: Private
 
     private enum CodingKeys: String, CodingKey {
@@ -100,11 +84,6 @@ struct LegacyRunLogNode: Decodable {
     /// that figure, not the whole log.
     let start: Date?
     let duration: Double?
-    /// Also read with `try?`: these only say whether an empty group stands for
-    /// a test. A test's own section has the name of its suite too.
-    private let suiteName: String?
-    private let testName: String?
-    private let testCount: String?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,19 +104,6 @@ struct LegacyRunLogNode: Decodable {
             .flatMap { Self.dateFormatter.date(from: $0.value) }
         duration = (try? container.decodeIfPresent(LegacyValue.self, forKey: .duration))?
             .flatMap { Double($0.value) }
-        suiteName = (try? container.decodeIfPresent(LegacyValue.self, forKey: .suiteName))?.value
-        testName = (try? container.decodeIfPresent(LegacyValue.self, forKey: .testName))?.value
-        testCount = (try? container
-            .decodeIfPresent(LegacyValue.self, forKey: .testsPassedString))?.value
-    }
-
-    /// What Xcode counted in each section of a suite, inside the sections with
-    /// the title `ancestor`. `nil` for one without a count.
-    func testCounts(ofSuite suite: String, inSection ancestor: String) -> [String?] {
-        guard title != ancestor else {
-            return testCounts(ofSuite: suite)
-        }
-        return subsections.flatMap { $0.testCounts(ofSuite: suite, inSection: ancestor) }
     }
 
     /// The legacy format's date spelling, `2026-12-07T00:36:15.959-0800`:
@@ -161,20 +127,12 @@ struct LegacyRunLogNode: Decodable {
 
     // MARK: Private
 
-    private func testCounts(ofSuite suite: String) -> [String?] {
-        let isSuite = suiteName == suite && testName == nil
-        return (isSuite ? [testCount] : []) + subsections.flatMap { $0.testCounts(ofSuite: suite) }
-    }
-
     private enum CodingKeys: String, CodingKey {
         case title
         case messages
         case subsections
         case startTime
         case duration
-        case suiteName
-        case testName
-        case testsPassedString
     }
 }
 
