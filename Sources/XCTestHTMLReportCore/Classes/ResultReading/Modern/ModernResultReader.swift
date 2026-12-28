@@ -131,13 +131,16 @@ struct ModernResultReader: ResultReader {
             let read = visited.concurrentMap { node in
                 readIsolated(node, testID: Self.testID(of: node, sharedIdentifiers: shared))
             }
+            let repeatedPassLimit = ParsedTestCase.repeatedPassLimit(
+                in: read.compactMap(\.0)
+            )
             var cursor = read.makeIterator()
             let spans = readActionSpans()
             return ParsedResult(runs: runs(on: devices, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // an empty row instead of crashing the tool.
-                guard let (testCase, faults) = cursor.next() else {
+                guard case (var testCase, let faults)? = cursor.next() else {
                     return Self.unreadTestCase
                 }
                 // Replayed in walk order, so the faults a read records are
@@ -145,6 +148,7 @@ struct ModernResultReader: ResultReader {
                 for fault in faults {
                     faultCollector.record(fault.kind, fault.detail)
                 }
+                testCase?.repeatedPassLimit = repeatedPassLimit
                 return testCase
             }, actionSpans: spans)
         } catch {

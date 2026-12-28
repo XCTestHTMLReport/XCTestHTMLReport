@@ -156,6 +156,13 @@ known issue on its first attempt and did not pass on any retry. Only Xcode
 versions before 27.3 retry a known issue. A pair in which one run really failed
 can list the same attempts, so the failure is counted rather than hidden.
 
+The same goes for merged runs of which one used
+`-test-repetition-relaunch-enabled YES`. It runs the tests that passed again as
+well, until none fails. Passed, passed, passed in one run and failed, failed in
+another then list the same attempts as two runs in which a retry made up for the
+failure, so the test is `"failed"`. This applies if some test of the bundle was
+run again after a pass, or if every test was retried, so that none can tell.
+
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:
 

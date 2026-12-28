@@ -40,6 +40,7 @@ what a failure means:
 | `-test-iterations` | `Repetition 1`, `Repetition 2` | `FixedIterations` |
 | `-run-tests-until-failure` | `Repetition 1`, `Repetition 2` | `RunUntilFailure` |
 | unrepeated, in a merged bundle | `Repetition 1` or a later number, with the `nodeIdentifier` 0 | runs kept apart |
+| ran once in a retry run that repeated others, in a merged bundle | `First Run` | runs kept apart |
 
 A test that ran once in its bundle has no `Repetition` node, whatever the
 option, and needs none: its one result decides. The names survive a merge.
@@ -47,9 +48,23 @@ Nothing else in the modern format tells the runs apart, so if Xcode renames
 them a rescued test counts as failed, but no failure is hidden.
 
 - **A failure outside a retry run always stands**, whatever came after it.
-- **A retry run stops at its first pass**, so each pass is one run that ended
-  well. With as many passes as runs, every failure was made up for. This works
-  in merged bundles too, where the numbers do not say which run went on.
+- **A retry run stops at its first pass, but not with
+  `-test-repetition-relaunch-enabled YES`.** That runs every test again until
+  none fails, those that passed too, with and without arguments, in XCTest and
+  Swift Testing. So a pass is not one run that ended well: `P P P` of one run
+  hid the `F F` of another in a merged bundle, and the test was called mixed.
+- **In a merged bundle a failure counts unless the numbers leave no run that can
+  have ended there.** Nothing says which attempts are of one run. If more
+  attempts have a number than did not pass with the one before, a pass was
+  repeated. Look at the whole bundle for that: `F P P` with `F F` has the same
+  attempts as `F P` with `F F P`, but in the first case other tests show `P P P`.
+  `ParsedTestCase.repeatedPassLimit(in:)` does it. With relaunch some rescued
+  tests of a merged bundle so count as failed, because nothing tells them apart.
+- **A first failure is always retried, a first crash is not** (without
+  relaunch). In 1375 bundles 439 of 31441 first failures had no second attempt,
+  and all were crashes or early exits. Their messages name no source line. A
+  crash of Swift Testing can also take earlier attempts from the bundle, which
+  then has a single `First Run` with the crash.
 - **One merged case stays open.** Before Xcode 27.3, Swift Testing retried a
   known issue too (27.3 runs such a test once). A retry run whose first attempt
   met one, and in which no later attempt passed, did not fail. Merged with a
