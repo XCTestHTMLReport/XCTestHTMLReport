@@ -108,7 +108,9 @@ private struct AttemptOrder {
             }
             guard number == 0 else {
                 let isRetry = ModernResultReader.isFromRetryRun(repetition)
-                let argument = Argument(url: repetition.nodeIdentifierURL, isRetry: isRetry)
+                let argument = Argument(
+                    url: repetition.nodeIdentifierURL.map(TestArgumentURL.init), isRetry: isRetry
+                )
                 byName[Name(number: number, isRetry: isRetry), default: []].append(index)
                 byArgument[argument, default: [:]][number, default: []].append(index)
                 continue
@@ -194,7 +196,7 @@ private struct AttemptOrder {
 
     /// The URL tells arguments with the same description apart.
     private struct Argument: Hashable {
-        let url: String?
+        let url: TestArgumentURL?
         let isRetry: Bool
     }
 

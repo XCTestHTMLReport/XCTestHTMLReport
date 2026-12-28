@@ -81,13 +81,15 @@ final class UnreadableAttemptTests: XCTestCase {
     /// The entry itself says which argument it ran, so one argument's gap is
     /// never filled with another's attempt.
     func testArgumentsAreNumberedApart() throws {
-        let test = try attempts([
-            .unread(.failed, argument: "a"), .read(1, .failed, argument: "b"),
-            .read(2, .passed, argument: "a"), .unread(.failed, argument: "b"),
-        ])
-        XCTAssertEqual(test.iterations.map(\.argumentsID), ["a", "b", "a", "b"])
-        XCTAssertEqual(test.iterations.map(\.iterationNumber), [1, 1, 2, 2])
-        XCTAssertEqual(test.standingFailures, [3], "only b's last attempt")
+        for attemptInURL in AttemptInURL.allCases {
+            let test = try attempts([
+                .unread(.failed, argument: "a"), .read(1, .failed, argument: "b"),
+                .read(2, .passed, argument: "a"), .unread(.failed, argument: "b"),
+            ], attemptInURL: attemptInURL)
+            XCTAssertEqual(test.iterations.map(\.argumentsID), ["a", "b", "a", "b"])
+            XCTAssertEqual(test.iterations.map(\.iterationNumber), [1, 1, 2, 2])
+            XCTAssertEqual(test.standingFailures, [3], "only b's last attempt")
+        }
     }
 
     func testAFailureCountsWhenTheOtherAttemptsDoNotSettleIt() throws {
@@ -212,10 +214,13 @@ private extension UnreadableAttemptTests {
 
     /// The one test the reader makes of these attempts, listed in this order.
     func attempts(
-        _ attempts: [Attempt], isFromRetryRun: Bool = true
+        _ attempts: [Attempt], isFromRetryRun: Bool = true, attemptInURL: AttemptInURL = .never
     ) throws -> ParsedTestCase {
-        let entries = attempts.map { attempt -> [String: Any] in
-            let query = attempt.argument.map { "?args=\($0)" } ?? ""
+        let entries = attempts.enumerated().map { position, attempt -> [String: Any] in
+            let query = attemptInURL.adding(
+                attempt.number ?? position + 1,
+                to: attempt.argument.map { "?args=\($0)" } ?? "", at: position
+            )
             return entry([
                 "identifierURL": typed("String", "test://com.apple.xcode/P/T/S/t" + query),
                 "testStatus": typed("String", attempt.status == .failed ? "Failure" : "Success"),

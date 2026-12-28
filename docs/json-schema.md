@@ -152,9 +152,9 @@ with its own `status`.
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
 `-retry-tests-on-failure`: one run failed and then passed, and the other met a
-known issue on its first attempt and did not pass on any retry. A pair in which
-one run really failed can list the same attempts, so the failure is counted
-rather than hidden.
+known issue on its first attempt and did not pass on any retry. Only Xcode
+versions before 27.3 retry a known issue. A pair in which one run really failed
+can list the same attempts, so the failure is counted rather than hidden.
 
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:

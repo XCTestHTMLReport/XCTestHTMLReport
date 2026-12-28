@@ -162,13 +162,18 @@ final class MergedArgumentOrderTests: XCTestCase {
 
     private typealias JSON = [String: Any]
 
+    /// Which of the crafted URLs have the number of the attempt.
+    private var attemptInURL = AttemptInURL.never
+
     private func node(_ argument: String, _ attempts: [Attempt]) -> JSON {
-        let repetitions = attempts.map { attempt -> JSON in
-            [
+        let repetitions = attempts.enumerated().map { position, attempt -> JSON in
+            let query = "?args=\(argument)"
+                + (attempt.duplicate == 0 ? "" : "&disc=\(attempt.duplicate)")
+            return [
                 "nodeType": "Repetition", "name": attempt.name,
                 "nodeIdentifier": "\(attempt.number)",
-                "nodeIdentifierURL": "test://com.apple.xcode/P/T/S/t(n:)?args=\(argument)"
-                    + (attempt.duplicate == 0 ? "" : "&disc=\(attempt.duplicate)"),
+                "nodeIdentifierURL": "test://com.apple.xcode/P/T/S/t(n:)"
+                    + attemptInURL.adding(max(1, attempt.number), to: query, at: position),
                 "result": "Failed",
                 "children": [[
                     "nodeType": "Failure Message", "name": "boom",
@@ -186,6 +191,16 @@ final class MergedArgumentOrderTests: XCTestCase {
     private func assertLines(
         of attempts: [String: [Attempt]], runs: [Run], _ expected: [Int: Int],
         file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        for attemptInURL in AttemptInURL.allCases {
+            self.attemptInURL = attemptInURL
+            try assertLinesOnce(of: attempts, runs: runs, expected, file: file, line: line)
+        }
+    }
+
+    private func assertLinesOnce(
+        of attempts: [String: [Attempt]], runs: [Run], _ expected: [Int: Int],
+        file: StaticString, line: UInt
     ) throws {
         let test: JSON = [
             "nodeType": "Test Case", "name": "t(n:)", "nodeIdentifier": "S/t(n:)",
@@ -235,7 +250,7 @@ final class MergedArgumentOrderTests: XCTestCase {
         XCTAssertEqual(
             testCase.iterations.first?.activities.map(\.title),
             runs.flatMap { ["\($0.line)", "F.swift:\(expected[$0.line] ?? 0): boom"] },
-            file: file, line: line
+            "attempt in URL: \(attemptInURL)", file: file, line: line
         )
     }
 }

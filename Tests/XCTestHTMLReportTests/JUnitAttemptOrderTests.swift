@@ -32,7 +32,7 @@ final class JUnitAttemptOrderTests: XCTestCase {
         try assertModern(
             [.retry(1, "Failed"), .retry(2, "Expected Failure")], failures: ["attempt 1"]
         )
-        // Swift Testing retries a known issue too.
+        // Swift Testing retried a known issue too, before Xcode 27.3.
         try assertModern(
             [.retry(1, "Expected Failure"), .retry(2, "Failed"), .retry(3, "Failed")],
             failures: ["attempt 3"]
@@ -389,11 +389,14 @@ private extension JUnitAttemptOrderTests {
         let argument: String?
         let iteration: Int
         let passed: Bool
+        /// What its URL ends in.
+        var query: String
 
         init(_ argument: String?, _ iteration: Int, _ passed: Bool = true) {
             self.argument = argument
             self.iteration = iteration
             self.passed = passed
+            query = argument.map { "?args=\($0)" } ?? ""
         }
     }
 
@@ -404,6 +407,19 @@ private extension JUnitAttemptOrderTests {
         failures: [String],
         file: StaticString = #filePath,
         line: UInt = #line
+    ) throws {
+        for attemptInURL in AttemptInURL.allCases {
+            let entries = entries.enumerated().map { position, entry -> Entry in
+                var entry = entry
+                entry.query = attemptInURL.adding(entry.iteration, to: entry.query, at: position)
+                return entry
+            }
+            try assertLegacy(entries, mode, failures: failures, file: file, line: line)
+        }
+    }
+
+    func assertLegacy(
+        _ entries: [Entry], _ mode: String?, failures: [String], file: StaticString, line: UInt
     ) throws {
         let summaries = try entries.map {
             try XCTUnwrap(ActionTestSummary(summaryObject($0, mode: mode) as [String: AnyObject]))
@@ -456,10 +472,9 @@ private extension JUnitAttemptOrderTests {
 
     /// What an entry and the summary it points to both state.
     func common(_ entry: Entry) -> [String: Any] {
-        let query = entry.argument.map { "?args=\($0)" } ?? ""
-        return [
+        [
             "identifier": value("String", "S/t(_:)"),
-            "identifierURL": value("String", "test://com.apple.xcode/P/T/S/t(_:)" + query),
+            "identifierURL": value("String", "test://com.apple.xcode/P/T/S/t(_:)" + entry.query),
             "name": value("String", "t(_:)"),
             "testStatus": value("String", entry.passed ? "Success" : "Failure"),
         ]

@@ -194,14 +194,18 @@ final class ParameterizedFailureTests: XCTestCase {
     /// - Parameter duplicate: Which of the arguments with the same description
     ///   it is of. Xcode numbers them from the second on.
     /// - Parameter number: Its number in its own test run.
+    /// - Parameter isNumberInURL: Whether its URL has that number, as from Xcode
+    ///   27.3 on.
     func repetition(
-        _ children: [JSON], result: String = "Failed", duplicate: Int = 0, number: Int? = nil
+        _ children: [JSON], result: String = "Failed", duplicate: Int = 0, number: Int? = nil,
+        isNumberInURL: Bool = false
     ) -> JSON {
         node("Repetition", "Run", children).merging([
             "result": result,
             "nodeIdentifier": number.map { "\($0)" as Any } ?? NSNull(),
             "nodeIdentifierURL": "test://com.apple.xcode/P/T/S/t(n:)?args=73"
-                + (duplicate == 0 ? "" : "&disc=\(duplicate)"),
+                + (duplicate == 0 ? "" : "&disc=\(duplicate)")
+                + (isNumberInURL ? "&i=\(max(1, number ?? 1))" : ""),
         ]) { $1 }
     }
 
