@@ -88,7 +88,7 @@ struct TestSummary: HTML {
             return ""
         }
         return HTMLTemplates.targetHeading
-            .replacingOccurrences(of: "[[TARGET_NAME]]", with: testName.stringByEscapingXMLChars)
+            .fillingPlaceholders(with: ["TARGET_NAME": testName.stringByEscapingXMLChars])
     }
 }
 

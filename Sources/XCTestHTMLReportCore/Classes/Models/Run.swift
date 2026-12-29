@@ -236,43 +236,24 @@ struct Run {
     /// the escaping contract in `HTML`'s documentation still governs every
     /// value below.
     ///
-    /// **Ordered, and one list per template** (#439, A3b). `render` replaces
-    /// one placeholder after another, so it fills the ones an earlier
-    /// replacement *inserted* as readily as the ones the template author
-    /// wrote — the substitution hazard the A3a review found in the picker and
-    /// `PlaceholderOrderTests` pins. `HTML.html` fills in a single pass and
-    /// has no such hazard. Two per-view templates make it closable here
-    /// rather than merely ordered: each list carries only what its own template needs, and the one
-    /// value in each that is test-author text goes in last, with nothing after
-    /// it to fill. So a test named `[[LOG_TEXT]]` renders as itself (the Tests
-    /// list has no such entry) and a log line reading `[[TEST_SUMMARIES]]`
-    /// renders as itself, where one shared dictionary in hash order could
-    /// substitute either into the other.
+    /// Each view is filled apart, in one pass (#439, A3b), so a test named
+    /// `[[LOG_TEXT]]` and a log line reading `[[TEST_SUMMARIES]]` are both
+    /// shown as written.
     var testsViewHTML: String {
-        // Identifier, counts and pills first — every one of them opaque by
-        // construction (a digest, an Int, a label from an enum) — then the
-        // tree, which is the only value here a test author can write.
-        render(HTMLTemplates.runTests, [
-            ("DEVICE_IDENTIFIER", runDestination.targetDevice.uniqueIdentifier),
-            ("N_OF_TESTS", String(numberOfTests)),
-            ("EXECUTIONS_LABEL", Self.executionsLabel(numberOfExecutions)),
-            ("FILTER_PILLS", filterPillsHTML),
-            ("TEST_SUMMARIES", testSummaries.map(\.html).joined()),
+        HTMLTemplates.runTests.fillingPlaceholders(with: [
+            "DEVICE_IDENTIFIER": runDestination.targetDevice.uniqueIdentifier,
+            "EXECUTIONS_LABEL": Self.executionsLabel(numberOfExecutions),
+            "FILTER_PILLS": filterPillsHTML,
+            "TEST_SUMMARIES": testSummaries.map(\.html).joined(),
         ])
     }
 
     var logsViewHTML: String {
-        render(HTMLTemplates.runLogs, [
-            ("DEVICE_IDENTIFIER", runDestination.targetDevice.uniqueIdentifier),
-            ("LOG_LINES_LABEL", Self.linesLabel(logLineCount)),
-            ("LOG_TEXT", logText.stringByEscapingXMLChars),
+        HTMLTemplates.runLogs.fillingPlaceholders(with: [
+            "DEVICE_IDENTIFIER": runDestination.targetDevice.uniqueIdentifier,
+            "LOG_LINES_LABEL": Self.linesLabel(logLineCount),
+            "LOG_TEXT": logText.stringByEscapingXMLChars,
         ])
-    }
-
-    private func render(_ template: String, _ values: [(String, String)]) -> String {
-        values.reduce(template) { accumulator, entry in
-            accumulator.replacingOccurrences(of: "[[\(entry.0)]]", with: entry.1)
-        }
     }
 
     /// Lines as the `<pre>` will show them: a trailing newline ends the last
@@ -335,12 +316,13 @@ struct Run {
     private static func filterPill(
         filter: String, label: String, count: Int, checked: Bool
     ) -> String {
-        HTMLTemplates.filterPill
-            .replacingOccurrences(of: "[[FILTER]]", with: filter)
-            .replacingOccurrences(of: "[[CHECKED]]", with: checked ? "true" : "false")
-            .replacingOccurrences(of: "[[TABINDEX]]", with: checked ? "0" : "-1")
-            .replacingOccurrences(of: "[[LABEL]]", with: label)
-            .replacingOccurrences(of: "[[COUNT]]", with: String(count))
+        HTMLTemplates.filterPill.fillingPlaceholders(with: [
+            "FILTER": filter,
+            "CHECKED": checked ? "true" : "false",
+            "TABINDEX": checked ? "0" : "-1",
+            "LABEL": label,
+            "COUNT": String(count),
+        ])
     }
 }
 
