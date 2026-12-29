@@ -59,12 +59,21 @@ them a rescued test counts as failed, but no failure is hidden.
 - **With a repeated pass in a merged bundle, a failure counts unless the numbers
   leave no run that can have ended there.** Nothing says which attempts are of
   one run. If more attempts have a number than did not pass with the one before, a
-  pass was repeated. A pass with a warning tells nothing about others: `P P P` of
-  a test that only warns made the rescued tests of its target fail. The tests
-  document has a `Runtime Warning` node under such an attempt, one also for
-  several warnings. Look at the other tests too: `F P P` with `F F` has the same
-  attempts as `F P` with `F F P`, but in the first case others show `P P P`. Some
-  rescued tests so count as failed, because nothing tells them apart.
+  pass was repeated. A pass with a Swift Testing warning tells nothing about
+  others: `P P P` of a test that only warns made the rescued tests of its target
+  fail. Look at the other tests too: `F P P` with `F F` has the same attempts as
+  `F P` with `F F P`, but in the first case others show `P P P`. Some rescued
+  tests so count as failed, because nothing tells them apart.
+- **Not every `Runtime Warning` node is a warning that Xcode retries.** The tests
+  document has one under an attempt with a Swift Testing warning, named
+  `Issue recorded` and its text. An XCTest warning and a fault that a system
+  framework logs to `com.apple.runtime-issues` have one too, named by their text
+  alone, and no Xcode retries those. So a repeated pass with one is a relaunch.
+  Ignoring it hid the failed run if all tests of an app log the same issue.
+  Several of any kind in one attempt are the single node
+  `Multiple Runtime Warnings`, without their texts. That is taken for Swift
+  Testing warnings, so several runtime issues in each repeated pass still hide a
+  relaunch.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
@@ -80,9 +89,9 @@ them a rescued test counts as failed, but no failure is hidden.
   the merged runs apart, shows it.
 - **A retried warning counts against its own test only**, or its own argument. If
   more attempts follow than failed before, and one of those before passed with a
-  warning, that pass was repeated: `P P P` with a warning and `F F` of another run
-  is a failure. A test that warned and was rescued can then count as failed too.
-  If the numbers do not show it, the failure stays hidden: `F P P` and `F F`, with
+  Swift Testing warning, that pass was repeated: `P P P` with a warning and `F F`
+  of another run is a failure. A test that warned and was rescued can then count
+  as failed too. If the numbers do not show it, the failure stays hidden: `F P P` and `F F`, with
   a warning in the first pass, are also `F P` and `F F P`, which 27.3 writes for
   two rescued runs. It takes runs with different limits, or a crash.
 - **A first failure is always retried, a first crash is not** (without

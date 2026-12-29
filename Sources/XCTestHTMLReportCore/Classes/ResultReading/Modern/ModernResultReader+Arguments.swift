@@ -691,9 +691,9 @@ extension ModernResultReader {
         return named.count - namedCount
     }
 
-    /// The name of the one node Xcode writes for two or more warnings of a run.
-    /// It has none of their texts.
-    private static let severalWarnings = "Multiple Runtime Warnings"
+    /// The name of the one node Xcode writes for two or more warnings of a run,
+    /// runtime issues of the system included. It has none of their texts.
+    static let severalWarnings = "Multiple Runtime Warnings"
 
     /// `texts` without one of each of `others`, or `nil` if one is not there.
     private static func removing(_ others: [String], from texts: [String]) -> [String]? {

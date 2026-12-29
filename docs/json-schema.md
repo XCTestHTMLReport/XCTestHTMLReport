@@ -162,20 +162,25 @@ The same goes on modern for merged runs of which one used
 well, until none fails. Passed, passed, passed in one run and failed, failed in
 another then list the same attempts as two runs in which a retry made up for the
 failure, so the test is `"failed"`. This applies if the attempts of some test show
-that it was run again after a pass without a warning, and only to the tests of
-the same target, configuration and device, which is what a relaunch repeats.
+that it was run again after a pass without a Swift Testing warning, and only to
+the tests of the same target, configuration and device, which is what a relaunch
+repeats.
 
 If no test shows it, the runs are read as without relaunch, and a failed run can
 stay hidden: failed, passed, passed and failed, failed then count as failed,
 passed and failed, failed, passed, which is `"mixed"`. That takes a small merged
 bundle, because a test that passed each time nearly always shows it.
 
-A pass with a warning shows nothing about other tests, because Xcode 27.1 retries
-a Swift Testing test that recorded one without relaunch too. If the attempts of a
-test, or of one argument, show that such a pass of its own was repeated, a failure
-of that test or argument counts in the same way. So one that warned and was
-rescued can be `"failed"` in a merge, and a failed run can stay hidden if the
-attempts do not show it.
+A pass with a Swift Testing warning shows nothing about other tests, because Xcode
+27.1 retries a test that recorded one without relaunch too. An XCTest warning or a
+runtime issue of the system is never retried, so a repeated pass with one does show
+a relaunch. But several in one attempt cannot be told from Swift Testing warnings,
+and can still hide it.
+
+If the attempts of a test, or of one argument, show that a pass of its own with a
+Swift Testing warning was repeated, a failure of that test or argument counts in
+the same way. So one that warned and was rescued can be `"failed"` in a merge, and
+a failed run can stay hidden if the attempts do not show it.
 
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:

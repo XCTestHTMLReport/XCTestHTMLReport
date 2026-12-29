@@ -352,9 +352,10 @@ public struct ParsedIteration {
     /// configurations. A retry in one of them does not make up for a failure in
     /// another (#619). Internal, like `argumentsID`.
     let configuration: ParsedConfiguration?
-    /// Whether it recorded a warning. Set by the modern reader: Xcode 27.1 retries
-    /// a Swift Testing test for that alone, though it passed. Internal, like
-    /// `argumentsID`.
+    /// Whether it recorded a Swift Testing warning. Set by the modern reader: Xcode
+    /// 27.1 retries a test for that alone, though it passed. Not for an XCTest
+    /// warning or a runtime issue of the system, unless the attempt has several,
+    /// which cannot be told apart. Internal, like `argumentsID`.
     let hasWarning: Bool
 
     /// `steps` defaults to `activities`, which is right only for an iteration

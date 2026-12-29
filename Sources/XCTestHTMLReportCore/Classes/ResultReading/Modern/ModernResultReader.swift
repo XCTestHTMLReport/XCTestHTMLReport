@@ -343,8 +343,17 @@ struct ModernResultReader: ResultReader {
             isFromRetryRun: Self.isFromRetryRun(node),
             configuration: configuration,
             // Of the tests document, so it does not take the activities.
-            hasWarning: node.children?.contains { $0.nodeType == "Runtime Warning" } == true
+            hasWarning: node.children?.contains(where: Self.isRetriedWarning) == true
         )
+    }
+
+    /// Whether this is the node of a warning for which Xcode 27.1 retries a Swift
+    /// Testing test. An XCTest warning and a runtime issue of the system have the
+    /// same kind of node, named by their text, and are not retried. The one node for
+    /// several does not say what they are, so it counts.
+    private static func isRetriedWarning(_ node: TestNode) -> Bool {
+        node.nodeType == "Runtime Warning"
+            && (node.name?.hasPrefix("Issue recorded") == true || node.name == severalWarnings)
     }
 
     /// `-retry-tests-on-failure` names its attempts "First Run", "Retry 1",

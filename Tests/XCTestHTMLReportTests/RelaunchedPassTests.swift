@@ -206,6 +206,19 @@ final class RelaunchedPassTests: XCTestCase {
         }
     }
 
+    /// Xcode retries no test for a runtime issue of the system or an XCTest warning,
+    /// which have the same kind of node. So a repeated pass with one is a relaunch.
+    func testARuntimeIssueHidesNoRelaunch() throws {
+        let relaunched = ["testA()": "FRR", "testB()": "RRR", "testC()": "FFR"]
+        let failed = ["testA()": "FF", "testB()": "R", "testC()": "R"]
+        for runs in [[relaunched, failed], [failed, relaunched]] {
+            let tests = try read(runs)
+            XCTAssertEqual(tests["testA()"]?.status, .failure, "\(runs)")
+            XCTAssertEqual(tests["testB()"]?.status, .success, "\(runs)")
+            XCTAssertEqual(tests["testC()"]?.status, .mixed, "\(runs)")
+        }
+    }
+
     /// In a run that is not merged, the order of the attempts is known.
     func testASingleRunCountsTheFailuresItAlwaysDid() throws {
         let expected = [
@@ -387,7 +400,8 @@ private struct MergedDocument {
     }
 
     /// `F` is a failure, `X` a crash, whose message has no location, `S` a skip and
-    /// `K` a known issue. `W` is a pass with a warning, and `M` one with several.
+    /// `K` a known issue. `W` is a pass with a warning, `M` one with several,
+    /// and `R` one with a runtime issue of the system.
     private func repetitions(of runs: [String], isArgument: Bool) -> [JSON] {
         let attempts = runs.enumerated().flatMap { position, run in
             run.enumerated().map { index, letter -> JSON in
@@ -398,10 +412,11 @@ private struct MergedDocument {
                 let hasFailed = "FX".contains(letter)
                 let warnings: [Character: String] = [
                     "W": "Issue recorded: soft", "M": "Multiple Runtime Warnings",
+                    "R": "Publishing changes from background threads is not allowed",
                 ]
                 let results: [Character: String] = [
-                    "P": "Passed", "W": "Passed", "M": "Passed", "S": "Skipped",
-                    "K": "Expected Failure",
+                    "P": "Passed", "W": "Passed", "M": "Passed", "R": "Passed",
+                    "S": "Skipped", "K": "Expected Failure",
                 ]
                 let message: JSON = [
                     "nodeType": "Failure Message",

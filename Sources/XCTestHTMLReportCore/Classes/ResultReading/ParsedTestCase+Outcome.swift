@@ -54,16 +54,17 @@ extension ParsedTestCase {
     /// again after a pass, with `nil` for the only one, for
     /// `relaunchedConfigurations`. The tests are those of one target on one device.
     ///
-    /// A retry run goes on after a pass without a warning only with
+    /// A retry run goes on after a pass without a Swift Testing warning only with
     /// `-test-repetition-relaunch-enabled YES`. It then runs all tests of the
     /// target in that configuration and on that device again, until none fails.
     /// So one test tells for the others, but only for those. If none does, a
     /// failure can stay hidden: `F P P` with `F F` lists what `F P` with `F F P`
     /// does.
     ///
-    /// A pass with a warning tells nothing about other tests: Xcode 27.1 retries a
-    /// Swift Testing test that recorded one, without relaunch and only that test.
-    /// See `hasRepeatedWarning(among:)`.
+    /// A pass with such a warning tells nothing about other tests: Xcode 27.1
+    /// retries a test that recorded one, without relaunch and only that test. See
+    /// `hasRepeatedWarning(among:)`, and `ParsedIteration.hasWarning` for what counts
+    /// as one.
     static func relaunchedConfigurations(in testCases: [ParsedTestCase]) -> Set<String?> {
         Set(testCases.flatMap { testCase in
             testCase.attemptsByArgument
@@ -175,9 +176,10 @@ extension ParsedTestCase {
         }
     }
 
-    /// Whether some run went on after a pass with a warning: more attempts have a
-    /// number than did not pass with the one before, one of which has a warning.
-    /// This is about the attempts of one argument, and says nothing about others.
+    /// Whether some run went on after a pass with a Swift Testing warning: more
+    /// attempts have a number than did not pass with the one before, one of which has
+    /// such a warning. This is about the attempts of one argument, and says nothing
+    /// about others.
     private func hasRepeatedWarning(among attempts: [Int]) -> Bool {
         Set(attempts.map(number)).contains { number in
             count(number, among: attempts) { $0.status == .passed && $0.hasWarning } > 0
