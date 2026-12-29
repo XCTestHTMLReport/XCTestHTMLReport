@@ -351,6 +351,836 @@
       "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
     }
   },
+  "interruptedRelaunch": {
+    "activities": {
+      "X/testFlakyX()": {
+        "testIdentifier": "X/testFlakyX()",
+        "testIdentifierURL": "test://com.apple.xcode/Q/Mix/X/testFlakyX",
+        "testName": "testFlakyX()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": ""}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798578339.463,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": ""}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798577972.141,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": ""}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798577975.784,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "passesS()": {
+        "testIdentifier": "passesS()",
+        "testIdentifierURL": "test://com.apple.xcode/Q/Mix/passesS()",
+        "testName": "passesS()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "log": {
+      "duration": 13.434689998626709,
+      "startTime": 1798577968.892,
+      "subsections": [
+        {
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "commandInvocationDetails": {
+                    "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Two.xctest"
+                  },
+                  "title": "Launching Two"
+                }
+              ],
+              "title": "Launch Two"
+            },
+            {
+              "subsections": [
+                {
+                  "commandInvocationDetails": {
+                    "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                  },
+                  "title": "Launching Mix"
+                }
+              ],
+              "title": "Launch Mix"
+            }
+          ],
+          "title": "Launch actions"
+        },
+        {
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "testDetails": {
+                                    "suiteName": "X",
+                                    "summary": "Test Case '-[Mix.X testFlakyX]' failed (3.643 seconds).\n",
+                                    "testName": "testFlakyX()"
+                                  },
+                                  "title": "Run test case testFlakyX()"
+                                },
+                                {
+                                  "testDetails": {
+                                    "suiteName": "X",
+                                    "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.002 seconds).\n",
+                                    "testName": "testFlakyX()"
+                                  },
+                                  "title": "Run test case testFlakyX()"
+                                }
+                              ],
+                              "title": "Run test suite X"
+                            }
+                          ],
+                          "title": "Run test suite Mix.xctest"
+                        }
+                      ],
+                      "title": "Run test suite All tests"
+                    }
+                  ],
+                  "title": "xctest (14486)"
+                }
+              ],
+              "title": "Test target Mix"
+            }
+          ],
+          "title": "Testing Test Scheme Action"
+        }
+      ],
+      "title": "Test Q-Package"
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "duration": "0.00052s",
+                      "durationInSeconds": 0.0005183219909667969,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00052s",
+                      "durationInSeconds": 0.0005159378051757812,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00075s",
+                      "durationInSeconds": 0.0007479190826416016,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00057s",
+                      "durationInSeconds": 0.0005710124969482422,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.00059s",
+                  "durationInSeconds": 0.0005882978439331055,
+                  "name": "passesS()",
+                  "nodeIdentifier": "passesS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Q/Mix/passesS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "R.swift:20: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "1s",
+                          "durationInSeconds": 1.3349668979644775,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:20: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "3s",
+                          "durationInSeconds": 3.6431920528411865,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0017s",
+                          "durationInSeconds": 0.0017420053482055664,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:20: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.0017s",
+                          "durationInSeconds": 0.0017290115356445312,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0018s",
+                          "durationInSeconds": 0.0018030405044555664,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "details": "Failed after 5 retries",
+                      "duration": "1s",
+                      "durationInSeconds": 0.996686601638794,
+                      "name": "testFlakyX()",
+                      "nodeIdentifier": "X/testFlakyX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/Q/Mix/X/testFlakyX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Q/Mix/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "Mix",
+              "nodeIdentifierURL": "test://com.apple.xcode/Q/Mix",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "Q-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "interruptedRelaunchAndAThirdRun": {
+    "activities": {
+      "X/testFlakyX()": {
+        "testIdentifier": "X/testFlakyX()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+        "testName": "testFlakyX()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798579492.913,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569817.568,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569818.49,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "X/testPassesX()": {
+        "testIdentifier": "X/testPassesX()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testPassesX",
+        "testName": "testPassesX()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "passesS()": {
+        "testIdentifier": "passesS()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+        "testName": "passesS()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "log": {
+      "subsections": [
+        {
+          "duration": 7.269143104553223,
+          "startTime": 1798569817.01,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.921 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.003 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35611)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        },
+        {
+          "duration": 0.7396190166473389,
+          "startTime": 1798569821.925,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testPassesX]' passed (0.001 seconds).\n",
+                                        "testName": "testPassesX()"
+                                      },
+                                      "title": "Run test case testPassesX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35645)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        }
+      ],
+      "title": "Action Log"
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "duration": "0.012s",
+                      "durationInSeconds": 0.012108087539672852,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00053s",
+                      "durationInSeconds": 0.0005309581756591797,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.0008s",
+                      "durationInSeconds": 0.0007979869842529297,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00028s",
+                      "durationInSeconds": 0.0002760887145996094,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.0034s",
+                  "durationInSeconds": 0.0034282803535461426,
+                  "name": "passesS()",
+                  "nodeIdentifier": "passesS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "1s",
+                          "durationInSeconds": 1.9780960083007812,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.92s",
+                          "durationInSeconds": 0.9210779666900635,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.002s",
+                          "durationInSeconds": 0.0020389556884765625,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.0035s",
+                          "durationInSeconds": 0.0034509897232055664,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0018s",
+                          "durationInSeconds": 0.0017969608306884766,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "details": "Failed after 5 retries",
+                      "duration": "0.58s",
+                      "durationInSeconds": 0.5812921762466431,
+                      "name": "testFlakyX()",
+                      "nodeIdentifier": "X/testFlakyX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.001s",
+                      "durationInSeconds": 0.001006007194519043,
+                      "name": "testPassesX()",
+                      "nodeIdentifier": "X/testPassesX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testPassesX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "Mix",
+              "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix",
+              "nodeType": "Unit test bundle",
+              "result": "Passed"
+            }
+          ],
+          "name": "R2-Package",
+          "nodeType": "Test Plan",
+          "result": "Passed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
   "mergedRetriesWithAWarning": {
     "activities": {
       "X/testFlaky()": {
@@ -983,6 +1813,522 @@
       "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
     }
   },
+  "relaunchedWithLog": {
+    "activities": {
+      "X/testFlakyX()": {
+        "testIdentifier": "X/testFlakyX()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+        "testName": "testFlakyX()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569779.144,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569817.568,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569818.49,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "passesS()": {
+        "testIdentifier": "passesS()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+        "testName": "passesS()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "log": {
+      "subsections": [
+        {
+          "duration": 16.97198796272278,
+          "startTime": 1798569778.074,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                },
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                },
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.928 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35310)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                },
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' passed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35348)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                },
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' passed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35370)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        },
+        {
+          "duration": 7.269143104553223,
+          "startTime": 1798569817.01,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.921 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.003 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (35611)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        }
+      ],
+      "title": "Action Log"
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "duration": "0.00031s",
+                      "durationInSeconds": 0.00031304359436035156,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00053s",
+                      "durationInSeconds": 0.0005309581756591797,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00038s",
+                      "durationInSeconds": 0.00038313865661621094,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00028s",
+                      "durationInSeconds": 0.0002818107604980469,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.00038s",
+                  "durationInSeconds": 0.00037723779678344727,
+                  "name": "passesS()",
+                  "nodeIdentifier": "passesS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.93s",
+                          "durationInSeconds": 0.9283250570297241,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.92s",
+                          "durationInSeconds": 0.9210779666900635,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0016s",
+                          "durationInSeconds": 0.0016139745712280273,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.0035s",
+                          "durationInSeconds": 0.0034509897232055664,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0017s",
+                          "durationInSeconds": 0.0016601085662841797,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "details": "Failed after 5 retries",
+                      "duration": "0.37s",
+                      "durationInSeconds": 0.3712256193161011,
+                      "name": "testFlakyX()",
+                      "nodeIdentifier": "X/testFlakyX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "Mix",
+              "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix",
+              "nodeType": "Unit test bundle",
+              "result": "Passed"
+            }
+          ],
+          "name": "R2-Package",
+          "nodeType": "Test Plan",
+          "result": "Passed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
   "repeatedArguments": {
     "activities": {
       "P/c7(n:)": {
@@ -1262,6 +2608,1567 @@
         }
       ],
       "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "retriesOfAMixedTarget": {
+    "activities": {
+      "X/testFlakyX()": {
+        "testIdentifier": "X/testFlakyX()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+        "testName": "testFlakyX()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569824.036,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569827.523,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569828.668,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "X/testPassesX()": {
+        "testIdentifier": "X/testPassesX()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testPassesX",
+        "testName": "testPassesX()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "flakyS()": {
+        "testIdentifier": "flakyS()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/flakyS()",
+        "testName": "flakyS()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "flakyS()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569825.059,
+                "title": "Expectation failed: (n → 1) > (count(\"FS\") → 1)"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "flakyS()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569828.677,
+                "title": "Expectation failed: (n → 1) > (count(\"FS\") → 2)"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "flakyS()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798569828.678,
+                "title": "Expectation failed: (n → 2) > (count(\"FS\") → 2)"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "passesS()": {
+        "testIdentifier": "passesS()",
+        "testIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+        "testName": "passesS()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "log": {
+      "subsections": [
+        {
+          "duration": 7.2272350788116455,
+          "startTime": 1798569823.573,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (1.015 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' passed (0.001 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testPassesX]' passed (0.001 seconds).\n",
+                                        "testName": "testPassesX()"
+                                      },
+                                      "title": "Run test case testPassesX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite All tests"
+                        }
+                      ],
+                      "title": "xctest (35685)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        },
+        {
+          "duration": 6.552481055259705,
+          "startTime": 1798569826.99,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/Mix.xctest"
+                      },
+                      "title": "Launch Mix"
+                    }
+                  ],
+                  "title": "Launch Mix"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (1.144 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' failed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testFlakyX]' passed (0.001 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[Mix.X testPassesX]' passed (0.001 seconds).\n",
+                                        "testName": "testPassesX()"
+                                      },
+                                      "title": "Run test case testPassesX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite Mix.xctest"
+                            }
+                          ],
+                          "title": "Run test suite All tests"
+                        }
+                      ],
+                      "title": "xctest (35713)"
+                    }
+                  ],
+                  "title": "Test target Mix"
+                }
+              ],
+              "title": "Testing Test Scheme Action"
+            }
+          ],
+          "title": "Test R2-Package"
+        }
+      ],
+      "title": "Action Log"
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "duration": "0.00033s",
+                      "durationInSeconds": 0.000331878662109375,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00041s",
+                      "durationInSeconds": 0.0004088878631591797,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00026s",
+                      "durationInSeconds": 0.0002579689025878906,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00032s",
+                      "durationInSeconds": 0.0003170967102050781,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "duration": "0.00055s",
+                      "durationInSeconds": 0.0005509853363037109,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.00037s",
+                  "durationInSeconds": 0.0003733634948730469,
+                  "name": "passesS()",
+                  "nodeIdentifier": "passesS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/passesS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "name": "R.swift:12: Expectation failed: (n → 1) > (count(\"FS\") → 1)",
+                          "nodeType": "Failure Message"
+                        }
+                      ],
+                      "duration": "0.0011s",
+                      "durationInSeconds": 0.0010638236999511719,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Failed"
+                    },
+                    {
+                      "children": [
+                        {
+                          "name": "R.swift:12: Expectation failed: (n → 1) > (count(\"FS\") → 2)",
+                          "nodeType": "Failure Message"
+                        }
+                      ],
+                      "duration": "0.0011s",
+                      "durationInSeconds": 0.0011069774627685547,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Failed"
+                    },
+                    {
+                      "duration": "0.00064s",
+                      "durationInSeconds": 0.0006380081176757812,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [
+                        {
+                          "name": "R.swift:12: Expectation failed: (n → 2) > (count(\"FS\") → 2)",
+                          "nodeType": "Failure Message"
+                        }
+                      ],
+                      "duration": "0.0013s",
+                      "durationInSeconds": 0.0013420581817626953,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Failed"
+                    },
+                    {
+                      "duration": "0.0012s",
+                      "durationInSeconds": 0.0011560916900634766,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "details": "⚠️ Passed after 3 retries",
+                  "duration": "0.0011s",
+                  "durationInSeconds": 0.001061391830444336,
+                  "name": "flakyS()",
+                  "nodeIdentifier": "flakyS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/flakyS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "1s",
+                          "durationInSeconds": 1.015463948249817,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "1s",
+                          "durationInSeconds": 1.14410400390625,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0014s",
+                          "durationInSeconds": 0.0013840198516845703,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.0023s",
+                          "durationInSeconds": 0.0022810697555541992,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0012s",
+                          "durationInSeconds": 0.0011909008026123047,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "details": "⚠️ Passed after 3 retries",
+                      "duration": "0.43s",
+                      "durationInSeconds": 0.43288478851318357,
+                      "name": "testFlakyX()",
+                      "nodeIdentifier": "X/testFlakyX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testFlakyX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [
+                        {
+                          "duration": "0.0006s",
+                          "durationInSeconds": 0.0006039142608642578,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00082s",
+                          "durationInSeconds": 0.0008150339126586914,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "duration": "0.00071s",
+                      "durationInSeconds": 0.0007094740867614746,
+                      "name": "testPassesX()",
+                      "nodeIdentifier": "X/testPassesX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X/testPassesX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "Mix",
+              "nodeIdentifierURL": "test://com.apple.xcode/R2/Mix",
+              "nodeType": "Unit test bundle",
+              "result": "Passed"
+            }
+          ],
+          "name": "R2-Package",
+          "nodeType": "Test Plan",
+          "result": "Passed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "twoConfigurations": {
+    "activities": {
+      "X/testFlakyX()": {
+        "testIdentifier": "X/testFlakyX()",
+        "testIdentifierURL": "test://com.apple.xcode/P7/MixA/X/testFlakyX",
+        "testName": "testFlakyX()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581696.45,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581699.038,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581701.39,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581702.702,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581702.286,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlakyX()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581703.747,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          }
+        ]
+      },
+      "passesS()": {
+        "testIdentifier": "passesS()",
+        "testIdentifierURL": "test://com.apple.xcode/P7/MixA/passesS()",
+        "testName": "passesS()",
+        "testRuns": [
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Conf A"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "2", "configurationName": "Conf B"}
+          }
+        ]
+      }
+    },
+    "log": {
+      "subsections": [
+        {
+          "duration": 11.46299397945404,
+          "startTime": 1798581694.523,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/MixA.xctest"
+                      },
+                      "title": "Launch MixA"
+                    }
+                  ],
+                  "title": "Launch MixA"
+                },
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/MixA.xctest"
+                      },
+                      "title": "Launch MixA"
+                    }
+                  ],
+                  "title": "Launch MixA"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (2.125 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' passed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite MixA.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (20381)"
+                    }
+                  ],
+                  "title": "Test target MixA"
+                }
+              ],
+              "title": "Testing Conf A"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (1.593 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' passed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite MixA.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (20576)"
+                    }
+                  ],
+                  "title": "Test target MixA"
+                }
+              ],
+              "title": "Testing Conf B"
+            }
+          ],
+          "title": "Test P7-Package"
+        },
+        {
+          "duration": 9.595942974090576,
+          "startTime": 1798581700.884,
+          "subsections": [
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/MixA.xctest"
+                      },
+                      "title": "Launch MixA"
+                    }
+                  ],
+                  "title": "Launch MixA"
+                },
+                {
+                  "subsections": [
+                    {
+                      "commandInvocationDetails": {
+                        "commandDetails": "Environment variables:\nRUN_DESTINATION_DEVICE_UDID=MAC\nXCTestBundlePath=/MixA.xctest"
+                      },
+                      "title": "Launch MixA"
+                    }
+                  ],
+                  "title": "Launch MixA"
+                }
+              ],
+              "title": "Launch actions"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (0.895 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (0.002 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' passed (0.001 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite MixA.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (20630)"
+                    }
+                  ],
+                  "title": "Test target MixA"
+                }
+              ],
+              "title": "Testing Conf A"
+            },
+            {
+              "subsections": [
+                {
+                  "subsections": [
+                    {
+                      "subsections": [
+                        {
+                          "subsections": [
+                            {
+                              "subsections": [
+                                {
+                                  "subsections": [
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (1.043 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' failed (0.003 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    },
+                                    {
+                                      "testDetails": {
+                                        "suiteName": "X",
+                                        "summary": "Test Case '-[MixA.X testFlakyX]' passed (0.001 seconds).\n",
+                                        "testName": "testFlakyX()"
+                                      },
+                                      "title": "Run test case testFlakyX()"
+                                    }
+                                  ],
+                                  "title": "Run test suite X"
+                                }
+                              ],
+                              "title": "Run test suite MixA.xctest"
+                            }
+                          ],
+                          "title": "Run test suite Selected tests"
+                        }
+                      ],
+                      "title": "xctest (20655)"
+                    }
+                  ],
+                  "title": "Test target MixA"
+                }
+              ],
+              "title": "Testing Conf B"
+            }
+          ],
+          "title": "Test P7-Package"
+        }
+      ],
+      "title": "Action Log"
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "duration": "0.00039s",
+                          "durationInSeconds": 0.0003910064697265625,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00018s",
+                          "durationInSeconds": 0.00017595291137695312,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.0052s",
+                          "durationInSeconds": 0.0051691532135009766,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00027s",
+                          "durationInSeconds": 0.00026798248291015625,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.000089s",
+                          "durationInSeconds": 8.893013000488281e-05,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "name": "Conf A",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Test Plan Configuration",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [
+                        {
+                          "duration": "0.0011s",
+                          "durationInSeconds": 0.0011358261108398438,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00042s",
+                          "durationInSeconds": 0.00041794776916503906,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.0005s",
+                          "durationInSeconds": 0.0005018711090087891,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00034s",
+                          "durationInSeconds": 0.00034308433532714844,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.00014s",
+                          "durationInSeconds": 0.0001380443572998047,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "name": "Conf B",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Test Plan Configuration",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.00086s",
+                  "durationInSeconds": 0.0008629798889160156,
+                  "name": "passesS()",
+                  "nodeIdentifier": "passesS()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/P7/MixA/passesS()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "2s",
+                              "durationInSeconds": 2.124890089035034,
+                              "name": "First Run",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "0.9s",
+                              "durationInSeconds": 0.8952629566192627,
+                              "name": "First Run",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "duration": "0.0017s",
+                              "durationInSeconds": 0.0016889572143554688,
+                              "name": "Retry 1",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Passed"
+                            },
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "0.0023s",
+                              "durationInSeconds": 0.0023140907287597656,
+                              "name": "Retry 1",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "duration": "0.0011s",
+                              "durationInSeconds": 0.0011210441589355469,
+                              "name": "Retry 2",
+                              "nodeIdentifier": "3",
+                              "nodeType": "Repetition",
+                              "result": "Passed"
+                            }
+                          ],
+                          "details": "⚠️ Passed after 3 retries",
+                          "name": "Conf A",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Test Plan Configuration",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "1s",
+                              "durationInSeconds": 1.59346604347229,
+                              "name": "First Run",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "1s",
+                              "durationInSeconds": 1.0431699752807617,
+                              "name": "First Run",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "duration": "0.0017s",
+                              "durationInSeconds": 0.0016999244689941406,
+                              "name": "Retry 1",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Passed"
+                            },
+                            {
+                              "children": [{"name": "R.swift:19: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                              "duration": "0.003s",
+                              "durationInSeconds": 0.003043055534362793,
+                              "name": "Retry 1",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "duration": "0.0015s",
+                              "durationInSeconds": 0.0014640092849731445,
+                              "name": "Retry 2",
+                              "nodeIdentifier": "3",
+                              "nodeType": "Repetition",
+                              "result": "Passed"
+                            }
+                          ],
+                          "details": "⚠️ Passed after 3 retries",
+                          "name": "Conf B",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Test Plan Configuration",
+                          "result": "Passed"
+                        }
+                      ],
+                      "duration": "0.57s",
+                      "durationInSeconds": 0.5668120145797729,
+                      "name": "testFlakyX()",
+                      "nodeIdentifier": "X/testFlakyX()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/P7/MixA/X/testFlakyX",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/P7/MixA/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "MixA",
+              "nodeIdentifierURL": "test://com.apple.xcode/P7/MixA",
+              "nodeType": "Unit test bundle",
+              "result": "Passed"
+            }
+          ],
+          "name": "P7-Package",
+          "nodeType": "Test Plan",
+          "result": "Passed"
+        }
+      ],
+      "testPlanConfigurations": [
+        {"configurationId": "1", "configurationName": "Conf A"},
+        {"configurationId": "2", "configurationName": "Conf B"}
+      ]
     }
   }
 }
