@@ -347,6 +347,10 @@ public struct ParsedIteration {
     /// configurations. A retry in one of them does not make up for a failure in
     /// another (#619). Internal, like `argumentsID`.
     let configuration: ParsedConfiguration?
+    /// Whether it recorded a warning. Set by the modern reader: Xcode 27.1 retries
+    /// a Swift Testing test for that alone, though it passed. Internal, like
+    /// `argumentsID`.
+    let hasWarning: Bool
 
     /// `steps` defaults to `activities`, which is right only for an iteration
     /// with no failure inside a step.
@@ -358,7 +362,8 @@ public struct ParsedIteration {
         steps: [ParsedActivity]? = nil,
         argumentsID: String? = nil,
         isFromRetryRun: Bool = false,
-        configuration: ParsedConfiguration? = nil
+        configuration: ParsedConfiguration? = nil,
+        hasWarning: Bool = false
     ) {
         self.iterationNumber = iterationNumber
         self.status = status
@@ -368,6 +373,7 @@ public struct ParsedIteration {
         self.argumentsID = argumentsID
         self.isFromRetryRun = isFromRetryRun
         self.configuration = configuration
+        self.hasWarning = hasWarning
     }
 }
 

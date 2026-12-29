@@ -145,9 +145,10 @@ A test that ran once has the status of its one iteration.
 
 **Merged bundles.** The modern reader lists the attempts of all merged runs
 under one test case, and its `status` is `"failed"` if the test failed in any
-of those runs. A pass in one run does not make up for a failure in another.
-The legacy reader keeps the runs apart, so each has a test case of its own
-with its own `status`.
+of those runs. The exception, described below, is a merge with a run that went on
+after a pass. A pass in one run does not make up for a failure in another. The
+legacy reader keeps the runs apart, so each has a test case of its own with its
+own `status`.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
@@ -161,13 +162,17 @@ The same goes on modern for merged runs of which one used
 well, until none fails. Passed, passed, passed in one run and failed, failed in
 another then list the same attempts as two runs in which a retry made up for the
 failure, so the test is `"failed"`. This applies if the attempts of some test show
-that it was run again after a pass, and only to the tests of the same target,
-configuration and device, which is what a relaunch repeats.
+that it was run again after a pass without a warning, and only to the tests of
+the same target, configuration and device, which is what a relaunch repeats.
 
 If no test shows it, the runs are read as without relaunch, and a failed run can
 stay hidden: failed, passed, passed and failed, failed then count as failed,
 passed and failed, failed, passed, which is `"mixed"`. That takes a small merged
 bundle, because a test that passed each time nearly always shows it.
+
+A pass with a warning shows nothing, because Xcode 27.1 retries a Swift Testing
+test that recorded one without relaunch too. Such retries can hide a failure of
+the same test in another of the merged runs.
 
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:

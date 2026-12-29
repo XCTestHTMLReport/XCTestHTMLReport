@@ -128,6 +128,37 @@ final class RelaunchedPassTests: XCTestCase {
         }
     }
 
+    /// Xcode 27.1 also retries a Swift Testing test that passed with a warning,
+    /// without relaunch. `M` has several, which are one node.
+    func testARetriedWarningIsNoRelaunch() throws {
+        for warned in ["warns()", "w(v:)/1"] {
+            for attempts in ["WWW", "MMM", "WP", "FWP"] {
+                let first = [
+                    warned: attempts, "flaky()": "FFP", "testFlaky()": "FFP", "t(v:)/1": "FFP",
+                ]
+                let second = [
+                    warned: attempts, "flaky()": "FP", "testFlaky()": "FP", "t(v:)/1": "FP",
+                ]
+                let withoutWarning = second.filter { $0.key != warned }
+                for runs in [[first, second], [second, first], [first, withoutWarning]] {
+                    let tests = try read(runs)
+                    for name in ["flaky()", "testFlaky()", "t(v:)"] {
+                        XCTAssertEqual(tests[name]?.status, .mixed, "\(name) \(runs)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Another test shows the relaunch.
+    func testAWarningHidesNoRelaunch() throws {
+        let relaunched = ["warns()": "WWW", "a()": "PPP", "b()": "FFP"]
+        let failed = ["warns()": "W", "a()": "FF", "b()": "P"]
+        for runs in [[relaunched, failed], [failed, relaunched]] {
+            XCTAssertEqual(try read(runs)["a()"]?.status, .failure, "\(runs)")
+        }
+    }
+
     /// In a run that is not merged, the order of the attempts is known.
     func testASingleRunCountsTheFailuresItAlwaysDid() throws {
         let expected = [
@@ -309,7 +340,7 @@ private struct MergedDocument {
     }
 
     /// `F` is a failure, `X` a crash, whose message has no location, `S` a skip and
-    /// `K` a known issue.
+    /// `K` a known issue. `W` is a pass with a warning, and `M` one with several.
     private func repetitions(of runs: [String], isArgument: Bool) -> [JSON] {
         let attempts = runs.enumerated().flatMap { position, run in
             run.enumerated().map { index, letter -> JSON in
@@ -318,8 +349,12 @@ private struct MergedDocument {
                 let isRepeated = isArgument || run.count > 1
                 let name = index == 0 ? "First Run" : "Retry \(index)"
                 let hasFailed = "FX".contains(letter)
+                let warnings: [Character: String] = [
+                    "W": "Issue recorded: soft", "M": "Multiple Runtime Warnings",
+                ]
                 let results: [Character: String] = [
-                    "P": "Passed", "S": "Skipped", "K": "Expected Failure",
+                    "P": "Passed", "W": "Passed", "M": "Passed", "S": "Skipped",
+                    "K": "Expected Failure",
                 ]
                 let message: JSON = [
                     "nodeType": "Failure Message",
@@ -330,7 +365,9 @@ private struct MergedDocument {
                     "name": isRepeated ? name : "Repetition \(position + 1)",
                     "nodeIdentifier": isRepeated ? "\(index + 1)" : "0",
                     "result": results[letter] ?? "Failed",
-                    "children": hasFailed ? [message] : [],
+                    "children": hasFailed ? [message] : warnings[letter].map {
+                        [["nodeType": "Runtime Warning", "name": $0]]
+                    } ?? [],
                 ]
             }
         }

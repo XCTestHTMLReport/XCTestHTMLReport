@@ -335,7 +335,9 @@ struct ModernResultReader: ResultReader {
             )),
             argumentsID: argumentsID,
             isFromRetryRun: Self.isFromRetryRun(node),
-            configuration: configuration
+            configuration: configuration,
+            // Of the tests document, so it does not take the activities.
+            hasWarning: node.children?.contains { $0.nodeType == "Runtime Warning" } == true
         )
     }
 

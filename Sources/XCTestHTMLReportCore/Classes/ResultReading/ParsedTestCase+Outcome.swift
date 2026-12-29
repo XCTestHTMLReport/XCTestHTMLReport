@@ -52,12 +52,15 @@ extension ParsedTestCase {
     /// again after a pass, with `nil` for the only one, for
     /// `relaunchedConfigurations`. The tests are those of one target on one device.
     ///
-    /// A retry run goes on after a pass only with
+    /// A retry run goes on after a pass without a warning only with
     /// `-test-repetition-relaunch-enabled YES`. It then runs all tests of the
     /// target in that configuration and on that device again, until none fails.
     /// So one test tells for the others, but only for those. If none does, a
     /// failure can stay hidden: `F P P` with `F F` lists what `F P` with `F F P`
     /// does.
+    ///
+    /// A pass with a warning tells nothing: Xcode 27.1 retries a Swift Testing test
+    /// that recorded one, without relaunch and only that test.
     static func relaunchedConfigurations(in testCases: [ParsedTestCase]) -> Set<String?> {
         Set(testCases.flatMap { testCase in
             testCase.attemptsByArgument
@@ -86,6 +89,11 @@ extension ParsedTestCase {
     ///
     /// A retry run stops at its first pass, so each pass is one run that ended
     /// well. If that accounts for every run, each failure was made up for.
+    ///
+    /// Two kinds of run do go on after a pass, and their passes are counted all the
+    /// same. In a merged bundle they can hide a failure of another run: one with
+    /// relaunch that no test shows, see `relaunchedConfigurations(in:)`, and one of
+    /// a Swift Testing test that recorded a warning, by Xcode 27.1.
     private func unrescuedFailures(among attempts: [Int]) -> [Int] {
         func count(_ number: Int, where matches: (ParsedStatus) -> Bool = { _ in true }) -> Int {
             attempts.filter {
@@ -165,11 +173,12 @@ extension ParsedTestCase {
     }
 
     /// Whether some run went on after a pass: more attempts have a number than
-    /// did not pass with the one before.
+    /// were a reason to go on with the one before. See
+    /// `relaunchedConfigurations(in:)` on a warning.
     private func hasRepeatedPass(among attempts: [Int]) -> Bool {
         Set(attempts.map(number)).contains { number in
             count(number + 1, among: attempts)
-                > count(number, among: attempts) { $0.status != .passed }
+                > count(number, among: attempts) { $0.status != .passed || $0.hasWarning }
         }
     }
 
