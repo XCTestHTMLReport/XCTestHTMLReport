@@ -150,6 +150,53 @@ final class RelaunchedPassTests: XCTestCase {
         }
     }
 
+    /// The passes of the warned test were repeated in one run, so they do not make
+    /// up for its failure in the other. That says nothing about the other tests, nor
+    /// about the other arguments.
+    func testARetriedWarningHidesNoFailedRunOfTheSameTest() throws {
+        for (warned, attempts) in [
+            ("warns()", "WWW"), ("w(v:)/1", "WWW"), ("w(v:)/1", "MMM"), ("w(v:)/1", "FWWW"),
+        ] {
+            let name = warned.components(separatedBy: "/")[0]
+            let first = [warned: attempts, "flaky()": "FFP", "w(v:)/2": "FFP"]
+            let second = [warned: "FF", "flaky()": "FP", "w(v:)/2": "FP"]
+            for runs in [[first, second], [second, first]] {
+                let tests = try read(runs)
+                let test = try XCTUnwrap(tests[name])
+                XCTAssertEqual(test.status, .failure, "\(runs)")
+                XCTAssertEqual(standing(in: test), [2], "\(runs)")
+                let others = test.standingFailures.filter {
+                    test.iterations[$0].argumentsID != test.iterations.first?.argumentsID
+                }
+                XCTAssertTrue(others.isEmpty, "\(runs)")
+                XCTAssertEqual(tests["flaky()"]?.status, .mixed, "\(runs)")
+            }
+        }
+    }
+
+    /// `FWP` and `FF` are the attempts of `FW` and `FFP`, in which no pass was
+    /// repeated, so the failed run stays hidden.
+    func testARetriedWarningHidesAFailedRunIfItDoesNotShow() throws {
+        for warned in ["warns()", "w(v:)/1"] {
+            for runs in [[[warned: "FWP"], [warned: "FF"]], [[warned: "FF"], [warned: "FWP"]]] {
+                XCTAssertEqual(try read(runs).values.map(\.status), [.mixed], "\(runs)")
+            }
+        }
+    }
+
+    /// Xcode 27.3 does not retry a warning, and nothing here shows that a pass was
+    /// repeated.
+    func testAWarnedTestThatWasRescuedStaysMixed() throws {
+        for warned in ["warns()", "w(v:)/1"] {
+            let runs = [[warned: "FFW"], [warned: "FW"], [warned: "W"]]
+            for runs in [runs, runs.reversed(), [runs[0]]] {
+                for (name, test) in try read(runs) {
+                    XCTAssertEqual(test.status, .mixed, "\(name) \(runs)")
+                }
+            }
+        }
+    }
+
     /// Another test shows the relaunch.
     func testAWarningHidesNoRelaunch() throws {
         let relaunched = ["warns()": "WWW", "a()": "PPP", "b()": "FFP"]

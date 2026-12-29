@@ -59,12 +59,12 @@ them a rescued test counts as failed, but no failure is hidden.
 - **With a repeated pass in a merged bundle, a failure counts unless the numbers
   leave no run that can have ended there.** Nothing says which attempts are of
   one run. If more attempts have a number than did not pass with the one before, a
-  pass was repeated. A pass with a warning tells nothing: `P P P` of a test that
-  only warns made the rescued tests of its target fail. The tests document has a
-  `Runtime Warning` node under such an attempt, one also for several warnings.
-  Look at the other tests too: `F P P` with `F F` has the same attempts as `F P`
-  with `F F P`, but in the first case others show `P P P`. Some rescued tests so
-  count as failed, because nothing tells them apart.
+  pass was repeated. A pass with a warning tells nothing about others: `P P P` of
+  a test that only warns made the rescued tests of its target fail. The tests
+  document has a `Runtime Warning` node under such an attempt, one also for
+  several warnings. Look at the other tests too: `F P P` with `F F` has the same
+  attempts as `F P` with `F F P`, but in the first case others show `P P P`. Some
+  rescued tests so count as failed, because nothing tells them apart.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
@@ -77,8 +77,14 @@ them a rescued test counts as failed, but no failure is hidden.
   ordinary merges, such as a full run and a rerun of two flaky tests. The price is
   a failure that stays hidden if no test shows the relaunch: `F F P` with `P` and
   `F P P` with `F F` are all tests of the target. The legacy reader, which lists
-  the merged runs apart, shows it. The retries of a warning hide a failure in the
-  same way, but only one of the same test.
+  the merged runs apart, shows it.
+- **A retried warning counts against its own test only**, or its own argument. If
+  more attempts follow than failed before, and one of those before passed with a
+  warning, that pass was repeated: `P P P` with a warning and `F F` of another run
+  is a failure. A test that warned and was rescued can then count as failed too.
+  If the numbers do not show it, the failure stays hidden: `F P P` and `F F`, with
+  a warning in the first pass, are also `F P` and `F F P`, which 27.3 writes for
+  two rescued runs. It takes runs with different limits, or a crash.
 - **A first failure is always retried, a first crash is not** (without
   relaunch). In 1375 bundles 439 of 31441 first failures had no second attempt,
   and all were crashes or early exits. Their messages name no source line. A

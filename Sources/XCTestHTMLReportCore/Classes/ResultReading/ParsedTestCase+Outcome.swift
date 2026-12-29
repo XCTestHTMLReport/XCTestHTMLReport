@@ -42,8 +42,10 @@ extension ParsedTestCase {
             // The attempts of a single run are in order, relaunched or not.
             let areOfSeveralRuns = Set(retried.map(number)).count < retried.count
             let configuration = attempts.first.flatMap { iterations[$0].configuration?.name }
+            let repeatedPasses = relaunchedConfigurations.contains(configuration)
+                || hasRepeatedWarning(among: retried)
             return failures.filter { !iterations[$0].isFromRetryRun }
-                + (areOfSeveralRuns && relaunchedConfigurations.contains(configuration)
+                + (areOfSeveralRuns && repeatedPasses
                     ? failuresThatMayStand(among: retried) : unrescuedFailures(among: retried))
         })
     }
@@ -59,8 +61,9 @@ extension ParsedTestCase {
     /// failure can stay hidden: `F P P` with `F F` lists what `F P` with `F F P`
     /// does.
     ///
-    /// A pass with a warning tells nothing: Xcode 27.1 retries a Swift Testing test
-    /// that recorded one, without relaunch and only that test.
+    /// A pass with a warning tells nothing about other tests: Xcode 27.1 retries a
+    /// Swift Testing test that recorded one, without relaunch and only that test.
+    /// See `hasRepeatedWarning(among:)`.
     static func relaunchedConfigurations(in testCases: [ParsedTestCase]) -> Set<String?> {
         Set(testCases.flatMap { testCase in
             testCase.attemptsByArgument
@@ -90,10 +93,10 @@ extension ParsedTestCase {
     /// A retry run stops at its first pass, so each pass is one run that ended
     /// well. If that accounts for every run, each failure was made up for.
     ///
-    /// Two kinds of run do go on after a pass, and their passes are counted all the
-    /// same. In a merged bundle they can hide a failure of another run: one with
-    /// relaunch that no test shows, see `relaunchedConfigurations(in:)`, and one of
-    /// a Swift Testing test that recorded a warning, by Xcode 27.1.
+    /// Two kinds of run do go on after a pass: one with relaunch, and one of a Swift
+    /// Testing test that recorded a warning, by Xcode 27.1. If the attempts show it,
+    /// `failuresThatMayStand(among:)` judges them. If not, they are counted here,
+    /// and in a merged bundle can hide a failure of another run.
     private func unrescuedFailures(among attempts: [Int]) -> [Int] {
         func count(_ number: Int, where matches: (ParsedStatus) -> Bool = { _ in true }) -> Int {
             attempts.filter {
@@ -169,6 +172,17 @@ extension ParsedTestCase {
         return attempts.filter {
             iterations[$0].status == .failed
                 && (canBeLast($0) || canEndWithoutPass(after: number(of: $0)))
+        }
+    }
+
+    /// Whether some run went on after a pass with a warning: more attempts have a
+    /// number than did not pass with the one before, one of which has a warning.
+    /// This is about the attempts of one argument, and says nothing about others.
+    private func hasRepeatedWarning(among attempts: [Int]) -> Bool {
+        Set(attempts.map(number)).contains { number in
+            count(number, among: attempts) { $0.status == .passed && $0.hasWarning } > 0
+                && count(number + 1, among: attempts)
+                > count(number, among: attempts) { $0.status != .passed }
         }
     }
 

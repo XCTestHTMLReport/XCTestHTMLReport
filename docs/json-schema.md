@@ -170,9 +170,12 @@ stay hidden: failed, passed, passed and failed, failed then count as failed,
 passed and failed, failed, passed, which is `"mixed"`. That takes a small merged
 bundle, because a test that passed each time nearly always shows it.
 
-A pass with a warning shows nothing, because Xcode 27.1 retries a Swift Testing
-test that recorded one without relaunch too. Such retries can hide a failure of
-the same test in another of the merged runs.
+A pass with a warning shows nothing about other tests, because Xcode 27.1 retries
+a Swift Testing test that recorded one without relaunch too. If the attempts of a
+test, or of one argument, show that such a pass of its own was repeated, a failure
+of that test or argument counts in the same way. So one that warned and was
+rescued can be `"failed"` in a merge, and a failed run can stay hidden if the
+attempts do not show it.
 
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:
