@@ -1,0 +1,884 @@
+{
+  "devicesWithKnownIssues": {
+    "activities": {
+      "S/u5()": {
+        "testIdentifier": "S/u5()",
+        "testIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S/u5()",
+        "testName": "u5()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798565217.635, "title": "run-5300100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565217.635,
+                "title": "Added attachment name run-5300100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u5()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798565221.631,
+                "title": "Issue recorded: boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "closure #4 in act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u5()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565221.632,
+                "title": "Expected failure"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798565259.269, "title": "run-5400100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565259.269,
+                "title": "Added attachment name run-5400100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "closure #4 in act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u5()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565262.795,
+                "title": "Expected failure"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u5()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798565262.796,
+                "title": "Issue recorded: clash"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u5()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798565262.796,
+                "title": "Issue recorded: clash"
+              }
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        },
+        {
+          "architecture": "x86_64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "F.swift:5300101: Issue recorded: boom", "nodeType": "Failure Message"}],
+                          "details": "macOS 27.3",
+                          "duration": "3s",
+                          "durationInSeconds": 3.996000051498413,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {"name": "F.swift:5400102: Issue recorded: clash", "nodeType": "Failure Message"},
+                            {"name": "F.swift:5400103: Issue recorded: clash", "nodeType": "Failure Message"}
+                          ],
+                          "details": "macOS 27.3",
+                          "duration": "3s",
+                          "durationInSeconds": 3.5269999504089355,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "0.028s",
+                      "durationInSeconds": 0.02765357494354248,
+                      "name": "u5()",
+                      "nodeIdentifier": "S/u5()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S/u5()",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "S",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "FzTests",
+              "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "Fz-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "devicesWithWarnings": {
+    "activities": {
+      "S/u6()": {
+        "testIdentifier": "S/u6()",
+        "testIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S/u6()",
+        "testName": "u6()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798565168.811, "title": "run-5200100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565168.811,
+                "title": "Added attachment name run-5200100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u6()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798565173.083,
+                "title": "Issue recorded: boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u6()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565173.084,
+                "title": "Issue recorded: mild"
+              }
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798565217.862, "title": "run-5300100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565217.862,
+                "title": "Added attachment name run-5300100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u6()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798565221.918,
+                "title": "Issue recorded: boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "S.u6()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798565221.919,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "x86_64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        },
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {"name": "F.swift:5200101: Issue recorded: boom", "nodeType": "Failure Message"},
+                            {"name": "F.swift:5200110: Issue recorded: mild", "nodeType": "Runtime Warning"}
+                          ],
+                          "details": "macOS 27.3",
+                          "duration": "4s",
+                          "durationInSeconds": 4.273000001907349,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {"name": "F.swift:5300101: Issue recorded: boom", "nodeType": "Failure Message"},
+                            {"name": "F.swift:5300102: Issue recorded: soft", "nodeType": "Runtime Warning"}
+                          ],
+                          "details": "macOS 27.3",
+                          "duration": "4s",
+                          "durationInSeconds": 4.056999921798706,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "0.022s",
+                      "durationInSeconds": 0.022277474403381348,
+                      "name": "u6()",
+                      "nodeIdentifier": "S/u6()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S/u6()",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "S",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/S",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "FzTests",
+              "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "Fz-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "mergedRuns": {
+    "activities": {
+      "P/u7()": {
+        "testIdentifier": "P/u7()",
+        "testIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P/u7()",
+        "testName": "u7()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564851.219, "title": "run-1100100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564851.219,
+                "title": "Added attachment name run-1100100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564856.14,
+                "title": "Issue recorded: boom"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564851.093, "title": "run-1600100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564851.093,
+                "title": "Added attachment name run-1600100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564856.086,
+                "title": "Issue recorded: boom"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564853.03, "title": "run-1600200.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564853.03,
+                "title": "Added attachment name run-1600200.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564857.194,
+                "title": "Issue recorded: clash"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "closure #4 in act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564857.195,
+                "title": "Expected failure"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564857.196,
+                "title": "Issue recorded: clash"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564854.563, "title": "run-1600300.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564854.563,
+                "title": "Added attachment name run-1600300.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564857.693,
+                "title": "Issue recorded: boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "closure #3 in act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.u7()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564857.694,
+                "title": "clash"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "F.swift:1600101: Issue recorded: boom", "nodeType": "Runtime Warning"}],
+                          "duration": "4s",
+                          "durationInSeconds": 4.993000030517578,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "children": [{"name": "F.swift:1100101: Issue recorded: boom", "nodeType": "Failure Message"}],
+                          "duration": "4s",
+                          "durationInSeconds": 4.921000003814697,
+                          "name": "Repetition 1",
+                          "nodeIdentifier": "0",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {"name": "F.swift:1600201: Issue recorded: clash", "nodeType": "Failure Message"},
+                            {"name": "F.swift:1600203: Issue recorded: clash", "nodeType": "Failure Message"}
+                          ],
+                          "duration": "4s",
+                          "durationInSeconds": 4.166000127792358,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {"name": "F.swift:1600301: Issue recorded: boom", "nodeType": "Failure Message"},
+                            {"name": "clash", "nodeType": "Failure Message"}
+                          ],
+                          "duration": "3s",
+                          "durationInSeconds": 3.130000114440918,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        }
+                      ],
+                      "details": "1/4 (25%) passed, 3/4 (75%) failed",
+                      "duration": "0.22s",
+                      "durationInSeconds": 0.21754497289657593,
+                      "name": "u7()",
+                      "nodeIdentifier": "P/u7()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P/u7()",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "P",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "FzTests",
+              "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "Fz-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "repeatedArguments": {
+    "activities": {
+      "P/c7(n:)": {
+        "testIdentifier": "P/c7(n:)",
+        "testIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P/c7(n:)",
+        "testName": "c7(n:)",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564896.681, "title": "run-1400100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564896.681,
+                "title": "Added attachment name run-1400100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564900.463,
+                "title": "Issue recorded: clash"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564900.463,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "arguments": [{"value": "samec"}],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564896.68, "title": "run-1410100.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564896.68,
+                "title": "Added attachment name run-1410100.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564900.437,
+                "title": "Issue recorded: clash"
+              }
+            ],
+            "arguments": [{"value": "samec"}],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564898.551, "title": "run-1400200.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564898.551,
+                "title": "Added attachment name run-1400200.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564900.635,
+                "title": "Issue recorded: boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "closure #4 in act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564900.636,
+                "title": "Expected failure"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798564900.643,
+                "title": "Issue recorded: clash"
+              }
+            ],
+            "arguments": [{"value": "samec"}],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "startTime": 1798564898.552, "title": "run-1410200.txt"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564898.552,
+                "title": "Added attachment name run-1410200.txt"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "act(_:_:)"},
+                  {"isAssociatedWithFailure": false, "title": "P.c7(n:)"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798564900.645,
+                "title": "Issue recorded: clash"
+              }
+            ],
+            "arguments": [{"value": "samec"}],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [
+                                {
+                                  "name": "F.swift:1400102: Issue recorded: clash",
+                                  "nodeType": "Failure Message"
+                                },
+                                {
+                                  "name": "F.swift:1400101: Issue recorded: soft",
+                                  "nodeType": "Runtime Warning"
+                                }
+                              ],
+                              "duration": "3s",
+                              "durationInSeconds": 3.7820000648498535,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "name": "F.swift:1410101: Issue recorded: clash",
+                                  "nodeType": "Failure Message"
+                                }
+                              ],
+                              "duration": "3s",
+                              "durationInSeconds": 3.756999969482422,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "name": "F.swift:1400201: Issue recorded: boom",
+                                  "nodeType": "Failure Message"
+                                },
+                                {
+                                  "name": "F.swift:1400203: Issue recorded: clash",
+                                  "nodeType": "Failure Message"
+                                }
+                              ],
+                              "duration": "2s",
+                              "durationInSeconds": 2.0919997692108154,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "name": "F.swift:1410201: Issue recorded: clash",
+                                  "nodeType": "Runtime Warning"
+                                }
+                              ],
+                              "duration": "2s",
+                              "durationInSeconds": 2.0929999351501465,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Passed"
+                            }
+                          ],
+                          "details": "1/4 (25%) passed, 3/4 (75%) failed",
+                          "name": "samec",
+                          "nodeType": "Arguments",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "0.057s",
+                      "durationInSeconds": 0.05665677785873413,
+                      "name": "c7(n:)",
+                      "nodeIdentifier": "P/c7(n:)",
+                      "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P/c7(n:)",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "P",
+                  "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests/P",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "FzTests",
+              "nodeIdentifierURL": "test://com.apple.xcode/Fz/FzTests",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "Fz-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  }
+}

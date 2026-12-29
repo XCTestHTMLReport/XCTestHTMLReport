@@ -19,6 +19,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 ## Reading bundles and testing
 
 - [The legacy run-log shape follows the writing Xcode](legacy-run-log-follows-the-writing-xcode.md) — cross bundle writer and reader before blaming either
+- [Test an older Xcode with its own output](older-xcodes-write-other-documents.md) — `xcresulttool` of 26.6 puts the location into a warning's name and has no message for some known issues; its retry runs repeat Swift Testing tests that passed
 - [XCResultKit drops what it cannot decode](xcresultkit-drops-what-it-cannot-decode.md) — silently in a release build; how to damage a bundle to see it
 - [Repetitions are not always in run order](repetitions-are-not-always-in-order.md) — no simple last attempt in merged bundles; the kind of run decides what a failure means
 - [Argument names lose their line feeds](argument-names-lose-their-line-feeds.md) — each becomes a space, all other white space stays; do not collapse it to compare

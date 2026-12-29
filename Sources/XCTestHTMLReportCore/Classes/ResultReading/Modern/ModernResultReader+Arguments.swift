@@ -676,12 +676,14 @@ extension ModernResultReader {
             return removing(withoutReason, from: knownIssues)
                 .flatMap { removing($0, from: named) }?.count
         }
-        let namedCount = knownIssues.count - unnamedCount
+        // The tool of Xcode 26 gives a known issue without a reason only a row, no
+        // message.
+        let namedCount = max(0, knownIssues.count - unnamedCount)
         var unclaimed = named
         for text in knownIssues {
             unclaimed.firstIndex(of: text).map { _ = unclaimed.remove(at: $0) }
         }
-        guard namedCount >= 0, named.count - unclaimed.count >= namedCount else {
+        guard named.count - unclaimed.count >= namedCount else {
             return nil
         }
         return named.count - namedCount
@@ -703,7 +705,7 @@ extension ModernResultReader {
         return texts
     }
 
-    /// A failure message without the `File.swift:12: ` it opens with.
+    /// A failure message or warning without the `File.swift:12: ` it opens with.
     private static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
             of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
@@ -730,7 +732,9 @@ extension ModernResultReader {
                 textsWithoutReason: nodes.contains(where: \.isKindCertain)
                     ? messages.filter(\.isKnownIssue).map(\.text)
                     .filter { Self.removingLocation($0) != $0 }.map(Self.removingLocation) : nil,
-                warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name),
+                // The tool of Xcode 26 opens a warning with its location, but not its row.
+                warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name)
+                    .map(Self.removingLocation),
                 number: Self.repetitionNumber(of: node),
                 node: node,
                 position: position
