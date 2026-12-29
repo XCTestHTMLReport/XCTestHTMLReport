@@ -21,8 +21,8 @@ of 26.6 like its own. With 26.6:
 - **`-retry-tests-on-failure` repeats all Swift Testing tests of a target** as
   soon as one of them fails or warns, those that passed too. An XCTest is
   repeated only for its own failure. So a repeated pass of a Swift Testing test is
-  no sign of a relaunch, though the reader still takes it for one if the test did
-  not warn (#701).
+  no sign of a relaunch, but the reader has to take it for one: see
+  [repetitions](repetitions-are-not-always-in-order.md).
 - **With `-test-repetition-relaunch-enabled YES`, only the first attempt of each
   launch is in the bundle.**
 
