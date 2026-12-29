@@ -331,6 +331,12 @@ final class RelaunchedPassTests: XCTestCase {
                 }
             }
         }
+        // Some tests look only at what is returned.
+        let expected = runs.flatMap(\.keys).map { key -> String in
+            let name = key.components(separatedBy: "/")[0]
+            return place == .configuration ? String(name.dropFirst(2)) : name
+        }
+        XCTAssertEqual(Set(tests.keys), Set(expected), "\(runs)")
         return tests
     }
 }
