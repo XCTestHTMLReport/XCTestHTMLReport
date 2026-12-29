@@ -4,8 +4,9 @@
 #   pull_request -- not when only documentation changed
 #                   (scripts/mac_jobs_needed.py says what counts).
 #   schedule     -- not when the same workflow already passed on this commit in
-#                   an earlier scheduled run. One that failed, or that got no
-#                   Mac, does not count, so the next day tries again.
+#                   an earlier scheduled run, on a Mac. One that failed, got no
+#                   Mac or found no preview image does not count, so the next
+#                   day tries again.
 #   the rest     -- always. A merge that changes only documentation too: it can
 #                   replace the waiting run of a merge that changed code, and is
 #                   then the only one to test it.
@@ -39,13 +40,20 @@ runs:
         schedule)
           # owner/repo/.github/workflows/test.yml@refs/heads/main -> test.yml
           file="${GITHUB_WORKFLOW_REF%@*}"
+          # Oldest first: the runs after the one that passed were skipped.
           passed="$(gh api -X GET \
             "repos/${GITHUB_REPOSITORY}/actions/workflows/${file##*/}/runs" \
-            -f event=schedule -f status=success -f head_sha="$GITHUB_SHA" \
-            --jq .total_count || true)"
-          if [[ "$passed" =~ ^[1-9][0-9]*$ ]]; then
-            needed='needed=false'
-          fi
+            -f event=schedule -f status=success -f head_sha="$GITHUB_SHA" -f per_page=100 \
+            --jq '.workflow_runs | reverse | .[].id' || true)"
+          for run in $passed; do
+            macs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" --jq '
+              [.jobs[] | select(.conclusion == "success" and all(.labels[]; startswith("ubuntu") | not))]
+              | length' || true)"
+            if [[ "$macs" =~ ^[1-9][0-9]*$ ]]; then
+              needed='needed=false'
+              break
+            fi
+          done
           ;;
         esac
         echo "$needed" >> "$GITHUB_OUTPUT"

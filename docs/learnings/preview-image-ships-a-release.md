@@ -15,8 +15,8 @@ What #515 changed, so the label is never the answer again:
 - The drift workflow reads `licenseType` from the running Xcode's
   `LicenseInfo.plist`. `GM` files under `drift` and fails its leg; anything
   else stays `beta`.
-- `test.yml` runs `main` once a day on the newest preview image whose *default
-  Xcode is a release*, found by `.github/actions/discover-preview-runner`
+- `test.yml` runs `main`, once a day if it changed, on the newest preview image
+  whose *default Xcode is a release*, found by `.github/actions/discover-preview-runner`
   with `require: release` from the image manifest. A beta never turns
   that run red, unless the `XCODE_PR_PREVIEW_RUNNER` variable pins a
   label, which skips that check.
