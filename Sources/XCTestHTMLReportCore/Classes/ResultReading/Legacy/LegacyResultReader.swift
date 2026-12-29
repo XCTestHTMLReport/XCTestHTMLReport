@@ -360,22 +360,9 @@ struct LegacyResultReader: ResultReader {
         else {
             return iterations
         }
-        let statuses = Set(iterations.map(\.status))
-        let merged: ParsedStatus
-        if statuses.count == 1 {
-            merged = statuses.first ?? .unknown
-        } else if statuses.contains(.failed) {
-            // Mirrors the modern parent node's own summary: passed only when
-            // every argument passed.
-            merged = .failed
-        } else if statuses.contains(.skipped) {
-            merged = .skipped
-        } else {
-            merged = .unknown
-        }
         return [ParsedIteration(
             iterationNumber: nil,
-            status: merged,
+            status: ParsedStatus.ofArguments(iterations.map(\.status)),
             duration: iterations.reduce(0) { $0 + $1.duration },
             activities: iterations.flatMap(\.activities),
             steps: iterations.flatMap(\.steps)

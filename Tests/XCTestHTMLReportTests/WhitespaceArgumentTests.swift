@@ -293,7 +293,8 @@ final class WhitespaceArgumentTests: XCTestCase {
         )
     }
 
-    /// The titles of all rows of the test, in order.
+    /// The titles of all rows of the test, in the order of the runs. Each attempt
+    /// of a repeated argument is an iteration, sorted by number.
     private func titles(nodes: [Node], runs: [Run]) throws -> [String] {
         let test: JSON = [
             "nodeType": "Test Case", "name": "t(s:)", "nodeIdentifier": "S/t(s:)",
@@ -316,6 +317,9 @@ final class WhitespaceArgumentTests: XCTestCase {
         let testCase = try XCTUnwrap(
             parsed?.runs.first?.testables.first?.groups.first?.allTestCases.first
         )
-        return testCase.iterations.flatMap(\.activities).map(\.title)
+        let order = Dictionary(uniqueKeysWithValues: runs.enumerated().map { ("\($1.line)", $0) })
+        let rows = testCase.iterations.map { $0.activities.map(\.title) }
+        // One that belongs to no run comes last, and must not be missed.
+        return rows.sorted { order[$0[0]] ?? .max < order[$1[0]] ?? .max }.flatMap { $0 }
     }
 }

@@ -266,29 +266,23 @@ public struct ParsedTestCase {
     ///
     /// - legacy: the number of sibling metadata entries sharing the identifier,
     ///   taken before `mergingArgumentExecutions` folds them;
-    /// - modern: the number of `Repetition` children, or of `Arguments`
-    ///   children when there are no repetitions.
+    /// - modern: the number of `Repetition` nodes, of the test or of each of its
+    ///   arguments, and of `Arguments` nodes without any.
     ///
     /// So this converges the readers rather than reading something new: the
     /// fact was in both bundles and one of them was throwing it away.
     /// `DifferentialTests.testExecutionCountsAgreeAcrossBackends` is what holds
     /// them equal, and `1` is the floor — a test that ran once.
-    ///
-    /// A test that is *both* parameterized and repeated is not exercised by
-    /// any fixture, and what either reader derives for it is not knowable from
-    /// here: legacy's answer is however many sibling entries that format
-    /// happens to emit for the combination, and modern's turns on where the
-    /// `Repetition` nodes sit — `R` if they nest under `Arguments`, `max(R, A)`
-    /// if the two are siblings. Nothing in the report depends on that shape
-    /// today, and `testExecutionCountsAgreeAcrossBackends` is the gate that
-    /// would fail and name the identifier if a bundle ever carried one; closing
-    /// it needs that fixture first.
     public let executionCount: Int
     public let iterations: [ParsedIteration]
     /// In how many configurations of its test plan the test ran. Only the modern
     /// reader has more than one: legacy lists the test once for each. Internal,
     /// and not in `--json`.
     var configurationCount = 1
+    /// The configurations in which a retry run went on after a pass, by name, with
+    /// `nil` for the only one. Set by the modern reader, which knows the other
+    /// tests; see `relaunchedConfigurations(in:)`. Internal, and not in `--json`.
+    var relaunchedConfigurations: Set<String?> = []
 }
 
 /// The configuration of a test plan that an attempt ran in.
@@ -310,6 +304,19 @@ public enum ParsedStatus: Equatable {
     case skipped
     case expectedFailure
     case unknown
+
+    /// The one status of a test whose arguments ran once each, for both readers.
+    ///
+    /// A failure counts first, then a skip, so that the report does not say a
+    /// test passed if some of its arguments were cancelled. A known issue of one
+    /// argument leaves the test passed, as in Xcode.
+    static func ofArguments(_ statuses: [ParsedStatus]) -> ParsedStatus {
+        let all = Set(statuses)
+        guard all.count > 1 else {
+            return all.first ?? .unknown
+        }
+        return [.failed, .skipped, .unknown].first(where: all.contains) ?? .passed
+    }
 }
 
 public struct ParsedIteration {
@@ -330,11 +337,10 @@ public struct ParsedIteration {
     /// step it was recorded in, as Xcode shows it (#323). A failure the bundle
     /// ties to no step is at the top level, exactly where `activities` has it.
     public let steps: [ParsedActivity]
-    /// Which argument set of a parameterized test this attempt ran, in
-    /// Xcode's own hash. Only the legacy reader has it, because only that
-    /// format lists every argument's attempts under one test. Internal, and
-    /// not in `--json`: it is there to tell one argument's attempts from
-    /// another's (#571).
+    /// Which argument set of a parameterized test this attempt ran. It is the
+    /// same for all attempts of one, and means nothing else: each reader has its
+    /// own. Internal, and not in `--json`: it is there to tell one argument's
+    /// attempts from another's (#571).
     let argumentsID: String?
     /// True for every attempt, the first included, of a run that used
     /// `-retry-tests-on-failure`, the one kind of run in which a later attempt
@@ -346,6 +352,11 @@ public struct ParsedIteration {
     /// configurations. A retry in one of them does not make up for a failure in
     /// another (#619). Internal, like `argumentsID`.
     let configuration: ParsedConfiguration?
+    /// Whether it recorded a Swift Testing warning. Set by the modern reader: Xcode
+    /// 27.1 retries a test for that alone, though it passed. Not for an XCTest
+    /// warning or a runtime issue of the system, unless the attempt has several,
+    /// which cannot be told apart. Internal, like `argumentsID`.
+    let hasWarning: Bool
 
     /// `steps` defaults to `activities`, which is right only for an iteration
     /// with no failure inside a step.
@@ -357,7 +368,8 @@ public struct ParsedIteration {
         steps: [ParsedActivity]? = nil,
         argumentsID: String? = nil,
         isFromRetryRun: Bool = false,
-        configuration: ParsedConfiguration? = nil
+        configuration: ParsedConfiguration? = nil,
+        hasWarning: Bool = false
     ) {
         self.iterationNumber = iterationNumber
         self.status = status
@@ -367,6 +379,7 @@ public struct ParsedIteration {
         self.argumentsID = argumentsID
         self.isFromRetryRun = isFromRetryRun
         self.configuration = configuration
+        self.hasWarning = hasWarning
     }
 }
 

@@ -387,7 +387,7 @@ extension SeveralDevicesTests {
 
             XCTAssertEqual(
                 read.rows.map { $0.components(separatedBy: ", ").filter { $0.contains("boom") } },
-                [["! F.swift:9: boom", "! F.swift:7: boom"], []]
+                [["! F.swift:9: boom"], ["! F.swift:7: boom"], []]
             )
             XCTAssertEqual(read.faults, [])
         }

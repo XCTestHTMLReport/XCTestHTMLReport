@@ -49,9 +49,8 @@ extension ModernResultReader {
         )
     }
 
-    /// Whether the report lists the attempts of the test one by one. As with a
-    /// single configuration, it does for a test that was repeated and takes no
-    /// arguments.
+    /// Whether this is a test without arguments that was repeated in one of the
+    /// configurations. `argumentAttempts(of:in:identifier:)` is for the others.
     static func listsAttempts(_ configurations: [TestNode]) -> Bool {
         let types = Set(configurations.flatMap { $0.children ?? [] }.map(\.nodeType))
         return types.contains("Repetition") && !types.contains("Arguments")
@@ -119,9 +118,9 @@ extension ModernResultReader {
         }
     }
 
-    private func recordMissingRuns(of identifier: String) {
+    func recordMissingRuns(of identifier: String) {
         Logger.warning(
-            "Activities document for \(identifier) does not have the runs of each configuration"
+            "Activities document for \(identifier) does not have the runs the tests document has"
         )
         faultCollector.record(.missingActivities, identifier)
     }

@@ -145,9 +145,10 @@ A test that ran once has the status of its one iteration.
 
 **Merged bundles.** The modern reader lists the attempts of all merged runs
 under one test case, and its `status` is `"failed"` if the test failed in any
-of those runs. A pass in one run does not make up for a failure in another.
-The legacy reader keeps the runs apart, so each has a test case of its own
-with its own `status`.
+of those runs. The exception, described below, is a merge with a run that went on
+after a pass. A pass in one run does not make up for a failure in another. The
+legacy reader keeps the runs apart, so each has a test case of its own with its
+own `status`.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
@@ -156,23 +157,65 @@ known issue on its first attempt and did not pass on any retry. Only Xcode
 versions before 27.3 retry a known issue. A pair in which one run really failed
 can list the same attempts, so the failure is counted rather than hidden.
 
+The same goes on modern for merged runs of which one used
+`-test-repetition-relaunch-enabled YES`. It runs the tests that passed again as
+well, until none fails. Passed, passed, passed in one run and failed, failed in
+another then list the same attempts as two runs in which a retry made up for the
+failure, so the test is `"failed"`. This applies if the attempts of some test show
+that it was run again after a pass without a Swift Testing warning, and only to
+the tests of the same target, configuration and device, which is what a relaunch
+repeats.
+
+If no test shows it, the runs are read as without relaunch, and a failed run can
+stay hidden: failed, passed, passed and failed, failed then count as failed,
+passed and failed, failed, passed, which is `"mixed"`. That takes a small merged
+bundle, because a test that passed each time nearly always shows it.
+
+A pass with a Swift Testing warning shows nothing about other tests, because Xcode
+27.1 retries a test that recorded one without relaunch too. An XCTest warning or a
+runtime issue of the system is never retried, so a repeated pass with one does show
+a relaunch. But several in one attempt cannot be told from Swift Testing warnings,
+and can still hide it.
+
+If the attempts of a test, or of one argument, show that a pass of its own with a
+Swift Testing warning was repeated, a failure of that test or argument counts in
+the same way. So one that warned and was rescued can be `"failed"` in a merge, and
+a failed run can stay hidden if the attempts do not show it.
+
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:
 
-- A test without arguments that was repeated in any configuration has an
-  iteration for each attempt in each of them, so an `iterationNumber` can occur
-  more than once. Where the test ran once in a configuration, it is `null`.
+- A test that was repeated in any configuration has an iteration for each
+  attempt in each of them, so an `iterationNumber` can occur more than once.
+  Where the test ran once in a configuration, it is `null`.
   Which configuration an attempt ran in is not in this document, only in the
   HTML report.
 - A retry in one configuration does not make up for a failure in another.
-- A test that was not repeated, or that takes arguments, has one iteration. It
-  holds the activities of every run, one configuration after the other, and its
-  `status` is the one Xcode gives the test: `"passed"` if it passed in one
-  configuration and was skipped in the others.
+- A test that was not repeated has one iteration. It holds the activities of
+  every run, one configuration after the other. Its `status` is `"failed"` if a
+  run failed, and else the one Xcode gives the test: `"passed"` if it passed in
+  one configuration and was skipped in the others.
 
-**Known difference.** If a retry made up for the failed argument of a
-parameterized test, `status` is `"failed"` on the modern reader and `"mixed"`
-on legacy ([#589](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/589)).
+**Tests with arguments.** If any argument was repeated, each attempt of each
+argument is an iteration, so an `iterationNumber` can occur more than once. An
+argument that ran once has the number 1 if another was repeated in the same
+configuration, and else `null`. A retry of one argument does not make up for a
+failure of another.
+
+If none was repeated, the test has one iteration for all of them. Its `status`
+is `"failed"` if one failed or Xcode calls the test failed, else `"skipped"` if
+one was skipped or cancelled. A known issue of some arguments leaves it
+`"passed"`. On the modern reader, if that differs between test plan
+configurations and nothing failed, it is the one Xcode gives the test.
+
+The two readers differ in one case: a run with `-retry-tests-on-failure` or
+another repetition option in which every argument of the test ran only once. The
+modern format does not say that such an option was used, so the test has one
+iteration there. The legacy reader has one for each argument, and `status` is
+`"mixed"` if they differ without a failure.
+
+If the modern reader cannot tell which attempt some run of a repeated argument
+is, the test has one iteration, which is `"failed"` if any attempt failed.
 
 ## Units and formats
 
@@ -217,8 +260,8 @@ Most iterations hold one run. Some hold several, and then the rows of one run
 follow those of another. So `start` can go back, and a `null` can be in the
 middle, where the next run begins:
 
-- **A test with arguments** that has one iteration for all of them, on both
-  readers. The runs are in the order in which the bundle lists them for the
+- **A test with arguments**, none of them repeated, that has one iteration for
+  all of them, on both readers. The runs are in the order in which the bundle lists them for the
   reader, which need not be the same on both and need not be the order of
   `arguments`.
 - **A test in several test plan configurations** that has one iteration for all

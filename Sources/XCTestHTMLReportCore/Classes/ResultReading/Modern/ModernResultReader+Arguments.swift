@@ -27,13 +27,14 @@ extension ModernResultReader {
     /// this, for every test: a `Test Plan Configuration` node (#611). See
     /// `configurationParts(of:runs:)`.
     ///
-    /// - Parameter iteration: The test read from `node` alone, which has the
-    ///   status and, with a single configuration, the duration.
+    /// - Parameter iteration: The test read from `node` alone, which with a single
+    ///   configuration has the duration.
     func addingRuns(
         _ runs: [TestActivities.TestRun],
         of node: TestNode,
         to iteration: ParsedIteration
     ) -> ParsedIteration {
+        let status = Self.outcomeInOneRow(of: node)
         let hasConfigurations = !Self.configurations(of: node).isEmpty
         let allParts = hasConfigurations
             ? configurationParts(of: node, runs: runs) : argumentParts(of: node, runs: runs)
@@ -43,7 +44,7 @@ extension ModernResultReader {
             )
             // Skipped in one configuration only. The reason is no failure, and
             // in a test that was not skipped it would be taken for one.
-            if hasConfigurations, part.status == .skipped, iteration.status != .skipped {
+            if hasConfigurations, part.status == .skipped, status != .skipped {
                 joined = joined.map(Self.withoutFailureFlag)
             }
             return (
@@ -58,7 +59,7 @@ extension ModernResultReader {
         }
         return ParsedIteration(
             iterationNumber: iteration.iterationNumber,
-            status: iteration.status,
+            status: status,
             // The test's own is the average of its configurations.
             duration: Self.configurationsDuration(of: node) ?? iteration.duration,
             activities: parts.flatMap(\.activities),
@@ -71,6 +72,8 @@ extension ModernResultReader {
         let status: ParsedStatus
         let messages: [FailureMessage]
         let activities: [ActivityNode]
+        /// Set if it is one run whose result is known.
+        var execution: Execution?
     }
 
     /// One run as the tests document has it.
@@ -98,6 +101,8 @@ extension ModernResultReader {
         /// Where it comes from, and its position there among the repetitions.
         let node: TestNode
         let position: Int
+        /// See `ArgumentAttempt.argumentsID`.
+        var argumentsID = ""
     }
 
     /// One run as the activities document has it.
@@ -170,7 +175,14 @@ extension ModernResultReader {
                 runs: keyedRuns, keys: [nil], executions: [nil: executions(of: node)]
             )
         }
-        let own = arguments.map(executions)
+        let own = arguments.enumerated().map { index, argument in
+            executions(of: argument).map { execution in
+                var execution = execution
+                let url = execution.node.nodeIdentifierURL.map(TestArgumentURL.init)
+                execution.argumentsID = "\(index) " + (url?.argumentsID ?? "")
+                return execution
+            }
+        }
         let runsByName = Dictionary(grouping: keyedRuns.indices) {
             keyedRuns[$0].key?.withoutPosition
         }
@@ -359,14 +371,19 @@ extension ModernResultReader {
         )
     }
 
-    /// The part of each run, in the order of the runs, where it can be told. All
-    /// others share the last part, so that nothing is lost and no failure is
-    /// listed twice.
-    ///
-    /// - Parameter node: A parameterized test, or a configuration of any test.
-    private func argumentParts(
-        of node: TestNode, runs: [TestActivities.TestRun]
-    ) -> [ArgumentPart] {
+    /// What the runs of a test or configuration are, as far as it can be told.
+    private struct PlacedRuns {
+        /// The part of each run, `nil` where its result is not known.
+        let parts: [ArgumentPart?]
+        /// The results that no run is known to have.
+        let unplaced: [Execution]
+        /// Messages that could be about any of the runs.
+        let ownMessages: [FailureMessage]
+    }
+
+    private func placing(
+        _ runs: [TestActivities.TestRun], of node: TestNode
+    ) -> PlacedRuns {
         let children = node.children ?? []
         let own = runsByArgument(runs, of: node)
         var pending = own.executions
@@ -379,20 +396,56 @@ extension ModernResultReader {
             pair(own.runs, from: runs, with: &pending, into: &parts)
         }
 
+        return PlacedRuns(
+            parts: parts,
+            unplaced: own.keys.flatMap { pending.removeValue(forKey: $0) ?? [] },
+            ownMessages: ownMessages
+        )
+    }
+
+    /// The part of each run, in the order of the runs, where it can be told. All
+    /// others share the last part, so that nothing is lost and no failure is
+    /// listed twice.
+    ///
+    /// - Parameter node: A parameterized test, or a configuration of any test.
+    private func argumentParts(
+        of node: TestNode, runs: [TestActivities.TestRun]
+    ) -> [ArgumentPart] {
+        let placed = placing(runs, of: node)
         let status = Self.status(node.result)
-        let unplaced = own.keys.flatMap { pending.removeValue(forKey: $0) ?? [] }
         let rest = ArgumentPart(
             status: status,
             // A known issue is no failure, and here nothing would tell its
             // message from one, unless the test had nothing else.
-            messages: ownMessages + unplaced
+            messages: placed.ownMessages + placed.unplaced
                 .filter { status == .expectedFailure || $0.status != .expectedFailure }
                 .flatMap(\.messages),
-            activities: zip(runs, parts)
+            activities: zip(runs, placed.parts)
                 .filter { $0.1 == nil }
                 .flatMap { $0.0.activities ?? [] }
         )
-        return parts.compactMap { $0 } + [rest]
+        return placed.parts.compactMap { $0 } + [rest]
+    }
+
+    /// Every attempt of every argument: those whose run is known in the order of
+    /// the runs, then the others, without activities.
+    ///
+    /// - Returns: `nil` if a run or a message belongs to no attempt for certain.
+    func argumentAttempts(
+        of node: TestNode, runs: [TestActivities.TestRun]
+    ) -> [ArgumentAttempt]? {
+        let placed = placing(runs, of: node)
+        let known = placed.parts.compactMap { part in
+            part?.execution.map { ($0, part?.activities) }
+        }
+        guard placed.ownMessages.isEmpty, known.count == runs.count else {
+            return nil
+        }
+        return (known + placed.unplaced.map { ($0, nil) }).map { execution, activities in
+            ArgumentAttempt(
+                node: execution.node, argumentsID: execution.argumentsID, activities: activities
+            )
+        }
     }
 
     /// Finds the execution each run is, among those of its argument.
@@ -414,7 +467,8 @@ extension ModernResultReader {
             parts[index] = ArgumentPart(
                 status: execution.status,
                 messages: execution.messages,
-                activities: runs[index].activities
+                activities: runs[index].activities,
+                execution: execution
             )
         }
         pairByPosition(runs, with: &pending, place)
@@ -637,9 +691,9 @@ extension ModernResultReader {
         return named.count - namedCount
     }
 
-    /// The name of the one node Xcode writes for two or more warnings of a run.
-    /// It has none of their texts.
-    private static let severalWarnings = "Multiple Runtime Warnings"
+    /// The name of the one node Xcode writes for two or more warnings of a run,
+    /// runtime issues of the system included. It has none of their texts.
+    static let severalWarnings = "Multiple Runtime Warnings"
 
     /// `texts` without one of each of `others`, or `nil` if one is not there.
     private static func removing(_ others: [String], from texts: [String]) -> [String]? {

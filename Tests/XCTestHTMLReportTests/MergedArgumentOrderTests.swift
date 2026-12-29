@@ -247,9 +247,10 @@ final class MergedArgumentOrderTests: XCTestCase {
         XCTAssertFalse(
             faults.faults.contains { $0.kind == .missingActivities }, file: file, line: line
         )
+        // Each run is an iteration, and those are sorted by number.
         XCTAssertEqual(
-            testCase.iterations.first?.activities.map(\.title),
-            runs.flatMap { ["\($0.line)", "F.swift:\(expected[$0.line] ?? 0): boom"] },
+            testCase.iterations.map { $0.activities.map(\.title).joined(separator: " ") }.sorted(),
+            runs.map { "\($0.line) F.swift:\(expected[$0.line] ?? 0): boom" }.sorted(),
             "attempt in URL: \(attemptInURL)", file: file, line: line
         )
     }

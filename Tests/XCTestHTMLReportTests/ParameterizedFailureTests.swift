@@ -275,6 +275,8 @@ final class ParameterizedFailureTests: XCTestCase {
         )
     }
 
+    /// The rows of all runs of the test. If an argument was repeated, each attempt
+    /// is an iteration, and they are joined here in the order of their first rows.
     func read(
         children: [JSON], runs: [JSON], result: String = "Failed", hasNewerSchema: Bool = false
     ) throws -> ParsedIteration {
@@ -283,8 +285,24 @@ final class ParameterizedFailureTests: XCTestCase {
         ).read()
         let suite = try XCTUnwrap(parsed?.runs.first?.testables.first?.groups.first)
         let testCase = try XCTUnwrap(suite.allTestCases.first)
-        XCTAssertEqual(testCase.iterations.count, 1)
-        return try XCTUnwrap(testCase.iterations.first)
+        let isRepeated = children.contains { child in
+            (child["children"] as? [JSON])?.contains { $0["nodeType"] as? String == "Repetition" }
+                == true
+        }
+        guard isRepeated else {
+            XCTAssertEqual(testCase.iterations.count, 1)
+            return try XCTUnwrap(testCase.iterations.first)
+        }
+        XCTAssertEqual(testCase.iterations.count, testCase.executionCount)
+        let inRunOrder = testCase.iterations.enumerated().sorted {
+            let starts = ($0.element.activities.first?.start, $1.element.activities.first?.start)
+            return (starts.0 ?? .distantFuture, $0.offset)
+                < (starts.1 ?? .distantFuture, $1.offset)
+        }.map(\.element)
+        return try ParsedIteration(
+            iterationNumber: nil, status: XCTUnwrap(inRunOrder.first).status, duration: 0,
+            activities: inRunOrder.flatMap(\.activities), steps: inRunOrder.flatMap(\.steps)
+        )
     }
 
     func describe(_ rows: [ParsedActivity]) -> [String] {

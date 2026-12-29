@@ -17,13 +17,19 @@ run. Two real bundles break it (Xcode 27.1, #571):
 was wrong for 63 of 546 tests, checked against how each run had ended. It can
 say passed when one run failed outright (attempt 1 passed, attempt 0 failed) and
 failed when every run ended in a pass (1 failed, 0 passed, 2 passed). It also
-changes with the merge order.
+changes with the merge order. The results of a test with arguments, and of its
+`Arguments` nodes, are no better, also without a merge (#685): Xcode 27.1 calls
+them failed although a retry rescued the argument, and 27.3 passed although it
+failed for good in one of the merged runs, or an equal argument passed. Only the
+result of a run is reliable.
 
 **Read the URL of a run by the names of its parts, never up to its end.** Xcode
 27.3 added the number of the attempt, so `?args=<hash>&disc=1` became
 `?args=<hash>&disc=1&i=2`, and `?i=2` for a test without arguments. Taken whole,
 each attempt looked like another argument: a rescued test failed, and failures
-got wrong lines (#684). `TestArgumentURL` reads it for both readers.
+got wrong lines (#684). With several test plan configurations it also puts the
+name of the configuration first: `?config=A&args=<hash>&i=1`. `TestArgumentURL`
+reads the URL for both readers.
 
 **The attempts say which kind of run they are from** (#592), and that decides
 what a failure means:
@@ -34,6 +40,7 @@ what a failure means:
 | `-test-iterations` | `Repetition 1`, `Repetition 2` | `FixedIterations` |
 | `-run-tests-until-failure` | `Repetition 1`, `Repetition 2` | `RunUntilFailure` |
 | unrepeated, in a merged bundle | `Repetition 1` or a later number, with the `nodeIdentifier` 0 | runs kept apart |
+| ran once in a retry run that repeated others, in a merged bundle | `First Run` | runs kept apart |
 
 A test that ran once in its bundle has no `Repetition` node, whatever the
 option, and needs none: its one result decides. The names survive a merge.
@@ -41,9 +48,57 @@ Nothing else in the modern format tells the runs apart, so if Xcode renames
 them a rescued test counts as failed, but no failure is hidden.
 
 - **A failure outside a retry run always stands**, whatever came after it.
-- **A retry run stops at its first pass**, so each pass is one run that ended
-  well. With as many passes as runs, every failure was made up for. This works
-  in merged bundles too, where the numbers do not say which run went on.
+- **A retry run stops at its first pass, with two exceptions.** Xcode 27.1 also
+  retries a Swift Testing test that passed but recorded a warning
+  (`Issue.record(_:severity:)`), and only that test; 27.3 runs it once, and an
+  XCTest warning is not retried. And `-test-repetition-relaunch-enabled YES`
+  runs every test again until none fails, those that passed too, with and
+  without arguments, in XCTest and Swift Testing. So a pass is not one run that
+  ended well: `P P P` of one run hid the `F F` of another in a merged bundle, and
+  the test was called mixed.
+- **With a repeated pass in a merged bundle, a failure counts unless the numbers
+  leave no run that can have ended there.** Nothing says which attempts are of
+  one run. If more attempts have a number than did not pass with the one before, a
+  pass was repeated. A pass with a Swift Testing warning tells nothing about
+  others: `P P P` of a test that only warns made the rescued tests of its target
+  fail. Look at the other tests too: `F P P` with `F F` has the same attempts as
+  `F P` with `F F P`, but in the first case others show `P P P`. Some rescued
+  tests so count as failed, because nothing tells them apart.
+- **Not every `Runtime Warning` node is a warning that Xcode retries.** The tests
+  document has one under an attempt with a Swift Testing warning, named
+  `Issue recorded` and its text. An XCTest warning and a fault that a system
+  framework logs to `com.apple.runtime-issues` have one too, named by their text
+  alone, and no Xcode retries those. So a repeated pass with one is a relaunch.
+  Ignoring it hid the failed run if all tests of an app log the same issue.
+  Several of any kind in one attempt are the single node
+  `Multiple Runtime Warnings`, without their texts. That is taken for Swift
+  Testing warnings, so several runtime issues in each repeated pass still hide a
+  relaunch.
+- **A relaunch repeats the tests of one target in one configuration on one
+  device**, not those of the bundle. Another target says nothing, and must not
+  change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
+- **Two configurations with the same name in one plan can look like a relaunch.**
+  The document leaves out an attempt then, so a pass seems repeated. No bundle
+  read so far had a wrong status from it, but a rescued test could count as
+  failed. It is left as it is.
+- **Without a visibly repeated pass, read the merge as if there was no relaunch.**
+  Being strict whenever one was possible made rescued tests fail in small
+  ordinary merges, such as a full run and a rerun of two flaky tests. The price is
+  a failure that stays hidden if no test shows the relaunch: `F F P` with `P` and
+  `F P P` with `F F` are all tests of the target. The legacy reader, which lists
+  the merged runs apart, shows it.
+- **A retried warning counts against its own test only**, or its own argument. If
+  more attempts follow than failed before, and one of those before passed with a
+  Swift Testing warning, that pass was repeated: `P P P` with a warning and `F F`
+  of another run is a failure. A test that warned and was rescued can then count
+  as failed too. If the numbers do not show it, the failure stays hidden: `F P P` and `F F`, with
+  a warning in the first pass, are also `F P` and `F F P`, which 27.3 writes for
+  two rescued runs. It takes runs with different limits, or a crash.
+- **A first failure is always retried, a first crash is not** (without
+  relaunch). In 1375 bundles 439 of 31441 first failures had no second attempt,
+  and all were crashes or early exits. Their messages name no source line. A
+  crash of Swift Testing can also take earlier attempts from the bundle, which
+  then has a single `First Run` with the crash.
 - **One merged case stays open.** Before Xcode 27.3, Swift Testing retried a
   known issue too (27.3 runs such a test once). A retry run whose first attempt
   met one, and in which no later attempt passed, did not fail. Merged with a
@@ -56,7 +111,7 @@ them a rescued test counts as failed, but no failure is hidden.
 **In a retry run, `xcodebuild` and the bundle can disagree.** `xcodebuild`
 exits 0 for that failed-then-skipped test, and for a parameterized test whose
 failing argument passed on retry, while the bundle calls both failed. For the
-parameterized test the two readers still differ (#589).
+parameterized test both readers go by the attempts, and call it mixed (#589).
 
 **An attempt whose summary cannot be read** (legacy, #594) has lost both its
 number and the kind of run: its entry in the test list states neither. The

@@ -78,6 +78,23 @@ extension ModernResultReader {
         }
     }
 
+    /// For each test, in the order of the walk, where its target relaunched on its
+    /// device: `ParsedTestCase.relaunchedConfigurations(in:)`.
+    ///
+    /// `runs` is the same walk before the tests were read, with a test case for
+    /// each. It says which of them are of one target.
+    static func relaunchedConfigurations(
+        of testCases: [ParsedTestCase?], in runs: [ParsedRun]
+    ) -> [Set<String?>] {
+        var remaining = testCases[...]
+        return runs.flatMap(\.testables).flatMap { testable -> [Set<String?>] in
+            let own = remaining.prefix(testable.testCaseCount)
+            remaining = remaining.dropFirst(own.count)
+            let relaunched = ParsedTestCase.relaunchedConfigurations(in: own.compactMap { $0 })
+            return own.map { _ in relaunched }
+        }
+    }
+
     func parseGroup(
         _ node: TestNode,
         testCase: (TestNode) -> ParsedTestCase?
@@ -184,5 +201,16 @@ extension ModernResultReader {
             && node.nodeIdentifierURL?.hasSuffix("/") == true
             && !children.isEmpty
             && children.allSatisfy { ["Test Suite", "Test Case"].contains($0.nodeType) }
+    }
+}
+
+private extension ParsedTestable {
+    var testCaseCount: Int {
+        nodes.reduce(0) { count, node in
+            switch node {
+            case let .group(group): return count + group.allTestCases.count
+            case .testCase: return count + 1
+            }
+        }
     }
 }
