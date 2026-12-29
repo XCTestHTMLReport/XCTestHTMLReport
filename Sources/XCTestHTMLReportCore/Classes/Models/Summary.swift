@@ -399,11 +399,8 @@ extension Summary: HTML {
         let summary = RunSummary(runs: runs, actionSpans: actionSpans)
         return [
             "RESULT_CLASS": resultClass,
-            // Fully rendered before it gets here, so the header's own
-            // placeholders are gone by the time this dictionary is applied.
-            // That matters because the substitution walks an unordered
-            // dictionary: a value still carrying `[[N_OF_TESTS]]` would be
-            // filled or not depending on iteration order.
+            // Rendered before it gets here, and not searched again: the
+            // substitution reads the index template alone.
             "RUN_SUMMARY": summary.html,
             "DEVICE_PICKER": summary.pickerHTML,
             // The per-view split (#439, A3a): a run contributes one slice to
