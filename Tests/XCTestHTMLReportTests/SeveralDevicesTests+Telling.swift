@@ -363,6 +363,52 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// The row of a warning can be missing or look like a step. A row of the same text in
+    /// another attempt does not prove that it had one. Taken as proof, it refused a
+    /// device its own result and left it the other's (#702). An argument that was
+    /// repeated is no different.
+    func testAWarningWithoutARowDoesNotSwapDevices() throws {
+        func result(_ warnings: [String], line: Int, argument: String?) -> JSON {
+            let attempts = warnings.enumerated().map { index, warning in
+                node(
+                    "Repetition", "Repetition \(index + 1)",
+                    [message("boom", line: index == 0 ? line : 5)]
+                        + (warning.isEmpty ? [] : [node("Runtime Warning", warning)]),
+                    result: "Failed"
+                ).merging(["nodeIdentifier": "\(index + 1)"]) { $1 }
+            }
+            return device("M", argument.map {
+                [node("Arguments", $0, attempts, result: "Failed")]
+            } ?? attempts, result: "Failed", duration: 1)
+        }
+        let several = "Multiple Runtime Warnings"
+        for argument in [nil, "0"] {
+            func runs(_ device: String, _ rows: [[JSON]]) -> [JSON] {
+                rows.map {
+                    run(device, $0 + [failure("boom", 9)], arguments: argument.map { [$0] })
+                }
+            }
+            for (unseen, hasNewerSchema) in [([], true), ([step("soft", 1)], false)] {
+                let nodes = [
+                    result(["soft", several], line: 7, argument: argument),
+                    result(["", several], line: 9, argument: argument),
+                ]
+                for nodes in [nodes, nodes.reversed()] {
+                    let read = try read(
+                        [test(nodes, result: "Failed")],
+                        runs: runs(mac[0], [unseen, [known("soft", 1), known("soft", 2)]])
+                            + runs(mac[1], [[], unseen + [known("soft", 2)]]),
+                        devices: mac, hasNewerSchema: hasNewerSchema
+                    )
+                    XCTAssertEqual(
+                        read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices],
+                        argument ?? "no argument"
+                    )
+                }
+            }
+        }
+    }
+
     /// Both devices did the same: of each argument one attempt with two warnings,
     /// and one with a known issue as well. A result with several warnings fits
     /// both. Taking the first that fits refused a device its own node in some

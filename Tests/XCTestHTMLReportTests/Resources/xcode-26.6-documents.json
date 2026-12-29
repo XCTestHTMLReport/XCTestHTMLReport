@@ -1,4 +1,524 @@
 {
+  "attemptsWithAWarningLikeAStep": {
+    "activities": {
+      "E/testOrdinary()": {
+        "testIdentifier": "E/testOrdinary()",
+        "testIdentifierURL": "test://com.apple.xcode/P/CT/E/testOrdinary",
+        "testName": "testOrdinary()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581748.435,
+                "title": "failed - boom"
+              },
+              {"isAssociatedWithFailure": false, "startTime": 1798581748.436, "title": "soft"}
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581750.929,
+                "title": "failed - boom"
+              }
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581748.437,
+                "title": "failed - boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581748.437,
+                "title": "soft"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581748.438,
+                "title": "soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581750.931,
+                "title": "failed - boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testOrdinary()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581750.931,
+                "title": "soft"
+              },
+              {"isAssociatedWithFailure": false, "startTime": 1798581750.932, "title": "soft"}
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        },
+        {
+          "architecture": "x86_64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [
+                                {"name": "F.swift:1007: failed - boom", "nodeType": "Failure Message"},
+                                {"name": "soft", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.0015s",
+                              "durationInSeconds": 0.001466989517211914,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {"name": "F.swift:2007: failed - boom", "nodeType": "Failure Message"},
+                                {"name": "Multiple Runtime Warnings", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.0031s",
+                              "durationInSeconds": 0.0030590295791625977,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            }
+                          ],
+                          "details": "macOS 27.3",
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {
+                              "children": [{"name": "F.swift:1009: failed - boom", "nodeType": "Failure Message"}],
+                              "duration": "0.0015s",
+                              "durationInSeconds": 0.0014750957489013672,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {"name": "F.swift:2009: failed - boom", "nodeType": "Failure Message"},
+                                {"name": "Multiple Runtime Warnings", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.002s",
+                              "durationInSeconds": 0.0020290613174438477,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            }
+                          ],
+                          "details": "macOS 27.3",
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "0.002s",
+                      "durationInSeconds": 0.0020075440406799316,
+                      "name": "testOrdinary()",
+                      "nodeIdentifier": "E/testOrdinary()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/P/CT/E/testOrdinary",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "E",
+                  "nodeIdentifierURL": "test://com.apple.xcode/P/CT/E",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "CT",
+              "nodeIdentifierURL": "test://com.apple.xcode/P/CT",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "P-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
+  "attemptsWithoutASourceFile": {
+    "activities": {
+      "E/testCompilerGenerated()": {
+        "testIdentifier": "E/testCompilerGenerated()",
+        "testIdentifierURL": "test://com.apple.xcode/P/CT/E/testCompilerGenerated",
+        "testName": "testCompilerGenerated()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581747.825,
+                "title": "failed - boom"
+              },
+              {"isAssociatedWithFailure": false, "startTime": 1798581748.431, "title": "soft"}
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581750.12,
+                "title": "failed - boom"
+              }
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581748.432,
+                "title": "failed - boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581748.433,
+                "title": "soft"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581748.434,
+                "title": "soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798581750.926,
+                "title": "failed - boom"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "E.w(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.go(_:)"},
+                  {"isAssociatedWithFailure": false, "title": "E.testCompilerGenerated()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798581750.927,
+                "title": "soft"
+              },
+              {"isAssociatedWithFailure": false, "startTime": 1798581750.928, "title": "soft"}
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        },
+        {
+          "architecture": "x86_64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {
+                              "children": [
+                                {"name": "F.swift:1007: failed - boom", "nodeType": "Failure Message"},
+                                {"name": "soft", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.61s",
+                              "durationInSeconds": 0.6067579984664917,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "name": "<compiler-generated>:0: failed - boom",
+                                  "nodeType": "Failure Message"
+                                },
+                                {"name": "Multiple Runtime Warnings", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.0029s",
+                              "durationInSeconds": 0.0029239654541015625,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            }
+                          ],
+                          "details": "macOS 27.3",
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {
+                              "children": [{"name": "F.swift:1009: failed - boom", "nodeType": "Failure Message"}],
+                              "duration": "0.81s",
+                              "durationInSeconds": 0.8059689998626709,
+                              "name": "Repetition 1",
+                              "nodeIdentifier": "1",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            },
+                            {
+                              "children": [
+                                {
+                                  "name": "<compiler-generated>:0: failed - boom",
+                                  "nodeType": "Failure Message"
+                                },
+                                {"name": "Multiple Runtime Warnings", "nodeType": "Runtime Warning"}
+                              ],
+                              "duration": "0.0024s",
+                              "durationInSeconds": 0.0024340152740478516,
+                              "name": "Repetition 2",
+                              "nodeIdentifier": "2",
+                              "nodeType": "Repetition",
+                              "result": "Failed"
+                            }
+                          ],
+                          "details": "macOS 27.3",
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "0.35s",
+                      "durationInSeconds": 0.354521244764328,
+                      "name": "testCompilerGenerated()",
+                      "nodeIdentifier": "E/testCompilerGenerated()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/P/CT/E/testCompilerGenerated",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "E",
+                  "nodeIdentifierURL": "test://com.apple.xcode/P/CT/E",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "CT",
+              "nodeIdentifierURL": "test://com.apple.xcode/P/CT",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "P-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
   "devicesWithKnownIssues": {
     "activities": {
       "S/u5()": {

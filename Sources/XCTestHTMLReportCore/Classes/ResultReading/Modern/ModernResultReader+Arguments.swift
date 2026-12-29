@@ -243,6 +243,29 @@ extension ModernResultReader {
             }
     }
 
+    /// Like `tells(_:of:)`, but the row of any warning may be missing. So that is no
+    /// reason to refuse a node, while a row that the node does not explain still is.
+    func mayTell(_ node: TestNode, of runs: [TestActivities.TestRun]) -> Bool {
+        let configurations = Self.configurations(of: node)
+        guard configurations.isEmpty else {
+            let own = Dictionary(grouping: runs) { $0.testPlanConfiguration?.configurationId }
+            return Set(own.keys).isSubset(of: configurations.map(\.nodeIdentifier))
+                && configurations.allSatisfy { mayTell($0, of: own[$0.nodeIdentifier] ?? []) }
+        }
+        let own = runsByArgument(runs, of: node)
+        // What orders arguments with the same description can be a warning too.
+        let runsByName = Dictionary(grouping: own.runs) { $0.key?.withoutPosition }
+        let executionsByName = Dictionary(
+            own.executions.map { ($0.key?.withoutPosition, $0.value) }, uniquingKeysWith: +
+        )
+        return Set(runsByName.keys) == Set(executionsByName.keys)
+            && executionsByName.allSatisfy { name, executions in
+                let runs = runsByName[name] ?? []
+                return runs.count == executions.count
+                    && !assignment(of: runs, to: executions, by: [.missingWarnings]).contains(nil)
+            }
+    }
+
     /// Whether a run can be a repetition of a test without arguments, by their
     /// indices. If only roughly, the repetition can have messages without a row.
     func fitting(
@@ -296,9 +319,9 @@ extension ModernResultReader {
     ///
     /// - Parameter known: What is known before the search.
     private func assignment(
-        of runs: [Run], to executions: [Execution], known: KnownAssignment? = nil
+        of runs: [Run], to executions: [Execution], known: KnownAssignment? = nil,
+        by rules: [MatchRule] = closeRules
     ) -> [Int?] {
-        let rules = Self.closeRules
         var runOfExecution: [Int?] = known?.runOfExecution ?? executions.map { _ in nil }
         var executionOfRun: [Int?] = known?.executionOfRun ?? runs.map { _ in nil }
         // What a search reached in vain leads nowhere in a later one either, and
@@ -617,6 +640,8 @@ extension ModernResultReader {
         /// The same, but the warnings are only known to be two or more. That
         /// fits many runs, so it comes after all that say what they had.
         case severalWarnings
+        /// The same, but any warning may lack its row.
+        case missingWarnings
         /// A message for each failure, whatever else there is. A crash is a
         /// message without a row.
         case partial
@@ -628,6 +653,9 @@ extension ModernResultReader {
     /// Whether a run can be this execution: the same result, and a message for
     /// each failure row.
     private func matches(_ execution: Execution, _ run: Run, by rule: MatchRule) -> Bool {
+        guard rule != .missingWarnings else {
+            return matchesButForWarnings(execution, run)
+        }
         let failures = run.failures
         guard rule != .position else {
             return (failures.isEmpty || execution.status == .failed)
@@ -664,6 +692,46 @@ extension ModernResultReader {
         }
         return (rule != .exactTexts || !rows.contains(Self.expectedFailureWithoutReason))
             && (hasSeveralWarnings ? others > 1 : others == 0)
+    }
+
+    /// Whether a run can be this execution if any warning may lack its row. All else
+    /// needs one, and each row has to be of something.
+    private func matchesButForWarnings(_ execution: Execution, _ run: Run) -> Bool {
+        guard
+            (execution.status == .failed) == !run.failures.isEmpty,
+            // The row of a known issue without a reason does not name it.
+            let named = Self.removing(
+                run.failures + (execution.textsWithoutReason ?? []), from: execution.texts
+            )
+        else {
+            return false
+        }
+        var unexplained = run.knownIssues.filter { $0 != Self.expectedFailureWithoutReason }
+        let unnamedCount = run.knownIssues.count - unexplained.count
+        var withoutRow: [String] = []
+        for text in named {
+            if let index = unexplained.firstIndex(of: text) {
+                unexplained.remove(at: index)
+            } else {
+                withoutRow.append(text)
+            }
+        }
+        // The message of a skip has no row. The tool of Xcode 26 does not say which
+        // known issues have no reason, and gives some of them no message.
+        let mostWithoutRow = execution.textsWithoutReason == nil ? unnamedCount : 0
+        guard
+            execution.status == .skipped || withoutRow.count <= mostWithoutRow,
+            // With a known issue, a test did not just pass.
+            execution.status != .passed || unnamedCount == 0,
+            execution.status != .expectedFailure || !run.knownIssues.isEmpty,
+            execution.textsWithoutReason.map({ $0.count == unnamedCount }) ?? true
+        else {
+            return false
+        }
+        return execution.warnings.contains(Self.severalWarnings) || unexplained.isEmpty
+            || execution.warnings.contains {
+                unexplained == [$0] || unexplained == [Self.removingLocation($0)]
+            }
     }
 
     /// How many of the rows are not a known issue's, or `nil` if the known
