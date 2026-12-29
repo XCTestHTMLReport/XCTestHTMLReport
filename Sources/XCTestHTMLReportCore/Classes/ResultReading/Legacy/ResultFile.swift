@@ -128,6 +128,15 @@ class ResultFile {
         return spans
     }
 
+    /// What the tests of an action ran as, if its log says so. No fault when the log
+    /// cannot be read, for the same reason as in `actionSpans`.
+    func macPlatform(logReference: String?) -> MacPlatform? {
+        guard let logReference, let log = try? runLogDocument(reference: logReference) else {
+            return nil
+        }
+        return MacPlatform(ofActionWith: log.root.launches)
+    }
+
     /// Notes the size the bundle states for a payload with one attachment, and
     /// says whether that attachment is empty. If all that share the payload are,
     /// exporting it writes an empty file, which is then no failure (#638). Call

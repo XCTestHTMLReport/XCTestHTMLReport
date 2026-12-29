@@ -193,16 +193,38 @@ struct LogSection: Decodable {
         let type: String?
     }
 
+    /// Never fails to decode: only the name of a device depends on it.
+    struct CommandInvocation: Decodable {
+        let commandDetails: String?
+
+        init(from decoder: Decoder) {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            commandDetails = try? container?.decode(String.self, forKey: .commandDetails)
+        }
+
+        private enum CodingKeys: CodingKey {
+            case commandDetails
+        }
+    }
+
     let title: String?
     let domainType: String?
     /// Seconds since 1970, to the millisecond. Present on an action's own
     /// section; absent on the "Action Log" container a multi-action bundle
-    /// wraps its actions in (#541, `ModernResultReader.readActionSpans`).
+    /// wraps its actions in (#541, `ModernResultReader.readActionLog`).
     let startTime: Double?
     let duration: Double?
     let result: String?
     let messages: [LogMessage]?
     let subsections: [LogSection]?
+    let commandInvocationDetails: CommandInvocation?
+
+    /// The launches of test targets in this section, at any depth.
+    var launches: [TestLaunch] {
+        let own = commandInvocationDetails?.commandDetails
+            .flatMap { TestLaunch(commandDetails: $0) }
+        return (own.map { [$0] } ?? []) + (subsections ?? []).flatMap(\.launches)
+    }
 
     /// The backend-neutral shape the exporter formats. `messages` is the log
     /// on this side of the format boundary, and — since the legacy document
