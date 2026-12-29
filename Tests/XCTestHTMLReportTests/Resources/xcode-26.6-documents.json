@@ -351,6 +351,389 @@
       "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
     }
   },
+  "mergedRetriesWithAWarning": {
+    "activities": {
+      "X/testFlaky()": {
+        "testIdentifier": "X/testFlaky()",
+        "testIdentifierURL": "test://com.apple.xcode/N/NTests/X/testFlaky",
+        "testName": "testFlaky()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlaky()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798567630.94,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlaky()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798567630.919,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "X.testFlaky()"}],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798567633.362,
+                "title": "XCTAssertTrue failed"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      },
+      "warns()": {
+        "testIdentifier": "warns()",
+        "testIdentifierURL": "test://com.apple.xcode/N/NTests/warns()",
+        "testName": "warns()",
+        "testRuns": [
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567633.379,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567633.38,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567633.381,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567635.027,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567635.03,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {
+                "childActivities": [{"isAssociatedWithFailure": false, "title": "warns()"}],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798567635.031,
+                "title": "Issue recorded: soft"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.00048s",
+                      "durationInSeconds": 0.0004801750183105469,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.00033s",
+                      "durationInSeconds": 0.00032591819763183594,
+                      "name": "First Run",
+                      "nodeIdentifier": "1",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.000095s",
+                      "durationInSeconds": 9.512901306152344e-05,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.0033s",
+                      "durationInSeconds": 0.0033121109008789062,
+                      "name": "Retry 1",
+                      "nodeIdentifier": "2",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.0019s",
+                      "durationInSeconds": 0.0019121170043945312,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    },
+                    {
+                      "children": [{"name": "N.swift:11: Issue recorded: soft", "nodeType": "Runtime Warning"}],
+                      "duration": "0.00038s",
+                      "durationInSeconds": 0.0003809928894042969,
+                      "name": "Retry 2",
+                      "nodeIdentifier": "3",
+                      "nodeType": "Repetition",
+                      "result": "Passed"
+                    }
+                  ],
+                  "duration": "0.0011s",
+                  "durationInSeconds": 0.0010844071706136067,
+                  "name": "warns()",
+                  "nodeIdentifier": "warns()",
+                  "nodeIdentifierURL": "test://com.apple.xcode/N/NTests/warns()",
+                  "nodeType": "Test Case",
+                  "result": "Passed"
+                },
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [{"name": "N.swift:13: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "2s",
+                          "durationInSeconds": 2.4217029809951782,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "N.swift:13: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "4s",
+                          "durationInSeconds": 4.104295969009399,
+                          "name": "First Run",
+                          "nodeIdentifier": "1",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [{"name": "N.swift:13: XCTAssertTrue failed", "nodeType": "Failure Message"}],
+                          "duration": "0.01s",
+                          "durationInSeconds": 0.010426998138427734,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Failed"
+                        },
+                        {
+                          "duration": "0.0016s",
+                          "durationInSeconds": 0.0015599727630615234,
+                          "name": "Retry 1",
+                          "nodeIdentifier": "2",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        },
+                        {
+                          "duration": "0.0043s",
+                          "durationInSeconds": 0.004258990287780762,
+                          "name": "Retry 2",
+                          "nodeIdentifier": "3",
+                          "nodeType": "Repetition",
+                          "result": "Passed"
+                        }
+                      ],
+                      "details": "⚠️ Passed after 3 retries",
+                      "duration": "1s",
+                      "durationInSeconds": 1.3084489822387695,
+                      "name": "testFlaky()",
+                      "nodeIdentifier": "X/testFlaky()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/N/NTests/X/testFlaky",
+                      "nodeType": "Test Case",
+                      "result": "Passed"
+                    }
+                  ],
+                  "name": "X",
+                  "nodeIdentifierURL": "test://com.apple.xcode/N/NTests/X",
+                  "nodeType": "Test Suite",
+                  "result": "Passed"
+                }
+              ],
+              "name": "NTests",
+              "nodeIdentifierURL": "test://com.apple.xcode/N/NTests",
+              "nodeType": "Unit test bundle",
+              "result": "Passed"
+            }
+          ],
+          "name": "N-Package",
+          "nodeType": "Test Plan",
+          "result": "Passed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
   "mergedRuns": {
     "activities": {
       "P/u7()": {

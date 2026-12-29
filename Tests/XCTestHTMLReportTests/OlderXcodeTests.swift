@@ -67,6 +67,14 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.faults, [])
     }
 
+    /// Xcode repeats a test that warned, so `warns()` passed three times in each of
+    /// the merged runs. That is no relaunch, and `testFlaky()` was rescued in both.
+    func testARetriedWarningDoesNotFailAnotherTest() throws {
+        let read = try read("mergedRetriesWithAWarning")
+
+        XCTAssertEqual(read.statuses, ["testFlaky() mixed", "warns() success"])
+    }
+
     // MARK: Private
 
     private struct Client: XCResultToolInvoking {

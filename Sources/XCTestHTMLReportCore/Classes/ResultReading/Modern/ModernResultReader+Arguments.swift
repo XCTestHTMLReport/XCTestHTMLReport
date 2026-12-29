@@ -706,7 +706,7 @@ extension ModernResultReader {
     }
 
     /// A failure message or warning without the `File.swift:12: ` it opens with.
-    private static func removingLocation(_ message: String) -> String {
+    static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
             of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
         )
