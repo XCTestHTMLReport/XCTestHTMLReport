@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  # The build with the older Xcode, once a day if `main` changed.
+  schedule:
+    - cron: '47 4 * * *'
+  workflow_dispatch:
 
 # Only reads the tree. The repository default is write, so scope the token
 # down explicitly rather than inheriting more than is needed.
@@ -12,30 +16,56 @@ permissions:
   contents: read
 
 # A push to a pull request makes the run for the previous push worthless, so
-# cancel it rather than let it hold a runner to the end. Only runs of the same
-# pull request share a group. Everything else -- a push to `main`, a manual
-# dispatch -- gets a group of its own, keyed on the run id, so it neither
-# cancels nor waits behind anything. A shared group for `main` would not do,
-# even with cancel-in-progress off: GitHub keeps one pending run per group and
-# cancels the older one when a third arrives, so merges landing close together
-# would lose a verdict.
+# cancel it rather than let it hold a runner to the end. Pushes to `main` share
+# a group too, but never cancel a run that has started: GitHub keeps one pending
+# run per group, so a newer merge replaces the one still waiting and is tested
+# in its place. A manual or scheduled run has a group of its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On Linux, so a run that needs no build starts no Mac.
+  changes:
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the earlier scheduled runs
+    outputs:
+      needed: ${{ steps.mac.outputs.needed }}
+    steps:
+    # The merge commit and its parents, to see what the pull request changes.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Decide whether the Mac jobs are needed
+      id: mac
+      uses: ./.github/actions/mac-jobs-needed # zizmor: ignore[self-repository] -- actionlint rejects $/ until rhysd/actionlint#711
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+
   build:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needed != 'false' }}
     strategy:
       fail-fast: false
       matrix:
         # Newest toolchain, plus one major version back — the pattern this
         # matrix has followed since 2023. The older leg needs its own image:
         # macos-latest is now macos-26, which ships only Xcode 26.x.
-        include:
-          - os: macos-latest
-            xcode_version: latest-stable
-          - os: macos-15
-            xcode_version: "16"
+        #
+        # Pull requests and merges build with the newest, the daily run with the
+        # older one, and a manual run with both.
+        include: >-
+          ${{ fromJSON(
+            github.event_name == 'schedule' && '[{"os":"macos-15","xcode_version":"16"}]'
+            || github.event_name == 'workflow_dispatch' && '[{"os":"macos-latest","xcode_version":"latest-stable"},{"os":"macos-15","xcode_version":"16"}]'
+            || '[{"os":"macos-latest","xcode_version":"latest-stable"}]'
+          ) }}
     runs-on: ${{ matrix.os }}
     # A release build takes one to two minutes. The default is six hours.
     timeout-minutes: 20

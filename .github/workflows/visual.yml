@@ -11,22 +11,45 @@ permissions:
   contents: read
 
 # A push to a pull request makes the run for the previous push worthless, so
-# cancel it rather than let it hold a runner to the end. Only runs of the same
-# pull request share a group. Everything else -- a push to `main`, a manual
-# dispatch -- gets a group of its own, keyed on the run id, so it neither
-# cancels nor waits behind anything. A shared group for `main` would not do,
-# even with cancel-in-progress off: GitHub keeps one pending run per group and
-# cancels the older one when a third arrives, so merges landing close together
-# would lose a verdict.
+# cancel it rather than let it hold a runner to the end. Pushes to `main` share
+# a group too, but never cancel a run that has started: GitHub keeps one pending
+# run per group, so a newer merge replaces the one still waiting and is tested
+# in its place. A manual or scheduled run has a group of its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On Linux, so a pull request that changes only documentation starts no Mac.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.mac.outputs.needed }}
+    steps:
+    # The merge commit and its parents, to see what the pull request changes.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Decide whether the Mac jobs are needed
+      id: mac
+      uses: ./.github/actions/mac-jobs-needed # zizmor: ignore[self-repository] -- actionlint rejects $/ until rhysd/actionlint#711
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+
   # The dump needs Swift and therefore macOS. It does not need a simulator or
   # an .xcresult: the fixture is synthetic, so no cache restore and no
   # prepareTestResults.sh run appear anywhere in this workflow.
+  #
+  # `dump` and `visual` are required checks, and a skipped job counts as passed.
+  # So both name the one case in which they may be skipped. Without a condition,
+  # a `changes` job that failed would skip them as well.
   dump:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.needed != 'false' }}
     runs-on: macos-latest
     # One to two minutes in practice. The default is six hours.
     timeout-minutes: 15
@@ -55,6 +78,9 @@ jobs:
   # Browsers install faster on Linux and the expensive runner is already done.
   visual:
     needs: dump
+    # Not the default, which also wants `changes` to have passed. When the dump
+    # fails this is skipped, and `dump` itself blocks the pull request.
+    if: ${{ !cancelled() && needs.dump.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

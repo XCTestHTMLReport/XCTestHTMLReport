@@ -9,7 +9,8 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [Runner images drop old Xcode versions](runner-images-drop-xcode-versions.md) — pin the image, not just the Xcode
 - [`ubuntu-latest` moves too](ubuntu-latest-moves-too.md) — a red Linux job with no diff is usually the image
 - [A "beta" runner image can hold the shipping Xcode](preview-image-ships-a-release.md) — ask the Xcode, not the label
-- [One pending run per concurrency group](one-pending-run-per-concurrency-group.md) — a ref-keyed group drops runs on `main`
+- [One pending run per concurrency group](one-pending-run-per-concurrency-group.md) — a group shared by pushes to `main` drops runs; which ones do so on purpose
+- [A skipped job counts as passed](a-skipped-job-counts-as-passed.md) — also when a job it needs failed; a skipped matrix job reports under another name
 - [The release job is unreachable by the dry run](release-job-is-unreachable-by-dry-run.md) — it builds and signs; attesting, publishing and the second artifact hand-off wait for a tag
 - [A tag's shape reaches the package managers](tag-shape-reaches-package-managers.md) — Mint, Homebrew and version-increment each parse tags their own way
 - [The workflow token cannot cut a release](the-workflow-token-cannot-cut-a-release.md) — no CI on its pull requests, no workflows from its tags, no way past the rulesets

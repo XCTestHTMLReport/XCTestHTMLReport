@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer merge replaces the run of an earlier one that is still waiting, but
+# never one that has started. A manual run has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'main' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   coverage:
     runs-on: macos-latest

@@ -130,6 +130,14 @@ simulator, because they render from a hand-written synthetic fixture instead:
 CI runs `prepareTestResults.sh`, `swift test`, and the `visual/` job above, so
 a green run of all of it locally means a green run on your pull request.
 
+GitHub has few Macs, so not every job runs every time:
+
+- A pull request that changes only documentation starts no Mac job. Its checks
+  still report. `scripts/mac_jobs_needed.py` says what counts as documentation.
+- The tests on the newest Xcode image and the build with the older Xcode run on
+  `main` once a day if it changed. For a change that depends on the Xcode, start
+  them by hand: `gh workflow run test.yml --ref <branch>`, and `ci.yml`.
+
 ### Optional: run the checks before committing
 
 CI runs shellcheck, actionlint, SwiftFormat, and SwiftLint. The same checks can run
