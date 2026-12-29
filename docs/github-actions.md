@@ -9,8 +9,7 @@ and uploads it, also when tests fail. This repository runs that same file.
 2. Change the lines marked `CHANGE`: when it runs, your project, scheme and
    simulator, and the two time limits.
 
-It downloads the 4.0.1 release binary and checks its signature. It does not use
-Homebrew, which [may still install 3.0.0](../README.md#installation). For a newer
+It downloads the 4.0.1 release binary and checks its signature. For a newer
 version, change `VERSION`.
 
 ## When the job fails

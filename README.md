@@ -20,7 +20,7 @@ only a browser to read it.
 Your test results stay on your machine: the tool uploads nothing and needs no
 account.
 
-**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/report/)** — made from this repository's own sample tests with the newest code on `main`. Version 3.0.0, which [Homebrew may still install](#installation), looks older.
+**[▶ Open a live report](https://xctesthtmlreport.github.io/XCTestHTMLReport/report/)** — made from this repository's own sample tests with the newest code on `main`.
 
 [![A short tour of a report: open a failure, play its screen recording, show only the failed tests, dark mode](https://xctesthtmlreport.github.io/XCTestHTMLReport/media/demo.gif)](https://xctesthtmlreport.github.io/XCTestHTMLReport/)
 
@@ -32,8 +32,7 @@ Install it with [Homebrew](https://brew.sh/):
 brew install xctesthtmlreport
 ```
 
-This may still install 3.0.0; [here is how to get 4.0.1](#installation). The steps
-below work with both.
+There are [other ways to install it](#installation) too.
 
 Run your tests and keep the result. Use your own project (or `-workspace`),
 scheme and simulator:
@@ -89,10 +88,7 @@ get the report in the current folder instead of next to the bundle.
 
 ## Installation
 
-The latest release is **4.0.1**. Homebrew may install 3.0.0 until
-[its 4.0.1 update](https://github.com/Homebrew/homebrew-core/pull/331702)
-merges. Anything marked **since 4.0** is not in 3.0.0. For 4.0.1 now, use Mint or
-the release binary.
+The latest release is **4.0.1**. Anything marked **since 4.0** is not in 3.0.0.
 
 ### Homebrew (recommended)
 
