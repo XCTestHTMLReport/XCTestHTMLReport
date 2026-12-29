@@ -78,9 +78,12 @@ them a rescued test counts as failed, but no failure is hidden.
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
 - **Two configurations with the same name in one plan can look like a relaunch.**
-  The document leaves out an attempt then, so a pass seems repeated. No bundle
-  read so far had a wrong status from it, but a rescued test could count as
-  failed. It is left as it is.
+  `xcresulttool` puts them into one node and leaves out an attempt, so a pass
+  seems repeated: a test that passed in one, and failed and was rescued in the
+  other, reads `P P`. In a merge of two plain retry runs, without relaunch,
+  another test that was rescued in each run can then count as failed on the modern
+  reader. The ID of the configuration does not help, as the node has only one. It
+  is left as it is.
 - **Without a visibly repeated pass, read the merge as if there was no relaunch.**
   Being strict whenever one was possible made rescued tests fail in small
   ordinary merges, such as a full run and a rerun of two flaky tests. The price is
