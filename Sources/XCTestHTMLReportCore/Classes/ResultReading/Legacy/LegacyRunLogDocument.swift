@@ -84,6 +84,8 @@ struct LegacyRunLogNode: Decodable {
     /// that figure, not the whole log.
     let start: Date?
     let duration: Double?
+    /// Read with `try?` too: only the name of a device depends on it.
+    private let launch: TestLaunch?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -104,6 +106,8 @@ struct LegacyRunLogNode: Decodable {
             .flatMap { Self.dateFormatter.date(from: $0.value) }
         duration = (try? container.decodeIfPresent(LegacyValue.self, forKey: .duration))?
             .flatMap { Double($0.value) }
+        launch = (try? container.decodeIfPresent(LegacyValue.self, forKey: .commandDetails))?
+            .flatMap { TestLaunch(commandDetails: $0.value) }
     }
 
     /// The legacy format's date spelling, `2026-12-07T00:36:15.959-0800`:
@@ -115,6 +119,11 @@ struct LegacyRunLogNode: Decodable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         return formatter
     }()
+
+    /// The launches of test targets in this section, at any depth.
+    var launches: [TestLaunch] {
+        (launch.map { [$0] } ?? []) + subsections.flatMap(\.launches)
+    }
 
     /// The backend-neutral shape the exporter formats.
     var runLogSection: RunLogSection {
@@ -133,6 +142,7 @@ struct LegacyRunLogNode: Decodable {
         case subsections
         case startTime
         case duration
+        case commandDetails
     }
 }
 

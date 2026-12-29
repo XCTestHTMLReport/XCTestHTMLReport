@@ -57,6 +57,9 @@ public struct Fault: Equatable {
         /// and as x86_64 for example, and nothing in it says which of them had
         /// which result of a test (#618). All of them show the same result, a
         /// failure if there was one.
+        ///
+        /// Also one Mac tested as macOS and as Mac Catalyst, which the modern
+        /// reader is given as one device (#682).
         case undistinguishedDevices
         /// An attachment's payload could not be exported, the bundle lost its
         /// bytes (#654), or the exported file could not be moved into the

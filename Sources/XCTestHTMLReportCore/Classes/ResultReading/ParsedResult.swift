@@ -65,19 +65,24 @@ public struct ParsedDestination {
     /// What the tests ran as, which need not be what the device is: `x86_64`
     /// under Rosetta. `nil` or empty if the bundle does not say.
     public let architecture: String?
+    /// What the tests ran as on a Mac. `nil` if the bundle does not say: see
+    /// `TestLaunch.platform`.
+    public let macPlatform: MacPlatform?
 
     init(
         displayName: String,
         deviceIdentifier: String,
         modelName: String,
         operatingSystemVersion: String,
-        architecture: String? = nil
+        architecture: String? = nil,
+        macPlatform: MacPlatform? = nil
     ) {
         self.displayName = displayName
         self.deviceIdentifier = deviceIdentifier
         self.modelName = modelName
         self.operatingSystemVersion = operatingSystemVersion
         self.architecture = architecture
+        self.macPlatform = macPlatform
     }
 }
 

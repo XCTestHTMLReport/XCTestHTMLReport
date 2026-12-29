@@ -14,6 +14,7 @@ which version you have.
 - [JUnit reports: `-j`](#junit-reports--j)
 - [JSON reports: `--json`](#json-reports---json)
 - [Choosing the result reader](#choosing-the-result-reader)
+- [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac)
 - [Exit codes](#exit-codes)
 
 ## Smaller images: `-z`
@@ -91,6 +92,10 @@ run, named `<target> - <device> - <OS version>`, or just `<target>` with `-e`.
 **Not released yet:** if one device was tested as both arm64 and x86_64, its name
 includes the architecture, as in `<target> - My Mac (arm64) - 27.3`. This is so
 in the HTML and JSON reports too. Other devices keep their plain name.
+
+**Not released yet:** if one Mac was tested as both macOS and Mac Catalyst, the
+name of the second is `My Mac (Mac Catalyst)`, but only if it is certain what each
+run on that Mac was. See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
 
 ## JSON reports: `--json`
 
@@ -217,6 +222,36 @@ x86_64, where the modern reader reports an average
 legacy format has no counterpart, so it is always `[]` there. See the
 [schema contract](json-schema.md) for how consumers should compare
 reports across readers.
+
+## macOS and Mac Catalyst on one Mac
+
+Xcode has no field that tells a run as Mac Catalyst from one as macOS on the same
+Mac. Only the log says so, and only for a test target without a host app (Xcode
+27.1 and 27.3). A run with only targets that have a host app, or only UI tests, is
+never told apart. Nor is one whose log does not have the launch of its tests.
+
+**Not released yet:** what the report shows if the same tests ran as both:
+
+| | One bundle | A bundle for each run, all passed to one `xchtmlreport` |
+| --- | --- | --- |
+| Target without a host app, `legacy` reader | Two devices, one named `My Mac (Mac Catalyst)` | The same |
+| Target without a host app, `modern` reader | One device. The results look like attempts of the same tests, so the run exits 3 and says so | Two devices, one named `My Mac (Mac Catalyst)` |
+| Target with a host app, `legacy` reader | Two devices with the same name | The same |
+| Target with a host app, `modern` reader | **One device, exit 0. The results look like attempts of the same tests** | Two devices with the same name |
+
+A run with targets of both kinds is named by the ones without a host app.
+
+If it is not certain of every run on the Mac what it was, no name says "Mac
+Catalyst", because a plain `My Mac` beside it would look like macOS. So
+`My Mac` twice can be macOS, Mac Catalyst or one of each.
+
+The modern reader also exits 0 on a bundle in which the same Mac was tested as
+x86_64 too, although two of the results are under one device.
+
+So with a host app, or to be sure, write each run to a bundle of its own, with a
+`-resultBundlePath` that says which it is, and make a report of each, with its own
+`-o` directory. Up to 4.0.1 no name says "Mac Catalyst", and the modern reader
+exits 0 in all of these cases.
 
 ## Exit codes
 

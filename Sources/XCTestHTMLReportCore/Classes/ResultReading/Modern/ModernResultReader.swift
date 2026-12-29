@@ -112,6 +112,8 @@ struct ModernResultReader: ResultReader {
 
             recordMissingTests(from: tests)
             recordUnknownResults(in: tests)
+            let actions = readActionLog()
+            recordMacCatalystBesideMacOS(in: actions, on: devices)
 
             // Two passes over the same walk, so the per-test reads can
             // overlap (#162). Each test case costs one `activities`
@@ -133,8 +135,8 @@ struct ModernResultReader: ResultReader {
             }
             let relaunched = Self.relaunchedConfigurations(of: read.map(\.0), in: unread)
             var cursor = zip(read, relaunched).makeIterator()
-            let spans = readActionSpans()
-            return ParsedResult(runs: runs(on: devices, from: tests) { _ in
+            let macPlatforms = Self.macPlatforms(in: actions)
+            return ParsedResult(runs: runs(on: devices, macPlatforms, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // an empty row instead of crashing the tool.
@@ -148,7 +150,7 @@ struct ModernResultReader: ResultReader {
                 }
                 testCase?.relaunchedConfigurations = relaunched
                 return testCase
-            }, actionSpans: spans)
+            }, actionSpans: Self.spans(of: actions))
         } catch {
             Logger.warning("Modern reader failed: \(error.localizedDescription)")
             return nil
@@ -157,10 +159,8 @@ struct ModernResultReader: ResultReader {
 
     // MARK: Private
 
-    /// One span per test action, from the action log (#541). Legacy reads the
-    /// same sections out of each action's own log, so the two agree by
-    /// construction — see `ParsedResult.actionSpans` for why not
-    /// `get test-results summary`.
+    /// The section of each test action in the action log, or none if it cannot be
+    /// read.
     ///
     /// The log has two shapes, measured on Xcode 27.1. A one-action bundle's
     /// root *is* the action ("Test MainScheme", with a `startTime`). A bundle
@@ -169,18 +169,24 @@ struct ModernResultReader: ResultReader {
     /// Taking the subsections of the first shape would read the action's own
     /// steps ("Launch actions") instead, some milliseconds short.
     ///
-    /// One subprocess per bundle. All or nothing, as on legacy, and no fault
-    /// on failure: rendering reads this log again and records
-    /// `.logExportFailed` there if it is unreadable.
-    private func readActionSpans() -> [DateInterval]? {
+    /// One subprocess per bundle, and no fault on failure: rendering reads this
+    /// log again and records `.logExportFailed` there if it is unreadable.
+    private func readActionLog() -> [LogSection] {
         guard
             let log = try? client.json(
                 ["get", "log", "--type", "action"], as: LogSection.self
             )
         else {
-            return nil
+            return []
         }
-        let actions = log.startTime != nil ? [log] : (log.subsections ?? [])
+        return log.startTime != nil ? [log] : (log.subsections ?? [])
+    }
+
+    /// One span per test action (#541), all or nothing, as on legacy. That reads
+    /// the same sections out of each action's own log, so the two agree by
+    /// construction — see `ParsedResult.actionSpans` for why not
+    /// `get test-results summary`.
+    private static func spans(of actions: [LogSection]) -> [DateInterval]? {
         guard !actions.isEmpty else {
             return nil
         }
