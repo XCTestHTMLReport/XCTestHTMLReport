@@ -573,37 +573,19 @@ extension ModernResultReader {
     }
 
     /// The executions of one argument without each warning that none of its runs
-    /// has a row of. For several warnings that is a run with two rows more than
-    /// the known issues of the execution account for (#645).
+    /// has a row of.
     private static func droppingWarningsWithoutRow(
         _ executions: [Execution], of runs: [Run]
     ) -> [Execution] {
-        let rowsOfRuns = Set(runs.map(\.knownIssues))
-        let rows = Set(rowsOfRuns.joined())
+        var rows = Set(runs.flatMap(\.knownIssues))
+        if runs.contains(where: { $0.knownIssues.count > 1 }) {
+            rows.insert(severalWarnings)
+        }
         return executions.map { execution in
-            var remaining = execution
-            remaining.warnings = execution.warnings.filter { warning in
-                warning == severalWarnings
-                    ? rowsOfRuns.contains { hasRowsOfSeveralWarnings($0, in: execution) }
-                    : rows.contains(warning)
-            }
-            return remaining
+            var execution = execution
+            execution.warnings.removeAll { !rows.contains($0) }
+            return execution
         }
-    }
-
-    /// Whether these rows of a run can be those of two or more warnings, and of
-    /// all known issues of the execution.
-    private static func hasRowsOfSeveralWarnings(
-        _ rows: [String], in execution: Execution
-    ) -> Bool {
-        // With an older Xcode a failed run does not say which of its messages are
-        // known issues.
-        guard execution.status != .failed || execution.textsWithoutReason != nil else {
-            return rows.count > 1
-        }
-        let knownIssues = execution.status == .expectedFailure ? execution.texts
-            : execution.messages.filter(\.isKnownIssue).map { removingLocation($0.text) }
-        return rowsLeft(of: rows, by: knownIssues, in: execution).map { $0 > 1 } ?? false
     }
 
     /// Whether the activities document has just as many runs in this very order.

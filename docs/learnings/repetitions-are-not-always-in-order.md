@@ -186,8 +186,7 @@ their texts. The row of a warning in the activities looks like a known issue's.
 Two things follow for matching a run to its result:
 
 - The node for several warnings fits every run with two spare rows. Results that
-  name their one warning, or have none, must be tried first. The rows of known
-  issues are not spare (#645).
+  name their one warning, or have none, must be tried first.
 - The row of a known issue without a reason is `Expected failure`, not its text.
   A row that does have the text is a warning's. From Xcode 27.1 on, the message
   of such a known issue opens with a location and one with a reason does not.

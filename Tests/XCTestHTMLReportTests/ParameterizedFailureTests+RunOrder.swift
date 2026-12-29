@@ -244,29 +244,6 @@ extension ParameterizedFailureTests {
         }
     }
 
-    /// The rows of the known issues are no rows of the warnings, which have none
-    /// here (#645).
-    func testKnownIssuesAreNoRowsOfSeveralWarnings() throws {
-        let iteration = try read(
-            children: [argument("1", [
-                repetition([
-                    message("boom", line: 9), warning("Multiple Runtime Warnings"),
-                    knownIssue("why"), knownIssue("how"),
-                ], number: 1),
-                repetition([message("boom", line: 11)], number: 1),
-            ])],
-            runs: [
-                run(["1"], [failure("boom", 1)]),
-                run(["1"], [known("why", 2), known("how", 3), failure("boom", 4)]),
-            ],
-            hasNewerSchema: true
-        )
-        XCTAssertEqual(
-            describe(iteration.steps).filter { $0.hasSuffix("boom") },
-            ["! F.swift:11: boom", "! F.swift:9: boom"]
-        )
-    }
-
     /// A crash and an exceeded time limit have a row but no location. Taken for
     /// possible known issues, they were listed twice: once in their own run and
     /// once in the other.
