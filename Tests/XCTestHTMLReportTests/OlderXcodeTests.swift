@@ -29,6 +29,23 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.faults, [])
     }
 
+    /// The same with warnings whose own text opens like a location, as Xcode 27.1
+    /// writes them: name and row are equal.
+    func testAWarningThatOpensLikeALocationTellsDevicesApart() throws {
+        let read = try read("devicesWithWarnings", replacing: [
+            ("F.swift:5200110: Issue recorded: mild", "Model.swift:5: mild"),
+            ("F.swift:5300102: Issue recorded: soft", "View.swift:7: soft"),
+            ("Issue recorded: mild", "Model.swift:5: mild"),
+            ("Issue recorded: soft", "View.swift:7: soft"),
+        ])
+
+        XCTAssertEqual(read.rows, [
+            "run-5200100, ! 5200101 boom, Model.swift:5: mild",
+            "run-5300100, ! 5300101 boom, View.swift:7: soft",
+        ])
+        XCTAssertEqual(read.faults, [])
+    }
+
     /// Each device had a known issue without a reason. It has a row, but the tests
     /// document has no message for it.
     func testAKnownIssueWithoutAMessageKeepsDevicesApart() throws {
@@ -113,12 +130,17 @@ final class OlderXcodeTests: XCTestCase {
         let faults: [Fault]
     }
 
-    private func read(_ name: String) throws -> Read {
+    private func read(
+        _ name: String, replacing texts: [(String, String)] = []
+    ) throws -> Read {
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "xcode-26.6-documents", withExtension: "json")
         )
+        let json = try texts.reduce(String(contentsOf: url, encoding: .utf8)) {
+            $0.replacingOccurrences(of: $1.0, with: $1.1)
+        }
         let all = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: Any]]
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: [String: Any]]
         )
         let documents = try XCTUnwrap(all[name])
         let activities = try XCTUnwrap(documents["activities"] as? [String: Any])

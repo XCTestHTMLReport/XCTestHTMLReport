@@ -572,8 +572,11 @@ extension ModernResultReader {
         }, of: runs)
     }
 
-    /// The executions of one argument without each warning that none of its runs
-    /// has a row of.
+    /// The executions of one argument with their warnings as the rows have them, and
+    /// without each that none of its runs has a row of.
+    ///
+    /// The tool of Xcode 26 opens a warning with its location, but not its row. That
+    /// of 27.1 does so with neither, but the text of a warning can look like it.
     private static func droppingWarningsWithoutRow(
         _ executions: [Execution], of runs: [Run]
     ) -> [Execution] {
@@ -583,7 +586,9 @@ extension ModernResultReader {
         }
         return executions.map { execution in
             var execution = execution
-            execution.warnings.removeAll { !rows.contains($0) }
+            execution.warnings = execution.warnings.compactMap { warning in
+                [warning, removingLocation(warning)].first(where: rows.contains)
+            }
             return execution
         }
     }
@@ -732,9 +737,7 @@ extension ModernResultReader {
                 textsWithoutReason: nodes.contains(where: \.isKindCertain)
                     ? messages.filter(\.isKnownIssue).map(\.text)
                     .filter { Self.removingLocation($0) != $0 }.map(Self.removingLocation) : nil,
-                // The tool of Xcode 26 opens a warning with its location, but not its row.
-                warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name)
-                    .map(Self.removingLocation),
+                warnings: children.filter { $0.nodeType == "Runtime Warning" }.compactMap(\.name),
                 number: Self.repetitionNumber(of: node),
                 node: node,
                 position: position
