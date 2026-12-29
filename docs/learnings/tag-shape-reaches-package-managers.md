@@ -10,8 +10,11 @@ consumer parses tags its own way, and moving from `X.Y.ZrcN` to
   `mint install` installs the candidate.
 - **Homebrew's** `bump-formula-pr --version` builds the new `url` by
   replacing the old version string inside the old one. Going from
-  `…/tags/3.0.0.tar.gz` to `4.0.0` gives a tag that does not exist, so the
-  first v-prefixed final needs a formula bump made by hand.
+  `…/tags/3.0.0.tar.gz` to `4.0.0` would have given a tag that does not
+  exist, so the first v-prefixed version in Homebrew, 4.0.1, needed a formula
+  bump made by hand. That was needed once and is done
+  (Homebrew/homebrew-core#331702): the `url` now carries the `v`, which the
+  replacement keeps.
 - **reecetech/version-increment** reads only tags matching `^v?X.Y.Z$`, so
   it skips every pre-release, semver or not. That is why `bump_version`
   never ran after a candidate. (The bump now computes its version itself, in

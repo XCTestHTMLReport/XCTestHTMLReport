@@ -16,9 +16,9 @@ Two things about those package managers and the tag scheme:
 
 - **Mint takes candidates.** An unpinned `mint install
   XCTestHTMLReport/XCTestHTMLReport` installs the highest tag it can parse as
-  semver, pre-releases included, so from `v4.0.0-rc.2` until `v4.0.0` exists
-  it installs the candidate. (`4.0.0rc1` was invisible to it only because it
-  was not semver.) Anyone who must stay on 3.x pins `@3.0.0`. Homebrew skips
+  semver, pre-releases included, so while a candidate such as `v4.1.0-rc.1` is
+  the highest tag, it installs the candidate. (`4.0.0rc1` was invisible to it
+  only because it was not semver.) Anyone who must stay on 3.x pins `@3.0.0`. Homebrew skips
   pre-releases.
 - **Homebrew's formula follows the tag by text replacement.** Its `url` is
   `…/archive/refs/tags/vX.Y.Z.tar.gz`, and the autobump (and
@@ -130,8 +130,8 @@ still apply; in place of step 3:
 
    Homebrew, Mint and `swift build` from the release tarball build the tag's
    source, and report whatever that file says; only the attached binary is
-   stamped by the workflow. Keep the line in exactly this shape: the Homebrew
-   formula rewrites it with an `inreplace` matching `/let version = ".*"/`.
+   stamped by the workflow. Keep the line in exactly this shape: the release
+   scripts read it, and refuse a file without it.
    Before tagging, check the commit you are about to tag:
 
    ```bash
