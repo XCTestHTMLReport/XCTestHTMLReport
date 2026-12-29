@@ -65,14 +65,88 @@ final class RelaunchedPassTests: XCTestCase {
         }
     }
 
-    /// Every test of the bundle was run three times, so the run that passed can
-    /// have gone on. A test that only one of the runs had proves nothing.
-    func testAFailureCountsIfNoTestTells() throws {
+    /// Nothing shows that `FPP` went on after a pass, so these are the attempts of
+    /// `FP` and `FFP`, and `a()` stays mixed although its second run failed. That is
+    /// the price of the test below.
+    func testAFailureStaysHiddenIfNoTestTells() throws {
         let relaunched = ["a()": "FPP", "b()": "FFP"]
-        for others in [[:], ["c()": "P"]] {
-            let failed = ["a()": "FF", "b()": "FP"].merging(others) { $1 }
+        let failed = ["a()": "FF", "b()": "FP"]
+        for runs in [[relaunched, failed], [failed, relaunched]] {
+            XCTAssertEqual(try read(runs)["a()"]?.status, .mixed, "\(runs)")
+        }
+    }
+
+    /// Merges without relaunch in which each test that was in both runs has three
+    /// attempts: a rerun of the tests that failed at first, and two runs of a
+    /// flaky test beside a broken one.
+    func testARescuedTestStaysMixedInASmallMergeWithoutRelaunch() throws {
+        let merges: [(runs: [[String: String]], broken: String?)] = [
+            ([["a()": "FFP", "b()": "FFP", "c()": "P"], ["a()": "FP", "b()": "P"]], nil),
+            ([["b()": "FFF", "a()": "FP"], ["b()": "FFF", "a()": "FFP"]], "b()"),
+            ([
+                ["t(v:)/1": "FFP", "u(v:)/1": "FFP", "c()": "P"],
+                ["t(v:)/1": "FP", "u(v:)/1": "P"],
+            ], nil),
+            ([
+                ["u(v:)/1": "FFF", "t(v:)/1": "FP"], ["u(v:)/1": "FFF", "t(v:)/1": "FFP"],
+            ], "u(v:)"),
+        ]
+        for (runs, broken) in merges {
+            for runs in [runs, runs.reversed()] {
+                for (name, test) in try read(runs) where name != "c()" {
+                    XCTAssertEqual(
+                        test.status, name == broken ? .failure : .mixed, "\(name) \(runs)"
+                    )
+                }
+            }
+        }
+    }
+
+    /// Each target, configuration and device goes on until none of its own tests
+    /// fails. A pass that was not repeated in another says nothing: `c()` tells.
+    func testAnotherPlaceDoesNotHideAFailedRun() throws {
+        let relaunched = ["A:a()": "FFP", "A:b()": "FPP", "A:c()": "PPP", "B:b()": "P"]
+        let failed = ["A:a()": "P", "A:b()": "FF", "A:c()": "P", "B:b()": "P"]
+        for place in Place.allCases {
             for runs in [[relaunched, failed], [failed, relaunched]] {
-                XCTAssertEqual(try read(runs)["a()"]?.status, .failure, "\(runs)")
+                let tests = try read(runs, in: place)
+                let name = place == .configuration ? "b()" : "A:b()"
+                XCTAssertEqual(tests[name]?.status, .failure, "\(place) \(runs)")
+            }
+        }
+    }
+
+    func testARelaunchChangesNoTestOfAnotherPlace() throws {
+        let relaunched = ["A:a()": "FFP", "A:c()": "PPP", "B:b()": "FP"]
+        let retried = ["A:a()": "P", "A:c()": "P", "B:b()": "FFP"]
+        for place in Place.allCases {
+            for runs in [[relaunched, retried], [retried, relaunched]] {
+                let tests = try read(runs, in: place)
+                let name = place == .configuration ? "b()" : "B:b()"
+                XCTAssertEqual(tests[name]?.status, .mixed, "\(place) \(runs)")
+            }
+        }
+    }
+
+    /// In a run that is not merged, the order of the attempts is known.
+    func testASingleRunCountsTheFailuresItAlwaysDid() throws {
+        let expected = [
+            "FFS": [1, 2], "FFK": [1, 2], "FFFS": [1, 2, 3], "PFF": [2, 3], "FFP": [],
+        ]
+        for (attempts, numbers) in expected {
+            for name in ["a()", "t(v:)/1"] {
+                let runs = [[name: attempts, "c()": "PPP"]]
+                let test = try XCTUnwrap(
+                    read(runs)[name.components(separatedBy: "/")[0]]
+                )
+                XCTAssertEqual(standing(in: test), numbers, "\(name) \(attempts)")
+
+                // As the legacy reader has it, which knows of no relaunch.
+                let same = ParsedTestCase(
+                    name: test.name, identifier: test.identifier, arguments: [],
+                    executionCount: attempts.count, iterations: test.iterations
+                )
+                XCTAssertEqual(standing(in: same), numbers, "\(name) \(attempts)")
             }
         }
     }
@@ -108,8 +182,6 @@ final class RelaunchedPassTests: XCTestCase {
 
     // MARK: Private
 
-    private typealias JSON = [String: Any]
-
     private struct CraftedClient: XCResultToolInvoking {
         let tests: Data
         let activities: Data
@@ -141,40 +213,103 @@ final class RelaunchedPassTests: XCTestCase {
     }
 
     /// Reads a bundle of these runs with `-retry-tests-on-failure`: the attempts of
-    /// each test, or `test/argument`. The document lists the runs of a merged
-    /// bundle by name, those with one name in the order of the merge.
-    private func read(_ runs: [[String: String]]) throws -> [String: ParsedTestCase] {
-        let names = Set(runs.flatMap(\.keys)).sorted()
-        let tests = Dictionary(grouping: names) { $0.components(separatedBy: "/")[0] }
-        let nodes = tests.sorted { $0.key < $1.key }.map { name, parts -> JSON in
-            let hasArguments = parts != [name]
-            let children = parts.flatMap { part -> [JSON] in
-                let nodes = repetitions(of: runs.compactMap { $0[part] }, isArgument: hasArguments)
-                return hasArguments
-                    ? [["nodeType": "Arguments", "name": part, "children": nodes]] : nodes
+    /// each test, or `test/argument`.
+    ///
+    /// With a `place` the names start with `A:` or `B:`, which is where the test
+    /// ran. Those of the result do too, except for configurations, which share a test.
+    private func read(
+        _ runs: [[String: String]], in place: Place? = nil
+    ) throws -> [String: ParsedTestCase] {
+        let document = MergedDocument(runs: runs, place: place)
+        let client = try CraftedClient(
+            tests: JSONSerialization.data(withJSONObject: document.json),
+            activities: JSONSerialization.data(withJSONObject: ["testRuns": [JSON]()])
+        )
+        let parsed = try XCTUnwrap(ModernResultReader(
+            client: client, payloadStore: nil, faultCollector: FaultCollector()
+        ).read())
+        var tests: [String: ParsedTestCase] = [:]
+        for run in parsed.runs {
+            for testable in run.testables {
+                for test in testable.groups.flatMap(\.allTestCases) {
+                    switch place {
+                    case .target: tests["\(testable.targetName):\(test.name)"] = test
+                    case .device: tests["\(run.destination.deviceIdentifier):\(test.name)"] = test
+                    case .configuration, nil: tests[test.name] = test
+                    }
+                }
             }
-            return [
-                "nodeType": "Test Case", "name": name, "nodeIdentifier": "S/\(name)",
-                "result": "Passed", "children": children,
+        }
+        return tests
+    }
+}
+
+private typealias JSON = [String: Any]
+
+/// What a relaunch is limited to.
+private enum Place: CaseIterable {
+    case target, configuration, device
+}
+
+/// The tests document of a merged bundle. It lists the runs by name, those with one
+/// name in the order of the merge.
+private struct MergedDocument {
+    // MARK: Internal
+
+    let runs: [[String: String]]
+    let place: Place?
+
+    var json: JSON {
+        let names = Set(runs.flatMap(\.keys))
+        let places = place == nil ? [""] : ["A", "B"]
+        let bundles = place == .target
+            ? places.map { place in bundle(place, names.filter { $0.hasPrefix(place) }) }
+            : [bundle("T", names)]
+        return [
+            "devices": (place == .device ? places : ["D"]).map { ["deviceId": $0] },
+            "testNodes": [["nodeType": "Test Plan", "name": "P", "children": bundles]],
+        ]
+    }
+
+    // MARK: Private
+
+    private func bundle(_ name: String, _ names: Set<String>) -> JSON {
+        let tests = Dictionary(grouping: names.sorted()) { name -> String in
+            let test = name.components(separatedBy: "/")[0]
+            return place == nil ? test : String(test.dropFirst(2))
+        }
+        let nodes = tests.sorted { $0.key < $1.key }.map { test, names -> JSON in
+            [
+                "nodeType": "Test Case", "name": test, "nodeIdentifier": "S/\(test)",
+                "result": "Passed", "children": children(names),
             ]
         }
         let suite: JSON = ["nodeType": "Test Suite", "name": "S", "children": nodes]
-        let bundle: JSON = ["nodeType": "Unit test bundle", "name": "B", "children": [suite]]
-        let client = try CraftedClient(
-            tests: JSONSerialization.data(withJSONObject: [
-                "devices": [["deviceId": "D"]],
-                "testNodes": [["nodeType": "Test Plan", "name": "P", "children": [bundle]]],
-            ]),
-            activities: JSONSerialization.data(withJSONObject: ["testRuns": [JSON]()])
-        )
-        let parsed = ModernResultReader(
-            client: client, payloadStore: nil, faultCollector: FaultCollector()
-        ).read()
-        let group = try XCTUnwrap(parsed?.runs.first?.testables.first?.groups.first)
-        return Dictionary(uniqueKeysWithValues: group.allTestCases.map { ($0.name, $0) })
+        return ["nodeType": "Unit test bundle", "name": name, "children": [suite]]
     }
 
-    /// `F` is a failure, `X` a crash, whose message has no location.
+    /// What is under a test: its attempts, in each configuration or on each device.
+    private func children(_ names: [String]) -> [JSON] {
+        guard place == .configuration || place == .device else {
+            return names.flatMap(attempts)
+        }
+        return names.map { name in
+            [
+                "nodeType": place == .device ? "Device" : "Test Plan Configuration",
+                "name": String(name.prefix(1)), "nodeIdentifier": String(name.prefix(1)),
+                "children": attempts(name),
+            ]
+        }
+    }
+
+    private func attempts(_ name: String) -> [JSON] {
+        let isArgument = name.contains("/")
+        let nodes = repetitions(of: runs.compactMap { $0[name] }, isArgument: isArgument)
+        return isArgument ? [["nodeType": "Arguments", "name": name, "children": nodes]] : nodes
+    }
+
+    /// `F` is a failure, `X` a crash, whose message has no location, `S` a skip and
+    /// `K` a known issue.
     private func repetitions(of runs: [String], isArgument: Bool) -> [JSON] {
         let attempts = runs.enumerated().flatMap { position, run in
             run.enumerated().map { index, letter -> JSON in
@@ -182,7 +317,10 @@ final class RelaunchedPassTests: XCTestCase {
                 // if another one was repeated.
                 let isRepeated = isArgument || run.count > 1
                 let name = index == 0 ? "First Run" : "Retry \(index)"
-                let hasFailed = letter != "P"
+                let hasFailed = "FX".contains(letter)
+                let results: [Character: String] = [
+                    "P": "Passed", "S": "Skipped", "K": "Expected Failure",
+                ]
                 let message: JSON = [
                     "nodeType": "Failure Message",
                     "name": letter == "X" ? "Crash: xctest" : "T.swift:1: boom",
@@ -191,7 +329,7 @@ final class RelaunchedPassTests: XCTestCase {
                     "nodeType": "Repetition",
                     "name": isRepeated ? name : "Repetition \(position + 1)",
                     "nodeIdentifier": isRepeated ? "\(index + 1)" : "0",
-                    "result": hasFailed ? "Failed" : "Passed",
+                    "result": results[letter] ?? "Failed",
                     "children": hasFailed ? [message] : [],
                 ]
             }

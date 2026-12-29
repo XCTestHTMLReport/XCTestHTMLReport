@@ -156,12 +156,18 @@ known issue on its first attempt and did not pass on any retry. Only Xcode
 versions before 27.3 retry a known issue. A pair in which one run really failed
 can list the same attempts, so the failure is counted rather than hidden.
 
-The same goes for merged runs of which one used
+The same goes on modern for merged runs of which one used
 `-test-repetition-relaunch-enabled YES`. It runs the tests that passed again as
 well, until none fails. Passed, passed, passed in one run and failed, failed in
 another then list the same attempts as two runs in which a retry made up for the
-failure, so the test is `"failed"`. This applies if some test of the bundle was
-run again after a pass, or if every test was retried, so that none can tell.
+failure, so the test is `"failed"`. This applies if the attempts of some test show
+that it was run again after a pass, and only to the tests of the same target,
+configuration and device, which is what a relaunch repeats.
+
+If no test shows it, the runs are read as without relaunch, and a failed run can
+stay hidden: failed, passed, passed and failed, failed then count as failed,
+passed and failed, failed, passed, which is `"mixed"`. That takes a small merged
+bundle, because a test that passed each time nearly always shows it.
 
 **Several test plan configurations.** The modern reader has one test case for
 all configurations, and the legacy reader one for each. On modern:

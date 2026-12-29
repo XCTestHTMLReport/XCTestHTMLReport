@@ -123,7 +123,7 @@ struct ModernResultReader: ResultReader {
             // results in that order. Both passes run `runs(on:from:testCase:)`,
             // so they cannot disagree about the order.
             var visited: [TestNode] = []
-            _ = runs(on: devices, from: tests) { node in
+            let unread = runs(on: devices, from: tests) { node in
                 visited.append(node)
                 return Self.unreadTestCase
             }
@@ -131,16 +131,14 @@ struct ModernResultReader: ResultReader {
             let read = visited.concurrentMap { node in
                 readIsolated(node, testID: Self.testID(of: node, sharedIdentifiers: shared))
             }
-            let repeatedPassLimit = ParsedTestCase.repeatedPassLimit(
-                in: read.compactMap(\.0)
-            )
-            var cursor = read.makeIterator()
+            let relaunched = Self.relaunchedConfigurations(of: read.map(\.0), in: unread)
+            var cursor = zip(read, relaunched).makeIterator()
             let spans = readActionSpans()
             return ParsedResult(runs: runs(on: devices, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders
                 // an empty row instead of crashing the tool.
-                guard case (var testCase, let faults)? = cursor.next() else {
+                guard case ((var testCase, let faults), let relaunched)? = cursor.next() else {
                     return Self.unreadTestCase
                 }
                 // Replayed in walk order, so the faults a read records are
@@ -148,7 +146,7 @@ struct ModernResultReader: ResultReader {
                 for fault in faults {
                     faultCollector.record(fault.kind, fault.detail)
                 }
-                testCase?.repeatedPassLimit = repeatedPassLimit
+                testCase?.relaunchedConfigurations = relaunched
                 return testCase
             }, actionSpans: spans)
         } catch {

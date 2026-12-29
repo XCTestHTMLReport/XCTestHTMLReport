@@ -38,39 +38,33 @@ extension ParsedTestCase {
     var standingFailures: Set<Int> {
         Set(attemptsByArgument.flatMap { attempts -> [Int] in
             let failures = attempts.filter { iterations[$0].status == .failed }
+            let retried = attempts.filter { iterations[$0].isFromRetryRun }
+            // The attempts of a single run are in order, relaunched or not.
+            let areOfSeveralRuns = Set(retried.map(number)).count < retried.count
+            let configuration = attempts.first.flatMap { iterations[$0].configuration?.name }
             return failures.filter { !iterations[$0].isFromRetryRun }
-                + unrescuedFailures(among: attempts.filter { iterations[$0].isFromRetryRun })
+                + (areOfSeveralRuns && relaunchedConfigurations.contains(configuration)
+                    ? failuresThatMayStand(among: retried) : unrescuedFailures(among: retried))
         })
     }
 
-    /// The last attempt up to which a pass may have been run again, for
-    /// `repeatedPassLimit` of each of these tests, which are those of a bundle.
+    /// The names of the configurations in which one of these tests visibly ran
+    /// again after a pass, with `nil` for the only one, for
+    /// `relaunchedConfigurations`. The tests are those of one target on one device.
     ///
     /// A retry run goes on after a pass only with
-    /// `-test-repetition-relaunch-enabled YES`. It then runs all its tests again,
-    /// up to the same number, until none fails. So if any pass was repeated, all
-    /// may have been. If none visibly was, a test that was in every merged run
-    /// tells how far such a run can have gone: no further than its own attempts.
-    static func repeatedPassLimit(in testCases: [ParsedTestCase]) -> Int {
-        var limits: [(runs: Int, limit: Int)] = []
-        for testCase in testCases {
-            for attempts in testCase.attemptsByArgument {
-                let retried = attempts.filter { testCase.iterations[$0].isFromRetryRun }
-                guard !testCase.hasRepeatedPass(among: retried) else {
-                    return .max
-                }
-                limits.append((
-                    runs: attempts.filter { testCase.number(of: $0) <= 1 }.count,
-                    limit: retried.map(testCase.number).max() ?? 0
-                ))
-            }
-        }
-        // A single test is not run again after its pass.
-        guard limits.count > 1 else {
-            return 0
-        }
-        let runs = limits.map(\.runs).max()
-        return limits.filter { $0.runs == runs }.map(\.limit).min() ?? 0
+    /// `-test-repetition-relaunch-enabled YES`. It then runs all tests of the
+    /// target in that configuration and on that device again, until none fails.
+    /// So one test tells for the others, but only for those. If none does, a
+    /// failure can stay hidden: `F P P` with `F F` lists what `F P` with `F F P`
+    /// does.
+    static func relaunchedConfigurations(in testCases: [ParsedTestCase]) -> Set<String?> {
+        Set(testCases.flatMap { testCase in
+            testCase.attemptsByArgument
+                .map { $0.filter { testCase.iterations[$0].isFromRetryRun } }
+                .filter(testCase.hasRepeatedPass)
+                .map { $0.first.flatMap { testCase.iterations[$0].configuration?.name } }
+        })
     }
 
     /// The positions of the attempts of each argument in each configuration. A
@@ -88,32 +82,70 @@ extension ParsedTestCase {
         }.values)
     }
 
-    /// The failures that stand among the attempts of one or more retry runs: those
-    /// that may have been the last of their run, or that only a skip or a known
-    /// issue came after.
+    /// The failures that stand among the attempts of one or more retry runs.
+    ///
+    /// A retry run stops at its first pass, so each pass is one run that ended
+    /// well. If that accounts for every run, each failure was made up for.
+    private func unrescuedFailures(among attempts: [Int]) -> [Int] {
+        func count(_ number: Int, where matches: (ParsedStatus) -> Bool = { _ in true }) -> Int {
+            attempts.filter {
+                self.number(of: $0) == number && matches(iterations[$0].status)
+            }.count
+        }
+
+        // Every run has a first attempt. Taking the largest group instead of
+        // number 1 keeps a failure from being hidden if one is missing.
+        let runs = Set(attempts.map(number)).map { count($0) }.max() ?? 0
+        let passedRuns = attempts.filter { iterations[$0].status == .passed }.count
+        // A run can also end at once without a failure, in a skip for one.
+        // Failures have first claim on the second attempts, since every
+        // failure is retried.
+        let retriedWithoutFailure = max(0, count(2) - count(1) { $0 == .failed })
+        let endedWithoutFailure = max(
+            0, count(1) { $0 != .failed && $0 != .passed } - retriedWithoutFailure
+        )
+        let failures = attempts.filter { iterations[$0].status == .failed }
+        guard runs > passedRuns + endedWithoutFailure else {
+            // Xcode writes no failure without a pass after it here. Should one
+            // turn up, it is not hidden.
+            let lastPass = attempts.filter { iterations[$0].status == .passed }.map(number).max()
+            return failures.filter { number(of: $0) >= lastPass ?? 0 }
+        }
+
+        // Some run did not pass after a second attempt. In a merged bundle it
+        // may be one that never failed: Swift Testing retried a known issue
+        // before Xcode 27.3, and no retry passed. Another run's failure was then
+        // made up for, but the same attempts also come from a run that failed,
+        // so it counts.
+        //
+        // The failures a run ended in are those with no attempt
+        // after them. Without any, it ended in a skip or an expected failure
+        // after failing, and nothing says which failure that was.
+        let last = failures.filter {
+            count(number(of: $0)) { $0 == .failed } > count(number(of: $0) + 1)
+        }
+        return last.isEmpty ? failures : last
+    }
+
+    /// The failures that stand among the attempts of several retry runs, some of
+    /// which repeated their passes: those that may have been the last of their run,
+    /// or that only a skip or a known issue came after.
     ///
     /// Nothing says which attempts are of one run. So a failure counts unless the
     /// numbers leave no run that can have ended there.
-    private func unrescuedFailures(among attempts: [Int]) -> [Int] {
-        let limit = hasRepeatedPass(among: attempts) ? .max : repeatedPassLimit
-
-        // Whether more attempts with this number can have had one after them
-        // than did. Unless passes may have been repeated, a pass had none.
+    private func failuresThatMayStand(among attempts: [Int]) -> [Int] {
         func anyCanBeLast(_ number: Int) -> Bool {
-            count(number, among: attempts) { number < limit || $0.status != .passed }
-                > count(number + 1, among: attempts)
+            count(number, among: attempts) > count(number + 1, among: attempts)
         }
         // Xcode retries a first failure, so those have first claim on the second
         // attempts. Not after a crash, though: the second attempt can then be
         // that of a repeated pass.
-        func isRetried(_ attempt: ParsedIteration) -> Bool {
-            attempt.status == .failed && (limit <= 1 || attempt.isLocatedFailure)
-        }
         func canBeLast(_ attempt: Int) -> Bool {
-            guard number(of: attempt) == 1, isRetried(iterations[attempt]) else {
+            guard number(of: attempt) == 1, iterations[attempt].isLocatedFailure else {
                 return anyCanBeLast(number(of: attempt))
             }
-            return count(1, among: attempts, where: isRetried) > count(2, among: attempts)
+            return count(1, among: attempts, where: \.isLocatedFailure)
+                > count(2, among: attempts)
         }
         // A run can also fail, and then end in a skip or an expected failure.
         // In a merged bundle that may be another run, which never failed: Swift

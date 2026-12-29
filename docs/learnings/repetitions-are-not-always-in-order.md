@@ -53,13 +53,21 @@ them a rescued test counts as failed, but no failure is hidden.
   none fails, those that passed too, with and without arguments, in XCTest and
   Swift Testing. So a pass is not one run that ended well: `P P P` of one run
   hid the `F F` of another in a merged bundle, and the test was called mixed.
-- **In a merged bundle a failure counts unless the numbers leave no run that can
-  have ended there.** Nothing says which attempts are of one run. If more
-  attempts have a number than did not pass with the one before, a pass was
-  repeated. Look at the whole bundle for that: `F P P` with `F F` has the same
-  attempts as `F P` with `F F P`, but in the first case other tests show `P P P`.
-  `ParsedTestCase.repeatedPassLimit(in:)` does it. With relaunch some rescued
-  tests of a merged bundle so count as failed, because nothing tells them apart.
+- **With a repeated pass in a merged bundle, a failure counts unless the numbers
+  leave no run that can have ended there.** Nothing says which attempts are of
+  one run. If more attempts have a number than did not pass with the one before, a
+  pass was repeated. Look at the other tests too: `F P P` with `F F` has the same
+  attempts as `F P` with `F F P`, but in the first case others show `P P P`. Some
+  rescued tests so count as failed, because nothing tells them apart.
+- **A relaunch repeats the tests of one target in one configuration on one
+  device**, not those of the bundle. Another target says nothing, and must not
+  change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
+- **Without a visibly repeated pass, read the merge as if there was no relaunch.**
+  Being strict whenever one was possible made rescued tests fail in small
+  ordinary merges, such as a full run and a rerun of two flaky tests. The price is
+  a failure that stays hidden if no test shows the relaunch: `F F P` with `P` and
+  `F P P` with `F F` are all tests of the target. The legacy reader, which lists
+  the merged runs apart, shows it.
 - **A first failure is always retried, a first crash is not** (without
   relaunch). In 1375 bundles 439 of 31441 first failures had no second attempt,
   and all were crashes or early exits. Their messages name no source line. A

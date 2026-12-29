@@ -274,10 +274,10 @@ public struct ParsedTestCase {
     /// reader has more than one: legacy lists the test once for each. Internal,
     /// and not in `--json`.
     var configurationCount = 1
-    /// Up to which attempt of a retry run a pass may have been run again. Set by
-    /// the modern reader, which knows the other tests of the bundle; see
-    /// `repeatedPassLimit(in:)`. Internal, and not in `--json`.
-    var repeatedPassLimit = 0
+    /// The configurations in which a retry run went on after a pass, by name, with
+    /// `nil` for the only one. Set by the modern reader, which knows the other
+    /// tests; see `relaunchedConfigurations(in:)`. Internal, and not in `--json`.
+    var relaunchedConfigurations: Set<String?> = []
 }
 
 /// The configuration of a test plan that an attempt ran in.
