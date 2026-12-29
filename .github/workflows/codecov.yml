@@ -32,8 +32,9 @@ jobs:
 
     - name: Export Coverage
       run: |
+        binary="$(python3 scripts/find_test_binary.py .build/debug)"
         xcrun llvm-cov export -format="lcov" \
-        .build/debug/XCTestHTMLReportPackageTests.xctest/Contents/MacOS/XCTestHTMLReportPackageTests \
+        "$binary" \
         -instr-profile .build/debug/codecov/default.profdata > info.lcov
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
