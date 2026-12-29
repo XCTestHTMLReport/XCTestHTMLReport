@@ -519,6 +519,159 @@
       "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
     }
   },
+  "devicesWithAWarningLikeAStep": {
+    "activities": {
+      "C/testSwapNoFrame()": {
+        "testIdentifier": "C/testSwapNoFrame()",
+        "testIdentifierURL": "test://com.apple.xcode/P/CT/C/testSwapNoFrame",
+        "testName": "testSwapNoFrame()",
+        "testRuns": [
+          {
+            "activities": [
+              {"isAssociatedWithFailure": false, "startTime": 1798578779.416, "title": "soft"},
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "C.warn(_:att:frames:)"},
+                  {"isAssociatedWithFailure": false, "title": "C.testSwapNoFrame()"}
+                ],
+                "isAssociatedWithFailure": false,
+                "startTime": 1798578779.417,
+                "title": "soft"
+              },
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "C.boom()"},
+                  {"isAssociatedWithFailure": false, "title": "C.testSwapNoFrame()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798578780.89,
+                "title": "failed - boom"
+              }
+            ],
+            "device": {
+              "architecture": "arm64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          },
+          {
+            "activities": [
+              {"isAssociatedWithFailure": false, "startTime": 1798578803.562, "title": "soft"},
+              {
+                "childActivities": [
+                  {"isAssociatedWithFailure": false, "title": "C.boom()"},
+                  {"isAssociatedWithFailure": false, "title": "C.testSwapNoFrame()"}
+                ],
+                "isAssociatedWithFailure": true,
+                "startTime": 1798578803.563,
+                "title": "failed - boom"
+              }
+            ],
+            "device": {
+              "architecture": "x86_64",
+              "deviceId": "MAC",
+              "deviceName": "My Mac",
+              "modelName": "MacBook Pro",
+              "osBuildNumber": "26C62",
+              "osVersion": "27.3",
+              "platform": "macOS"
+            },
+            "testPlanConfiguration": {"configurationId": "1", "configurationName": "Test Scheme Action"}
+          }
+        ]
+      }
+    },
+    "tests": {
+      "devices": [
+        {
+          "architecture": "arm64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        },
+        {
+          "architecture": "x86_64",
+          "deviceId": "MAC",
+          "deviceName": "My Mac",
+          "modelName": "MacBook Pro",
+          "osBuildNumber": "26C62",
+          "osVersion": "27.3",
+          "platform": "macOS"
+        }
+      ],
+      "testNodes": [
+        {
+          "children": [
+            {
+              "children": [
+                {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "children": [
+                            {"name": "F.swift:1007: failed - boom", "nodeType": "Failure Message"},
+                            {"name": "Multiple Runtime Warnings", "nodeType": "Runtime Warning"}
+                          ],
+                          "details": "macOS 27.3",
+                          "duration": "1s",
+                          "durationInSeconds": 1.475653052330017,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        },
+                        {
+                          "children": [
+                            {"name": "F.swift:1009: failed - boom", "nodeType": "Failure Message"},
+                            {"name": "soft", "nodeType": "Runtime Warning"}
+                          ],
+                          "details": "macOS 27.3",
+                          "duration": "0.99s",
+                          "durationInSeconds": 0.9906270503997803,
+                          "name": "MacBook Pro",
+                          "nodeIdentifier": "MAC",
+                          "nodeType": "Device",
+                          "result": "Failed"
+                        }
+                      ],
+                      "duration": "1s",
+                      "durationInSeconds": 1.2331400513648987,
+                      "name": "testSwapNoFrame()",
+                      "nodeIdentifier": "C/testSwapNoFrame()",
+                      "nodeIdentifierURL": "test://com.apple.xcode/P/CT/C/testSwapNoFrame",
+                      "nodeType": "Test Case",
+                      "result": "Failed"
+                    }
+                  ],
+                  "name": "C",
+                  "nodeIdentifierURL": "test://com.apple.xcode/P/CT/C",
+                  "nodeType": "Test Suite",
+                  "result": "Failed"
+                }
+              ],
+              "name": "CT",
+              "nodeIdentifierURL": "test://com.apple.xcode/P/CT",
+              "nodeType": "Unit test bundle",
+              "result": "Failed"
+            }
+          ],
+          "name": "P-Package",
+          "nodeType": "Test Plan",
+          "result": "Failed"
+        }
+      ],
+      "testPlanConfigurations": [{"configurationId": "1", "configurationName": "Test Scheme Action"}]
+    }
+  },
   "devicesWithKnownIssues": {
     "activities": {
       "S/u5()": {

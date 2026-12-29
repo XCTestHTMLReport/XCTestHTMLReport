@@ -409,6 +409,35 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// The third device's rows seem to show that warnings have rows. But one of its
+    /// own is missing, so to rule out results by them gives it the skipped one, and
+    /// its own to the device that skipped (#697).
+    func testRowsOfAnotherDeviceProveNothing() throws {
+        let several = node("Runtime Warning", "Multiple Runtime Warnings")
+        let nodes = [
+            device("M", [
+                message("Test skipped - no"), several, node("Expected Failure", "how"),
+                node("Expected Failure", "G.swift:3: how"),
+            ], result: "Skipped", duration: 1),
+            device("M", result: "Passed", duration: 2),
+            device(
+                "M", [several, node("Expected Failure", "why")],
+                result: "Expected Failure", duration: 4
+            ),
+        ]
+        let read = try read([test(nodes, result: "Expected Failure")], runs: [
+            run("M/a", [
+                known("how", 1), known("Expected failure", 2), known("mild", 3), known("soft", 4),
+            ]),
+            run("M/b"),
+            run("M/c", [known("why", 1), known("soft", 2)]),
+        ], devices: ["M/a", "M/b", "M/c"], hasNewerSchema: true)
+
+        XCTAssertEqual(
+            read.faults.map(\.kind), [Fault.Kind](repeating: .undistinguishedDevices, count: 3)
+        )
+    }
+
     /// Both devices did the same: of each argument one attempt with two warnings,
     /// and one with a known issue as well. A result with several warnings fits
     /// both. Taking the first that fits refused a device its own node in some

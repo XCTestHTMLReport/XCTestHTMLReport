@@ -778,11 +778,22 @@ extension ModernResultReader {
         return texts
     }
 
-    /// A failure message or warning without the `File.swift:12: ` it opens with.
+    /// A failure message or warning without the `File.swift:12: ` it opens with, or
+    /// the `<compiler-generated>:0: ` of an issue that no source line recorded.
     static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
-            of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
+            of: #"^([^:\n]+\.\w+|<compiler-generated>):\d+: "#, with: "",
+            options: .regularExpression
         )
+    }
+
+    /// The text of a `Failure Message` node as its row in the activities has it. A
+    /// location that stands beside the text need not look like one.
+    private static func rowText(of node: TestNode) -> String? {
+        guard let location = locationPrefix(of: node) else {
+            return node.name.map(removingLocation)
+        }
+        return node.name.map { $0.hasPrefix(location) ? String($0.dropFirst(location.count)) : $0 }
     }
 
     /// The runs of one argument or configuration: its repetitions, or the node
@@ -797,7 +808,7 @@ extension ModernResultReader {
             return Execution(
                 status: Self.status(node.result),
                 messages: messages,
-                texts: messages.map { Self.removingLocation($0.text) },
+                texts: nodes.compactMap(Self.rowText),
                 locatedTexts: nodes.filter { $0.sourceLocation != nil }.compactMap(\.name),
                 realTexts: nodes
                     .filter { $0.sourceLocation != nil || ($0.isKindCertain && !$0.isKnownIssue) }

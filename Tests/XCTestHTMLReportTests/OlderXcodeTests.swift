@@ -78,6 +78,20 @@ final class OlderXcodeTests: XCTestCase {
         }
     }
 
+    /// Both devices recorded an XCTest warning without a location or call stack, whose
+    /// row looks like a step, and one of them an ordinary one with the same text. That
+    /// one's row fits only the other's result, so the devices cannot be told apart, and
+    /// it must not look as if they could (#697).
+    func testAWarningThatLooksLikeAStepLeavesDevicesUnclear() throws {
+        let read = try read("devicesWithAWarningLikeAStep")
+
+        let failures = "! F.swift:1007: failed - boom, ! F.swift:1009: failed - boom"
+        XCTAssertEqual(read.rows, ["soft, soft, \(failures)", "soft, \(failures)"])
+        XCTAssertEqual(
+            read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+        )
+    }
+
     /// Two arguments with one description, repeated.
     func testRepeatedArgumentsKeepTheirLines() throws {
         let read = try read("repeatedArguments")
