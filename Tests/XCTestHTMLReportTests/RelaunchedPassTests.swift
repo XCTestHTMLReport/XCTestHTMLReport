@@ -309,7 +309,10 @@ final class RelaunchedPassTests: XCTestCase {
     /// With a `place` the names start with `A:` or `B:`, which is where the test
     /// ran. Those of the result do too, except for configurations, which share a test.
     private func read(
-        _ runs: [[String: String]], in place: Place? = nil
+        _ runs: [[String: String]],
+        in place: Place? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
     ) throws -> [String: ParsedTestCase] {
         let document = MergedDocument(runs: runs, place: place)
         let client = try CraftedClient(
@@ -318,7 +321,7 @@ final class RelaunchedPassTests: XCTestCase {
         )
         let parsed = try XCTUnwrap(ModernResultReader(
             client: client, payloadStore: nil, faultCollector: FaultCollector()
-        ).read())
+        ).read(), file: file, line: line)
         var tests: [String: ParsedTestCase] = [:]
         for run in parsed.runs {
             for testable in run.testables {
@@ -331,6 +334,11 @@ final class RelaunchedPassTests: XCTestCase {
                 }
             }
         }
+        let expected = Set(runs.flatMap(\.keys).map { key in
+            let test = key.components(separatedBy: "/")[0]
+            return place == .configuration ? String(test.dropFirst(2)) : test
+        })
+        XCTAssertEqual(Set(tests.keys), expected, file: file, line: line)
         return tests
     }
 }
