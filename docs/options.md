@@ -290,3 +290,5 @@ naming the path.
 
 The report is still written when faults occur. To restore the pre-3.0 behaviour and
 always exit 0 on faults, pass `--lenient`. `--lenient` does not affect exit 1 or 64.
+
+Trial line, never merged.
