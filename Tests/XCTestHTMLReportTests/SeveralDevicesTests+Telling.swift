@@ -317,6 +317,30 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// The rows of the known issues are no rows of the warnings. If those have
+    /// none, they are no difference between a device and its result (#645).
+    func testSeveralWarningsWithoutARowDoNotKeepADeviceFromItsResult() throws {
+        let nodes = [
+            device("M", [
+                message("boom", line: 7), node("Runtime Warning", "Multiple Runtime Warnings"),
+                node("Expected Failure", "why"), node("Expected Failure", "how"),
+            ], result: "Failed", duration: 1),
+            device("M", [message("boom", line: 9)], result: "Failed", duration: 3),
+        ]
+        for nodes in [nodes, nodes.reversed()] {
+            let read = try read([test(nodes, result: "Failed")], runs: [
+                run("M/arm64", [known("why", 1), known("how", 2), failure("boom", 3)]),
+                run("M/x86_64", [failure("boom", 4)]),
+            ], devices: mac, hasNewerSchema: true)
+
+            XCTAssertEqual(
+                read.rows.map { $0.components(separatedBy: ", ").filter { $0.contains("boom") } },
+                [["! F.swift:7: boom"], ["M/x86_64 t() failed 3.0: ! F.swift:9: boom"]]
+            )
+            XCTAssertEqual(read.faults, [])
+        }
+    }
+
     /// Both devices did the same: of each argument one attempt with two warnings,
     /// and one with a known issue as well. A result with several warnings fits
     /// both. Taking the first that fits refused a device its own node in some

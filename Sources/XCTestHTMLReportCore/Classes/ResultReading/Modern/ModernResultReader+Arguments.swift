@@ -265,13 +265,13 @@ extension ModernResultReader {
         let certainRunOfExecution: [Int?]
 
         /// - Parameters:
-        ///   - certain: The runs that keep the execution they have here.
+        ///   - certain: The execution of each run that keeps it.
         ///   - usual: The execution of each run otherwise. It keeps it if that is
         ///     free, and no run needs it that could have no other.
-        init(certain: [Int: Int], usual: [Int?], executionCount: Int) {
+        init(certain: [Int?], usual: [Int?], executionCount: Int) {
             executionOfRun = usual.map { _ in nil }
             runOfExecution = [Int?](repeating: nil, count: executionCount)
-            for (run, index) in certain {
+            for case let (run, index?) in zip(certain.indices, certain) {
                 executionOfRun[run] = index
                 runOfExecution[index] = run
             }
@@ -479,14 +479,13 @@ extension ModernResultReader {
             var assigned = assignment(of: own, to: executions)
             // If each run fits by what happened in it, an order in which some only
             // fit roughly is none.
-            let certain = certainExecutions(
+            if let orders = executionOrders(
                 of: indices.map { testRuns[$0] }, among: executions,
                 mayFitRoughly: assigned.contains(nil)
-            )
-            if !certain.isEmpty {
-                assigned = assignment(of: own, to: executions, known: KnownAssignment(
-                    certain: certain, usual: assigned, executionCount: executions.count
-                ))
+            ) {
+                assigned = orders.correcting(assignment(of: own, to: executions, known: .init(
+                    certain: orders.certain, usual: assigned, executionCount: executions.count
+                )))
             }
             for case let (index, own?) in zip(indices, assigned) {
                 place(index, executions[own])
@@ -514,27 +513,24 @@ extension ModernResultReader {
         }
     }
 
-    /// The executions of one argument that are certain to be one of its runs, by
-    /// the index of the run.
-    private func certainExecutions(
+    /// Which executions of one argument each of its runs can be. `nil` if nothing
+    /// is known of their order.
+    private func executionOrders(
         of runs: [TestActivities.TestRun], among executions: [Execution], mayFitRoughly: Bool
-    ) -> [Int: Int] {
+    ) -> AttemptOrders? {
         let inDocument = executions.indices.sorted {
             executions[$0].position < executions[$1].position
         }
         // Several nodes with this name each have an order of their own.
-        guard
-            inDocument.map({ executions[$0].position }) == Array(executions.indices),
-            let certain = certainRepetitions(
-                of: runs, among: inDocument.map { executions[$0].node },
-                mayFitRoughly: mayFitRoughly
-            )
-        else {
-            return [:]
+        guard inDocument.map({ executions[$0].position }) == Array(executions.indices) else {
+            return nil
         }
-        return Dictionary(uniqueKeysWithValues: zip(runs.indices, certain).compactMap { run, own in
-            own.map { (run, inDocument[$0]) }
-        })
+        let orders = attemptOrders(
+            of: runs, among: inDocument.map { executions[$0].node }, mayFitRoughly: mayFitRoughly
+        )
+        return orders.map { orders in
+            AttemptOrders(possible: orders.possible.map { Set($0.map { inDocument[$0] }) })
+        }
     }
 
     /// Places the runs of each argument whose executions are certain to be in the
@@ -577,19 +573,37 @@ extension ModernResultReader {
     }
 
     /// The executions of one argument without each warning that none of its runs
-    /// has a row of.
+    /// has a row of. For several warnings that is a run with two rows more than
+    /// the known issues of the execution account for (#645).
     private static func droppingWarningsWithoutRow(
         _ executions: [Execution], of runs: [Run]
     ) -> [Execution] {
-        var rows = Set(runs.flatMap(\.knownIssues))
-        if runs.contains(where: { $0.knownIssues.count > 1 }) {
-            rows.insert(severalWarnings)
-        }
+        let rowsOfRuns = Set(runs.map(\.knownIssues))
+        let rows = Set(rowsOfRuns.joined())
         return executions.map { execution in
-            var execution = execution
-            execution.warnings.removeAll { !rows.contains($0) }
-            return execution
+            var remaining = execution
+            remaining.warnings = execution.warnings.filter { warning in
+                warning == severalWarnings
+                    ? rowsOfRuns.contains { hasRowsOfSeveralWarnings($0, in: execution) }
+                    : rows.contains(warning)
+            }
+            return remaining
         }
+    }
+
+    /// Whether these rows of a run can be those of two or more warnings, and of
+    /// all known issues of the execution.
+    private static func hasRowsOfSeveralWarnings(
+        _ rows: [String], in execution: Execution
+    ) -> Bool {
+        // With an older Xcode a failed run does not say which of its messages are
+        // known issues.
+        guard execution.status != .failed || execution.textsWithoutReason != nil else {
+            return rows.count > 1
+        }
+        let knownIssues = execution.status == .expectedFailure ? execution.texts
+            : execution.messages.filter(\.isKnownIssue).map { removingLocation($0.text) }
+        return rowsLeft(of: rows, by: knownIssues, in: execution).map { $0 > 1 } ?? false
     }
 
     /// Whether the activities document has just as many runs in this very order.

@@ -6,6 +6,7 @@
 //  names, numbers and orders are those of bundles Xcode 27.1 merged.
 //
 
+import SwiftSoup
 import XCTest
 @testable import XCTestHTMLReportCore
 
@@ -104,6 +105,67 @@ final class MergedAttemptOrderTests: XCTestCase {
         )
     }
 
+    /// The second run passed, so it is one of the second attempts, but nothing
+    /// tells which. By position a first attempt had it, and the row of a failure
+    /// was in an attempt that passed (#650).
+    func testAnAttemptGetsNoRunItCannotBe() throws {
+        try assertSteps(
+            attempts: [.retry(1, line: 1), .fixed(1, line: 2), .fixed(2), .retry(2)],
+            runs: [Run("a", fails: true), Run("b"), Run("c", fails: true), Run("d")],
+            ["a !1", "c !2", "b", "d"]
+        )
+    }
+
+    /// The same with a plain run that failed too. All three failed with the same
+    /// text, and the JUnit file has a row for each, with its line. The rows without
+    /// a line, of runs in the wrong attempt, are gone.
+    func testTheJUnitFileHasEachFailureOnce() throws {
+        let run = try read(
+            attempts: [
+                .retry(1, line: 1), .fixed(1, line: 2), .fixed(2), .plain(at: 5, line: 3),
+                .retry(2),
+            ],
+            runs: [
+                Run("a", fails: true), Run("b"), Run("c", fails: true), Run("d"),
+                Run("e", fails: true),
+            ],
+            numbers: [:]
+        )
+        let xml = Summary(
+            parsedRuns: [run], payloads: SyntheticResult.payloads, renderingMode: .linking,
+            downsizeImagesEnabled: false, downsizeScaleFactor: 0.5, bundleNames: ["Crafted"]
+        ).junit(includeRunDestinationInfo: false).xmlString
+        let document = try SwiftSoup.parse(xml, "", Parser.xmlParser())
+        XCTAssertEqual(
+            try document.select("testcase > failure").array().map { try $0.attr("message") },
+            ["F.swift:2: boom", "F.swift:3: boom"]
+        )
+        // A retry rescued this one.
+        XCTAssertEqual(
+            try document.select("testcase > system-err").array().map { try $0.text() },
+            ["F.swift:1: boom"]
+        )
+        XCTAssertEqual(
+            try document.select("testcase > system-out").array().map { try $0.text() },
+            ["a", "c", "b", "e", "d"]
+        )
+    }
+
+    /// Two test runs with so many attempts can be mixed in too many ways to look
+    /// at. The name of the plain run still tells its position (#651).
+    func testThePlainRunIsCertainAmongManyAttempts() throws {
+        let count = 110
+        let attempts: [Attempt] = [.retry(1, line: 1), .plain(at: 1, line: 2)]
+            + (1 ... count).map { .fixed($0, line: $0 + 2) }
+            + (2 ... count).map { .retry($0, line: $0 + count + 1) }
+        let others = (3 ... attempts.count).map { "\($0)" }
+        try assertSteps(
+            attempts: attempts,
+            runs: (["plain", "first"] + others).map { Run($0, fails: true) },
+            ["first !1", "plain !2"] + others.map { "\($0) !\($0)" }
+        )
+    }
+
     /// Documents that contradict each other are read as before.
     func testAttemptsThatFitNoOrderStayAtTheirPosition() throws {
         for attempts: [Attempt] in [
@@ -122,10 +184,12 @@ final class MergedAttemptOrderTests: XCTestCase {
             )
         }
     }
+}
 
-    // MARK: Crafted documents
+// MARK: - Crafted documents
 
-    private struct Attempt {
+private extension MergedAttemptOrderTests {
+    struct Attempt {
         let name: String
         let number: Int
         /// Of its failure, if it failed.
@@ -146,7 +210,7 @@ final class MergedAttemptOrderTests: XCTestCase {
         }
     }
 
-    private struct Run {
+    struct Run {
         let step: String
         let fails: Bool
 
@@ -156,7 +220,7 @@ final class MergedAttemptOrderTests: XCTestCase {
         }
     }
 
-    private struct CraftedClient: XCResultToolInvoking {
+    struct CraftedClient: XCResultToolInvoking {
         let tests: Data
         let activities: Data
         let manifest: Data
@@ -182,7 +246,7 @@ final class MergedAttemptOrderTests: XCTestCase {
         }
     }
 
-    private func assertSteps(
+    func assertSteps(
         attempts: [Attempt], runs: [Run], numbers: [String: Int] = [:], _ expected: [String],
         file: StaticString = #filePath, line: UInt = #line
     ) throws {
@@ -192,14 +256,32 @@ final class MergedAttemptOrderTests: XCTestCase {
         )
     }
 
+    typealias JSON = [String: Any]
+
     /// The step of each attempt, and the line of its failure.
     ///
     /// - Parameter numbers: Which attempt made the attachment of a run, by the
     ///   step of the run. The others have no attachment.
-    private func steps(
+    func steps(
         attempts: [Attempt], runs: [Run], numbers: [String: Int]
     ) throws -> [String] {
-        typealias JSON = [String: Any]
+        let testCase = try XCTUnwrap(
+            read(attempts: attempts, runs: runs, numbers: numbers)
+                .testables.first?.groups.first?.allTestCases.first
+        )
+        XCTAssertEqual(testCase.iterations.map(\.iterationNumber), attempts.map(\.number))
+        return testCase.iterations.map { iteration in
+            iteration.activities.map {
+                $0.title.replacingOccurrences(
+                    of: #"^F\.swift:(\d+): boom$"#, with: "!$1", options: .regularExpression
+                )
+            }.joined(separator: " ")
+        }
+    }
+
+    func read(
+        attempts: [Attempt], runs: [Run], numbers: [String: Int]
+    ) throws -> ParsedRun {
         let repetitions = attempts.map { attempt -> JSON in
             let messages: [JSON] = attempt.line.map { line in
                 [[
@@ -248,17 +330,7 @@ final class MergedAttemptOrderTests: XCTestCase {
         let parsed = ModernResultReader(
             client: client, payloadStore: store, faultCollector: faults
         ).read()
-        let testCase = try XCTUnwrap(
-            parsed?.runs.first?.testables.first?.groups.first?.allTestCases.first
-        )
         XCTAssertFalse(faults.faults.contains { $0.kind == .missingActivities })
-        XCTAssertEqual(testCase.iterations.map(\.iterationNumber), attempts.map(\.number))
-        return testCase.iterations.map { iteration in
-            iteration.activities.map {
-                $0.title.replacingOccurrences(
-                    of: #"^F\.swift:(\d+): boom$"#, with: "!$1", options: .regularExpression
-                )
-            }.joined(separator: " ")
-        }
+        return try XCTUnwrap(parsed?.runs.first)
     }
 }

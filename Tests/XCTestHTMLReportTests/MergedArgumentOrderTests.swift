@@ -82,6 +82,35 @@ final class MergedArgumentOrderTests: XCTestCase {
         )
     }
 
+    /// Two fixed test runs and a plain one. The third run is the plain one, so the
+    /// fourth and fifth are the second attempts, in their order. By the texts alone
+    /// they could be either (#650).
+    func testRunsThatCannotBeTheirAttemptsAreExchanged() throws {
+        try assertLines(
+            of: ["0": [
+                .fixed(1, line: 1), .fixed(1, line: 11), .fixed(2, line: 2), .fixed(2, line: 12),
+                .plain(at: 3, line: 9), .fixed(3, line: 3),
+            ]],
+            runs: [1, 11, 9, 2, 12, 3].map { Run("0", $0) },
+            [1: 1, 11: 11, 9: 9, 2: 2, 12: 12, 3: 3]
+        )
+    }
+
+    /// Two test runs with so many attempts can be mixed in too many ways to look
+    /// at. The name of the plain run still tells its position (#651).
+    func testThePlainRunIsCertainAmongManyAttempts() throws {
+        let count = 110
+        let attempts: [Attempt] = [.retry(1, line: 1), .plain(at: 1, line: 2)]
+            + (1 ... count).map { .fixed($0, line: $0 + 2) }
+            + (2 ... count).map { .retry($0, line: $0 + count + 1) }
+        let lines = Array(1 ... attempts.count)
+        try assertLines(
+            of: ["0": attempts],
+            runs: ([2, 1] + lines.dropFirst(2)).map { Run("0", $0) },
+            Dictionary(uniqueKeysWithValues: zip(lines, lines))
+        )
+    }
+
     /// Documents that contradict each other are read as before.
     func testRunsThatFitNoOrderKeepTheLinesTheyHad() throws {
         for attempts: [Attempt] in [

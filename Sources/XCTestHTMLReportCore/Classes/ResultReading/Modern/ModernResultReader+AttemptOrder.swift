@@ -3,7 +3,7 @@
 //  XCTestHTMLReportCore
 //
 //  Which run of the activities document each attempt of a test is, in a merged
-//  bundle (#630, #649).
+//  bundle (#630, #649, #650).
 //
 
 import Foundation
@@ -15,14 +15,15 @@ extension ModernResultReader {
     /// and sorts them by name. So the two agree if the test was repeated in one
     /// test run only. In a merged bundle a run moves only if it is certain which
     /// repetition it is. The others stay at their position, or take what is
-    /// left, in order.
+    /// left, in order. Those that cannot be what they so got are exchanged.
     func runIndices(
         of repetitions: [TestNode], in runs: [TestActivities.TestRun]
     ) -> [Int] {
         let positions = Array(repetitions.indices)
-        guard let certain = certainRepetitions(of: runs, among: repetitions) else {
+        guard let orders = attemptOrders(of: runs, among: repetitions) else {
             return positions
         }
+        let certain = orders.certain
 
         var runOfRepetition = [Int?](repeating: nil, count: repetitions.count)
         for case let (run, repetition?) in zip(runs.indices, certain) {
@@ -34,24 +35,28 @@ extension ModernResultReader {
             left.remove(index)
         }
         var rest = left.sorted().makeIterator()
-        return runOfRepetition.map { $0 ?? rest.next() ?? 0 }
+        var repetitionOfRun: [Int?] = positions
+        for (repetition, run) in runOfRepetition.enumerated() {
+            repetitionOfRun[run ?? rest.next() ?? 0] = repetition
+        }
+        let corrected = orders.correcting(repetitionOfRun)
+        return positions.sorted { corrected[$0] ?? 0 < corrected[$1] ?? 0 }
     }
 
-    /// The index of the repetition each run is, `nil` where that is not certain.
+    /// Which repetition each run can be.
     ///
     /// `AttemptOrder` finds each way in which the runs can have been sorted into
-    /// the repetitions. A run is certain if it is the same repetition in all of
-    /// them.
+    /// the repetitions.
     ///
     /// - Parameters:
     ///   - repetitions: All of one node, in the order of the document.
     ///   - mayFitRoughly: Whether to look for a way in which repetitions have
     ///     messages without a row, such as a crash, if there is no other.
     /// - Returns: `nil` if the two agree by position, or no way is found.
-    func certainRepetitions(
+    func attemptOrders(
         of runs: [TestActivities.TestRun], among repetitions: [TestNode],
         mayFitRoughly: Bool = true
-    ) -> [Int?]? {
+    ) -> AttemptOrders? {
         let numbers = repetitions.map(Self.repetitionNumber)
         guard
             repetitions.count == runs.count,
@@ -63,7 +68,7 @@ extension ModernResultReader {
         let attached = runs.map { attachedRepetitionNumber(in: $0.activities ?? []) }
         let fits = fitting(of: runs, to: repetitions)
         return (mayFitRoughly ? [false, true] : [false]).lazy.compactMap { roughly in
-            order.certainRepetitions { run, repetition in
+            order.orders { run, repetition in
                 (attached[run] == nil || attached[run] == numbers[repetition])
                     && fits(run, repetition, roughly)
             }
@@ -80,6 +85,73 @@ extension ModernResultReader {
         }
         let all = Set(activities.flatMap(numbers))
         return all.count == 1 ? all.first : nil
+    }
+}
+
+// MARK: - AttemptOrders
+
+/// Which repetitions each run of a merged bundle can be, over all the ways in
+/// which the runs can have been sorted into them.
+struct AttemptOrders {
+    /// By the index of the run.
+    let possible: [Set<Int>]
+
+    /// The repetition of each run that is the same in every way, and `nil` for
+    /// the other runs.
+    var certain: [Int?] {
+        possible.map { $0.count == 1 ? $0.first : nil }
+    }
+
+    /// `repetitions`, one for each run, where runs that cannot be theirs have
+    /// exchanged them (#650).
+    ///
+    /// A run that can be its repetition keeps it, even if no way has all of those
+    /// at once. Each of the others is wrong for certain, so this leaves no more
+    /// runs in the wrong place than there were. If they cannot all get one that
+    /// they can be, or one has none, nothing is exchanged.
+    func correcting(_ repetitions: [Int?]) -> [Int?] {
+        guard !repetitions.contains(nil) else {
+            return repetitions
+        }
+        let wrong = repetitions.indices.filter { run in
+            repetitions[run].map(possible[run].contains) == false
+        }
+        let free = Set(wrong.compactMap { repetitions[$0] })
+        var corrected = repetitions
+        wrong.forEach { corrected[$0] = nil }
+        var runOfRepetition: [Int: Int] = [:]
+        // If what a run can be is taken, the run that has it may take another.
+        // Not recursive, as a test can have thousands of attempts.
+        for start in wrong {
+            var reachedFrom: [Int: Int] = [:]
+            var queue = [start]
+            var next = 0
+            var end: Int?
+            while end == nil, next < queue.count {
+                let run = queue[next]
+                next += 1
+                for repetition in possible[run].intersection(free).sorted()
+                    where end == nil && reachedFrom[repetition] == nil
+                {
+                    reachedFrom[repetition] = run
+                    if let other = runOfRepetition[repetition] {
+                        queue.append(other)
+                    } else {
+                        end = repetition
+                    }
+                }
+            }
+            guard end != nil else {
+                return repetitions
+            }
+            // Each run on the way takes the repetition it reached.
+            while let repetition = end, let run = reachedFrom[repetition] {
+                end = corrected[run]
+                corrected[run] = repetition
+                runOfRepetition[repetition] = run
+            }
+        }
+        return corrected
     }
 }
 
@@ -150,11 +222,13 @@ private struct AttemptOrder {
         }
     }
 
-    /// The repetition of each run that is the same in every way that fits, and
-    /// `nil` for the other runs.
+    /// What the runs can be in the ways that fit.
     ///
-    /// - Returns: `nil` if no way fits, or there are too many to look at.
-    func certainRepetitions(fits: (_ run: Int, _ repetition: Int) -> Bool) -> [Int?]? {
+    /// If there are too many to look at, only the names of the runs that were not
+    /// repeated tell something: they are their positions (#651).
+    ///
+    /// - Returns: `nil` if no way fits.
+    func orders(fits: (_ run: Int, _ repetition: Int) -> Bool) -> AttemptOrders? {
         // How many of each chain can be taken before each run.
         var reachable: [Set<[Int]>] = [[chains.map { _ in 0 }]]
         var steps: [[Step]] = []
@@ -169,22 +243,24 @@ private struct AttemptOrder {
                 }
             }
             stepCount += next.count
-            guard !next.isEmpty, stepCount <= Self.maximumStepCount else {
+            guard !next.isEmpty else {
                 return nil
+            }
+            guard stepCount <= Self.maximumStepCount else {
+                return fixed.allSatisfy(fits) ? withoutSearch : nil
             }
             steps.append(next)
             reachable.append(Set(next.map(\.end)))
         }
         // Only the steps on a way to the end count.
         var ends = reachable[count]
-        var certain = [Int?](repeating: nil, count: count)
+        var possible = [Set<Int>](repeating: [], count: count)
         for run in (0 ..< count).reversed() {
             let used = steps[run].filter { ends.contains($0.end) }
-            let repetitions = Set(used.map(\.repetition))
-            certain[run] = repetitions.count == 1 ? repetitions.first : nil
+            possible[run] = Set(used.map(\.repetition))
             ends = Set(used.map(\.start))
         }
-        return certain
+        return AttemptOrders(possible: possible)
     }
 
     // MARK: Private
@@ -224,6 +300,13 @@ private struct AttemptOrder {
     /// The place of the repetition before one, in its row if the chains are the
     /// lanes, else in its lane.
     private var placeBefore: [Int: Place] = [:]
+
+    private var withoutSearch: AttemptOrders {
+        let others = Set(0 ..< count).subtracting(fixed.values)
+        return AttemptOrders(possible: (0 ..< count).map { run in
+            fixed[run].map { [$0] } ?? others
+        })
+    }
 
     /// The first of each number, the second of each, and so on. `nil` if a number
     /// is missing.
