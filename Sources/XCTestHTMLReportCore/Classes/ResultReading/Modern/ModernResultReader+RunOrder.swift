@@ -20,7 +20,7 @@ extension ModernResultReader {
     /// The list is then the closer one.
     ///
     /// In a merged bundle with repetitions neither is reliable. See
-    /// `certainRepetitions(of:among:)`.
+    /// `attemptOrders(of:among:mayFitRoughly:)`.
     static func likelyRunOrder(of repetitions: [TestNode]) -> [Int] {
         let byArgument = Dictionary(grouping: repetitions.indices) {
             duplicateNumber(of: repetitions[$0])

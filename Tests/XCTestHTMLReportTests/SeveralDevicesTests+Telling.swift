@@ -317,6 +317,52 @@ extension SeveralDevicesTests {
         }
     }
 
+    /// Both devices had the same known issues, and one of them two warnings as well.
+    /// The other's rows, all of known issues, must not make the warnings look as if
+    /// they had no rows: the result with them would then fit both devices (#645).
+    func testSeveralWarningsBesideKnownIssuesTellDevicesApart() throws {
+        for hasFailure in [true, false] {
+            func result(_ warnings: [JSON], line: Int, duration: Double) -> JSON {
+                device(
+                    "M", (hasFailure ? [message("boom", line: line)] : []) + warnings
+                        + [node("Expected Failure", "why"), node("Expected Failure", "how")],
+                    result: hasFailure ? "Failed" : "Expected Failure", duration: duration
+                )
+            }
+            let issues = [known("why", 1), known("how", 2)]
+            let failures = hasFailure ? [failure("boom", 5)] : []
+            let nodes = [
+                result(
+                    [node("Runtime Warning", "Multiple Runtime Warnings")],
+                    line: 7,
+                    duration: 1
+                ),
+                result([], line: 9, duration: 3),
+            ]
+            for nodes in [nodes, nodes.reversed()] {
+                let read = try read(
+                    [test(nodes, result: hasFailure ? "Failed" : "Expected Failure")],
+                    runs: [
+                        run("M/arm64", issues + [known("soft", 3), known("mild", 4)] + failures),
+                        run("M/x86_64", issues + failures),
+                    ],
+                    devices: mac, hasNewerSchema: true
+                )
+
+                let status = hasFailure ? "failed" : "expectedFailure"
+                XCTAssertEqual(
+                    read.rows.map { $0.components(separatedBy: ":")[0] },
+                    ["M/arm64 t() \(status) 1.0", "M/x86_64 t() \(status) 3.0"]
+                )
+                XCTAssertEqual(
+                    read.rows.map { row in [7, 9].filter { row.contains("F.swift:\($0): boom") } },
+                    hasFailure ? [[7], [9]] : [[], []]
+                )
+                XCTAssertEqual(read.faults, [])
+            }
+        }
+    }
+
     /// Both devices did the same: of each argument one attempt with two warnings,
     /// and one with a known issue as well. A result with several warnings fits
     /// both. Taking the first that fits refused a device its own node in some

@@ -166,8 +166,14 @@ merged bundles:
   one description that were repeated in parallel in a single test run.
 
 What stays open is how two repeated test runs are mixed. The texts tell it, or
-the attachments. **Do not go by the time:** the rows of a run can span more than
-its `durationInSeconds`, and merged test runs can have run at the same time.
+the attachments. Even if they do not tell all of it, they can rule out some
+attempts for a run. Exchange only the runs that are in an attempt they cannot be
+(#650): those are wrong already, so no test gets more wrong lines. Using a whole
+order that fits is no better. It also moves runs that were right by chance, and
+gave 10 tests of real merged bundles one more wrong line each.
+
+**Do not go by the time:** the rows of a run can span more than its
+`durationInSeconds`, and merged test runs can have run at the same time.
 
 **Arguments with different values can share a description** (`Codable` ones with
 the same `testDescription`). They have no `&disc=`, only another `?args=` hash.

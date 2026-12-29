@@ -265,13 +265,13 @@ extension ModernResultReader {
         let certainRunOfExecution: [Int?]
 
         /// - Parameters:
-        ///   - certain: The runs that keep the execution they have here.
+        ///   - certain: The execution of each run that keeps it.
         ///   - usual: The execution of each run otherwise. It keeps it if that is
         ///     free, and no run needs it that could have no other.
-        init(certain: [Int: Int], usual: [Int?], executionCount: Int) {
+        init(certain: [Int?], usual: [Int?], executionCount: Int) {
             executionOfRun = usual.map { _ in nil }
             runOfExecution = [Int?](repeating: nil, count: executionCount)
-            for (run, index) in certain {
+            for case let (run, index?) in zip(certain.indices, certain) {
                 executionOfRun[run] = index
                 runOfExecution[index] = run
             }
@@ -479,14 +479,13 @@ extension ModernResultReader {
             var assigned = assignment(of: own, to: executions)
             // If each run fits by what happened in it, an order in which some only
             // fit roughly is none.
-            let certain = certainExecutions(
+            if let orders = executionOrders(
                 of: indices.map { testRuns[$0] }, among: executions,
                 mayFitRoughly: assigned.contains(nil)
-            )
-            if !certain.isEmpty {
-                assigned = assignment(of: own, to: executions, known: KnownAssignment(
-                    certain: certain, usual: assigned, executionCount: executions.count
-                ))
+            ) {
+                assigned = orders.correcting(assignment(of: own, to: executions, known: .init(
+                    certain: orders.certain, usual: assigned, executionCount: executions.count
+                )))
             }
             for case let (index, own?) in zip(indices, assigned) {
                 place(index, executions[own])
@@ -514,27 +513,24 @@ extension ModernResultReader {
         }
     }
 
-    /// The executions of one argument that are certain to be one of its runs, by
-    /// the index of the run.
-    private func certainExecutions(
+    /// Which executions of one argument each of its runs can be. `nil` if nothing
+    /// is known of their order.
+    private func executionOrders(
         of runs: [TestActivities.TestRun], among executions: [Execution], mayFitRoughly: Bool
-    ) -> [Int: Int] {
+    ) -> AttemptOrders? {
         let inDocument = executions.indices.sorted {
             executions[$0].position < executions[$1].position
         }
         // Several nodes with this name each have an order of their own.
-        guard
-            inDocument.map({ executions[$0].position }) == Array(executions.indices),
-            let certain = certainRepetitions(
-                of: runs, among: inDocument.map { executions[$0].node },
-                mayFitRoughly: mayFitRoughly
-            )
-        else {
-            return [:]
+        guard inDocument.map({ executions[$0].position }) == Array(executions.indices) else {
+            return nil
         }
-        return Dictionary(uniqueKeysWithValues: zip(runs.indices, certain).compactMap { run, own in
-            own.map { (run, inDocument[$0]) }
-        })
+        let orders = attemptOrders(
+            of: runs, among: inDocument.map { executions[$0].node }, mayFitRoughly: mayFitRoughly
+        )
+        return orders.map { orders in
+            AttemptOrders(possible: orders.possible.map { Set($0.map { inDocument[$0] }) })
+        }
     }
 
     /// Places the runs of each argument whose executions are certain to be in the
