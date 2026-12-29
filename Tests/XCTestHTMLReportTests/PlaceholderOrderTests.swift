@@ -1,15 +1,14 @@
 //
 //  PlaceholderOrderTests.swift
 //
-//  Order, not escaping (#439, A3a review).
+//  Text that reads like a placeholder, not escaping (#439, A3a review; #485).
 //
 //  A separate file from `HTMLEscapingTests` because it pins a different
-//  failure: every value here is correctly escaped and still changes the markup
-//  around it. A template filled by a chain of `replacingOccurrences` fills the
-//  placeholders an earlier replacement *inserted* as readily as the ones the
-//  template author wrote, and `[[` and `]]` are ordinary characters that
-//  XML escaping has no reason to touch — so a destination named after a
-//  placeholder is a second substitution surface.
+//  failure: every value here is correctly escaped and could still change the
+//  text around it. `[[` and `]]` are ordinary characters that XML escaping has
+//  no reason to touch, so a template filled by one replacement after another
+//  would fill the placeholders an earlier value spelled. Every template is
+//  filled in one pass instead, and these tests hold that.
 //
 //  Assertions run against the whole document rather than a extracted region:
 //  the strings below are exact enough to be unique, and a document-wide count
@@ -20,16 +19,10 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class PlaceholderOrderTests: XCTestCase {
-    /// The rule the picker's two chains follow: a value is protected by going
-    /// in *after* every placeholder it could spell, never before.
-    ///
-    /// This is not reachable as XSS — every value in the chain is either an
-    /// opaque digest or escaped leaf text. What it did before the A3a review
-    /// was corrupt the reading: a destination called `[[DEVICE_IDENTIFIER]]`
-    /// rendered a 32-character digest as its own name, and one called
+    /// A destination called `[[DEVICE_IDENTIFIER]]` once rendered a
+    /// 32-character digest as its own name, and one called
     /// `[[DEVICE_OPTIONS]]` pulled the picker's whole panel of buttons into
-    /// the collapsed summary's one-line span. Both orders are the other way
-    /// round now; this is what holds them there.
+    /// the collapsed summary's one-line span.
     func testADestinationNamedAfterAPlaceholderIsNotFilledByIt() {
         let html = placeholderNamedRunHTML()
         let name = "Device [[DEVICE_IDENTIFIER]] and [[DEVICE_OPTIONS]]"
@@ -49,8 +42,8 @@ final class PlaceholderOrderTests: XCTestCase {
         )
         XCTAssertTrue(
             html.contains("Model [[DEVICE_TALLY]]"),
-            "the model is the other test-plan string in the chain, and the bar's "
-                + "own markup goes in before it"
+            "the model is the option's other test-plan string, and must not "
+                + "take in the tally"
         )
         XCTAssertEqual(
             occurrences(of: "class=\"device-option\"", in: html), 1,
@@ -59,59 +52,58 @@ final class PlaceholderOrderTests: XCTestCase {
         )
     }
 
-    /// What ordering alone cannot fix, stated as a test rather than left in a
-    /// comment.
-    ///
-    /// Two of the picker's placeholders carry test-plan text, and no order
-    /// protects both: whichever goes in first is in the string when the second
-    /// one runs. `[[CURRENT_DEVICE]]` is the one left reachable, deliberately
-    /// — it expands to a destination *label*, so a model that names it gets a
-    /// second name inside it, where the opposite order handed a destination
-    /// the picker's entire panel of buttons. Text, where the alternative was
-    /// controls.
-    ///
-    /// Closing the class outright means substituting in a single pass that
-    /// never rescans what it inserted, as `HTML.html` does. The picker still
-    /// fills its templates by a chain of replacements, so this is the
-    /// boundary, and it is asserted:
-    /// garbled text is inside it, a control is not.
-    func testTheOneReachablePlaceholderCanStillOnlyInsertText() {
-        let html = currentDeviceNamedRunHTML()
+    /// The picker's label and model can each name a placeholder that another
+    /// value fills, so no order of replacements shows both as written (#485).
+    func testAModelNamedAfterThePickersPlaceholderIsShownAsWritten() {
+        let html = report(
+            displayName: "Device [[DEVICE_MODEL]]",
+            modelName: "Model [[CURRENT_DEVICE]]"
+        )
 
-        // Scoped to the span the model lands in, not merely present somewhere in
-        // the document: this is the precondition, and a precondition that a
-        // stray copy elsewhere could satisfy is not one. It asserts the fixture
-        // arrived, deliberately not what the placeholder after it became — that
-        // is the behaviour under test, and pinning today's answer to it would
-        // make this test fail the day the seam stops rescanning what it
-        // inserted, which is the outcome it is arguing for.
-        XCTAssertTrue(
-            html.contains("<span class=\"device-option-meta\">Model Two"),
-            "the fixture's model must reach the picker's option, or nothing here "
-                + "is under test"
+        XCTAssertEqual(
+            occurrences(
+                of: "<span class=\"device-option-meta\">Model [[CURRENT_DEVICE]]</span>",
+                in: html
+            ), 1,
+            "the model must not take in the name of the current device"
+        )
+        XCTAssertEqual(
+            occurrences(
+                of: "Device [[DEVICE_MODEL]] <span class=\"device-row-os\">1.0</span></span>",
+                in: html
+            ), 2,
+            "nor the name the model, in the option and in the collapsed summary"
         )
         XCTAssertEqual(
             occurrences(of: "class=\"device-option\"", in: html), 1,
-            "the one placeholder no ordering protects must not be able to put a "
-                + "control anywhere in the picker"
+            "one run is one option"
         )
         XCTAssertEqual(
             occurrences(of: "id=\"device-picker-current\"", in: html), 1,
-            "nor a second collapsed summary"
+            "and there is one collapsed summary"
         )
     }
 
-    /// The per-view templates are *closed*, not merely ordered (#439, A3b).
-    ///
-    /// `Run` fills two templates from two lists rather than one dictionary, and
-    /// each list holds only what its own template needs — so the one value in
-    /// each that a test author controls goes in last, with nothing after it to
-    /// fill. That is stronger than ordering: a test named after the log's
-    /// placeholder is not merely filled late, it is unfillable, because the
-    /// Tests list has no such entry at all.
-    ///
-    /// Both directions, because the hazard is symmetric and a dictionary in
-    /// hash order could have substituted either value into the other.
+    /// The list of failures shows a test, its message and its suite, and each
+    /// can name the placeholder of another or of the card around them (#485).
+    func testAFailureNamedAfterAPlaceholderIsListedAsWritten() {
+        let name = "test [[MESSAGE]] [[SUITE_NAME]] [[FAILURES_LABEL]]"
+        let message = "message [[TEST_NAME]] [[SUITE_NAME]] [[FAILURES_LABEL]]"
+        let suite = "Suite [[TEST_NAME]] [[MESSAGE]] [[FAILURES_LABEL]]"
+        let html = failingReport(testName: name, message: message, suiteName: suite)
+
+        for expected in [
+            "\">\(name)</button>",
+            "<span class=\"digest-message\">\(message)</span>",
+            "<span class=\"digest-suite\">\(suite)</span>",
+            "<span class=\"summary-meta\">1 failure</span>",
+        ] {
+            XCTAssertEqual(occurrences(of: expected, in: html), 1, expected)
+        }
+    }
+
+    /// The Tests view and the Logs view are filled apart (#439, A3b), so
+    /// neither a test's name nor a log line can take in the other view.
     func testATestNamedAfterTheLogsPlaceholderIsNotFilledByIt() {
         let html = report(
             testName: "test[[LOG_TEXT]]()",
@@ -214,6 +206,43 @@ final class PlaceholderOrderTests: XCTestCase {
         ).generatedHtmlReport()
     }
 
+    /// A run holding one failed test.
+    private func failingReport(testName: String, message: String, suiteName: String) -> String {
+        let failure = ParsedActivity(
+            title: message, isFailure: true, start: nil, attachments: [], subActivities: []
+        )
+        let run = ParsedRun(
+            destination: SyntheticResult.parsedRun.destination,
+            logReference: SyntheticResult.logReference,
+            testables: [ParsedTestable(
+                targetName: "SyntheticTests",
+                groups: [ParsedGroup(
+                    name: suiteName,
+                    identifier: "SyntheticSuite",
+                    duration: 1,
+                    children: [.testCase(ParsedTestCase(
+                        name: testName,
+                        // The list of failures reads the suite from here.
+                        identifier: "\(suiteName)/testOrdinary()",
+                        arguments: [],
+                        executionCount: 1,
+                        iterations: [SyntheticResult.iteration(
+                            number: nil, status: .failed, activities: [failure]
+                        )]
+                    ))]
+                )]
+            )]
+        )
+        return Summary(
+            parsedRuns: [run],
+            payloads: SyntheticResult.payloads,
+            renderingMode: .linking,
+            downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5,
+            bundleNames: ["Synthetic"]
+        ).generatedHtmlReport()
+    }
+
     /// A run holding one named test and one crafted log.
     private func report(testName: String, log: String) -> String {
         let logReference = "crafted-log"
@@ -256,11 +285,6 @@ final class PlaceholderOrderTests: XCTestCase {
             displayName: "Device [[DEVICE_IDENTIFIER]] and [[DEVICE_OPTIONS]]",
             modelName: "Model [[DEVICE_TALLY]]"
         )
-    }
-
-    /// A run whose model names the one placeholder that is still reachable.
-    private func currentDeviceNamedRunHTML() -> String {
-        report(displayName: "Device Two", modelName: "Model Two [[CURRENT_DEVICE]]")
     }
 
     private func report(displayName: String, modelName: String) -> String {
