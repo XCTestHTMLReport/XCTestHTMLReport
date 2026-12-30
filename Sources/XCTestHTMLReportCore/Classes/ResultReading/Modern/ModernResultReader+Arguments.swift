@@ -572,8 +572,11 @@ extension ModernResultReader {
         }, of: runs)
     }
 
-    /// The executions of one argument without each warning that none of its runs
-    /// has a row of.
+    /// The executions of one argument with their warnings as the rows have them, and
+    /// without each that none of its runs has a row of.
+    ///
+    /// The tool of Xcode 26 opens a warning with its location, but not its row. That
+    /// of 27.1 does so with neither, but the text of a warning can look like it.
     private static func droppingWarningsWithoutRow(
         _ executions: [Execution], of runs: [Run]
     ) -> [Execution] {
@@ -583,7 +586,9 @@ extension ModernResultReader {
         }
         return executions.map { execution in
             var execution = execution
-            execution.warnings.removeAll { !rows.contains($0) }
+            execution.warnings = execution.warnings.compactMap { warning in
+                [warning, removingLocation(warning)].first(where: rows.contains)
+            }
             return execution
         }
     }
@@ -676,12 +681,14 @@ extension ModernResultReader {
             return removing(withoutReason, from: knownIssues)
                 .flatMap { removing($0, from: named) }?.count
         }
-        let namedCount = knownIssues.count - unnamedCount
+        // The tool of Xcode 26 gives a known issue without a reason only a row, no
+        // message.
+        let namedCount = max(0, knownIssues.count - unnamedCount)
         var unclaimed = named
         for text in knownIssues {
             unclaimed.firstIndex(of: text).map { _ = unclaimed.remove(at: $0) }
         }
-        guard namedCount >= 0, named.count - unclaimed.count >= namedCount else {
+        guard named.count - unclaimed.count >= namedCount else {
             return nil
         }
         return named.count - namedCount
@@ -703,8 +710,8 @@ extension ModernResultReader {
         return texts
     }
 
-    /// A failure message without the `File.swift:12: ` it opens with.
-    private static func removingLocation(_ message: String) -> String {
+    /// A failure message or warning without the `File.swift:12: ` it opens with.
+    static func removingLocation(_ message: String) -> String {
         message.replacingOccurrences(
             of: #"^[^:\n]+\.\w+:\d+: "#, with: "", options: .regularExpression
         )

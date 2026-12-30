@@ -45,6 +45,7 @@ let package = Package(
                 // three healthy bundles.
                 .process("Resources/CrashResults.xcresult"),
                 .process("Resources/differential-allowlist.json"),
+                .process("Resources/xcode-26.6-documents.json"),
             ]
         ),
     ]

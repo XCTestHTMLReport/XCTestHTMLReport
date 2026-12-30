@@ -74,6 +74,18 @@ them a rescued test counts as failed, but no failure is hidden.
   `Multiple Runtime Warnings`, without their texts. That is taken for Swift
   Testing warnings, so several runtime issues in each repeated pass still hide a
   relaunch.
+- **Known limit: with Xcode 26, a test that was rescued in both of two merged runs
+  can count as failed** (#701). It repeats Swift Testing tests that passed also
+  without a relaunch, and those look like one. Ignoring them hid real failures:
+  `F P P` with `F F`, where the second run failed, has the attempts of `F P` with
+  `F F P`, where both were rescued.
+- **Do not take from the action log that there was no relaunch** (#701). It has one
+  section `Test target <name>` for each launch, but an interrupted run (`SIGINT`)
+  often has no log, and `xcresulttool merge` drops it without a trace. The bundle
+  need not have a system failure either. Counting first attempts against the
+  actions does not help: a third run that launched the target without the test
+  fills the gap. So a real failure was shown as rescued, with exit code 0, in
+  merges of 26.6 and of 27.1.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
