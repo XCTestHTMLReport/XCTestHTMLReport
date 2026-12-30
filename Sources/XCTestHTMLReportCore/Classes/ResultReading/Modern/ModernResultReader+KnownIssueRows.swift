@@ -194,9 +194,16 @@ extension ModernResultReader {
         of named: [ActivityNode], among texts: [String], isEachExplained: Bool,
         isCertain: (ActivityNode) -> Bool, using evidence: KnownIssueEvidence
     ) -> [String] {
-        named
+        // Another row with the text of these messages is of something else.
+        let accounted = Dictionary(grouping: named.filter(isCertain)) {
+            text(of: $0, among: texts) ?? ""
+        }.filter { text, rows in rows.count >= texts.filter { $0 == text }.count }
+        return named
             .filter {
-                isCertain($0) || (evidence != .rows && (hasFrame($0) || isEachExplained))
+                isCertain($0) || (
+                    evidence != .rows && (hasFrame($0) || isEachExplained)
+                        && accounted[text(of: $0, among: texts) ?? ""] == nil
+                )
             }
             .map {
                 (start: $0.startTime, text: isCertain($0) ? $0.title : text(of: $0, among: texts))

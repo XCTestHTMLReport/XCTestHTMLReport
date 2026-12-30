@@ -135,6 +135,22 @@ final class ExpectedFailureReasonTests: XCTestCase {
         XCTAssertEqual(beside.expectedFailureReasons, ["one\ntwo"])
     }
 
+    /// The row of the issue accounts for the message, so the step has no part in it.
+    func testAStepNamedLikeTheFirstLineGivesNoSecondReason() throws {
+        let row = known("one\ntwo", 1)
+        let attachments: JSON = ["attachments": [["name": "a.txt"]]]
+        for row in [row, row.merging(attachments) { $1 }] {
+            for step in [step("one", 2), step("one", 2).merging(attachments) { $1 }] {
+                let iteration = try read([message("one")], [row, step])
+                XCTAssertEqual(iteration.expectedFailureReasons, ["one\ntwo"])
+                XCTAssertEqual(iteration.steps.last?.title, "one")
+            }
+        }
+        // With a second message, the other row may be that of an issue.
+        let two = try read([message("one"), message("one")], [row, step("one", 2), step("one", 3)])
+        XCTAssertEqual(two.expectedFailureReasons, ["one\ntwo", "one"])
+    }
+
     /// A step has no frame, and with 27.1 a type (#574).
     func testAStepWithTheSameTitleStays() throws {
         for title in ["why", "Expected failure"] {
