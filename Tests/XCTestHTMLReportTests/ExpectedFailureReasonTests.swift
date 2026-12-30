@@ -363,7 +363,7 @@ final class ExpectedFailureReasonTests: XCTestCase {
         let json = try JSONSerialization.jsonObject(
             with: Data(summary(iterations).generatedJsonReport().utf8)
         )
-        XCTAssertEqual((json as? JSON)?["schemaVersion"] as? String, "1.1.0")
+        XCTAssertEqual((json as? JSON)?["schemaVersion"] as? String, "2.0.0")
         let written = Self.iterations(in: json).map(\.iteration)
         XCTAssertEqual(
             written.map { $0["expectedFailureReasons"] as? [String] }, [["why", "how"], []]

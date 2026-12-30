@@ -243,10 +243,10 @@ class ExtractTests(unittest.TestCase):
         })
 
     def test_schema_json_uses_the_tests_own_status(self):
-        # Since schema 1.1.0. The attempts differ, which alone reads as mixed,
+        # Since schema 2.0.0. The attempts differ, which alone reads as mixed,
         # but nothing was retried, so the test failed.
         report = copy.deepcopy(REPORT_JSON)
-        report["schemaVersion"] = "1.1.0"
+        report["schemaVersion"] = "2.0.0"
         cases = report["runs"][0]["testables"][0]["groups"][0]["children"]
         cases[0]["status"], cases[1]["status"] = "passed", "failed"
         self.add_cell("HEAD", "TestResults", report=report)
@@ -254,6 +254,33 @@ class ExtractTests(unittest.TestCase):
         doc = self.cell_doc("HEAD", "TestResults")
         self.assertEqual([t["status"] for t in doc["tests"]],
                          ["passed", "failed"])
+
+    def test_schema_1_and_2_are_read_side_by_side(self):
+        # In 2.0.0 a test outside any suite is right under its target, a
+        # target can have no groups, and attempts can share a number.
+        report = copy.deepcopy(REPORT_JSON)
+        report["schemaVersion"] = "2.0.0"
+        testables = report["runs"][0]["testables"]
+        cases = testables[0]["groups"][0]["children"]
+        for case in cases:
+            case["status"] = "passed"
+            for iteration in case["iterations"]:
+                iteration["expectedFailureReasons"] = []
+        outside = copy.deepcopy(cases[0])
+        outside["name"] = outside["identifier"] = "outside()"
+        outside["iterations"] *= 2
+        testables[0]["groups"].insert(0, outside)
+        testables.append({"targetName": "EmptyTests", "groups": []})
+        self.add_cell("4.0.1", "TestResults", report=REPORT_JSON)
+        self.add_cell("HEAD", "TestResults", report=report)
+        result = self.run_extract()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({c["source"] for c in self.index()}, {"json"})
+        old, new = ({t["id"] for t in self.cell_doc(tool, "TestResults")["tests"]}
+                    for tool in ("4.0.1", "HEAD"))
+        self.assertEqual(len(old), 2)
+        self.assertEqual(new - old, {"SampleAppUITests/outside()"})
+        self.assertLessEqual(old, new)
 
     def test_junit_tests_get_their_target_from_the_legacy_graph(self):
         # The graph lists KitTests last and the JUnit lists it first: the old

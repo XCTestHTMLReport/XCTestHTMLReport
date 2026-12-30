@@ -164,7 +164,7 @@ def read_schema_json(doc):
                             iteration["activities"])
                         failures.extend(
                             _failure_titles(iteration["activities"]))
-                    # Since schema 1.1.0 a test has its own outcome, which its
+                    # Since schema 2.0.0 a test has its own outcome, which its
                     # attempts alone do not determine (docs/json-schema.md).
                     if case.get("status") is not None:
                         statuses = [case["status"]]

@@ -69,7 +69,7 @@ final class JsonReportTests: XCTestCase {
     func testEmitsOurSchemaNotTheLegacyObjectGraph() throws {
         let object = try document("SanityResults", .fromEnvironment())
         XCTAssertNotNil(object["runs"])
-        XCTAssertEqual(object["schemaVersion"] as? String, "1.1.0")
+        XCTAssertEqual(object["schemaVersion"] as? String, "2.0.0")
         XCTAssertEqual(
             Set(object.keys), ["schemaVersion", "runs"],
             "The top level carries exactly the two documented keys"
