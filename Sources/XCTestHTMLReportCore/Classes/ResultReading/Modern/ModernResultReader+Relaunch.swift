@@ -57,14 +57,20 @@ extension ModernResultReader {
 
     /// Whether all actions of the log ran the test plan of the document, which has
     /// only one also if the bundle was merged from runs of several.
+    ///
+    /// The document names a scheme without a test plan as the plan. In the log of such a
+    /// scheme the targets are directly under the action, which names it (#709).
     static func isOfOnePlan(_ tests: TestResultsTests, _ actions: [LogSection]) -> Bool {
         guard let plan = tests.testNodes?.first?.name, tests.testNodes?.count == 1 else {
             return false
         }
         return actions.allSatisfy { action in
             let configurations = action.configurations
-            return !configurations.isEmpty
-                && configurations.allSatisfy { $0.subtitle == "Test plan \(plan)" }
+            guard !configurations.isEmpty else {
+                return action.title == "Test \(plan)"
+                    && action.subsections?.contains(where: \.isTestTarget) == true
+            }
+            return configurations.allSatisfy { $0.subtitle == "Test plan \(plan)" }
         }
     }
 }
@@ -78,12 +84,14 @@ private struct LoggedAttempts {
     init(_ actions: [LogSection]) {
         for (index, action) in actions.enumerated() {
             let devices = Set(action.launches.map(\.deviceIdentifier))
-            for group in action.configurations {
+            // Without a test plan, the targets are directly under the action.
+            let configurations = action.configurations
+            for group in configurations.isEmpty ? [action] : configurations {
                 // One section for each launch by `-test-repetition-relaunch-enabled
                 // YES`. A restart after a crash adds none.
-                let launches = Dictionary(grouping: group.sections {
-                    $0.title?.hasPrefix("Test target ") == true
-                }) { $0.title ?? "" }
+                let launches = Dictionary(grouping: group.sections(where: \.isTestTarget)) {
+                    $0.title ?? ""
+                }
                 for (target, sections) in launches {
                     let attempts = sections.flatMap { $0.sections { $0.testIdentifier != nil } }
                     for (test, attempts) in Dictionary(grouping: attempts, by: \.testIdentifier) {
@@ -147,7 +155,7 @@ private struct LoggedAttempts {
     private struct Entry {
         let action: Int
         let devices: Set<String?>
-        /// The title of the section, `Testing <name>`.
+        /// The title of the section, `Testing <name>`, or that of the action.
         let configuration: String
         /// How often the action launched the target in this configuration.
         let launches: Int
@@ -183,6 +191,11 @@ private extension LogSection {
     /// The sections of the configurations in an action.
     var configurations: [LogSection] {
         sections { $0.title?.hasPrefix("Testing ") == true }
+    }
+
+    /// Whether this is the section of one launch of a test target.
+    var isTestTarget: Bool {
+        title?.hasPrefix("Test target ") == true
     }
 
     /// The test this section is one attempt of, as `nodeIdentifier` writes it.
