@@ -1,0 +1,60 @@
+# Decides, on a Linux runner, whether a run needs its Mac jobs. Shared by
+# test.yml, ci.yml and visual.yml.
+#
+#   pull_request -- not when only documentation changed and the base is `main`
+#                   (scripts/mac_jobs_needed.py says what counts, and why).
+#   schedule     -- not when the same workflow already passed on this commit in
+#                   an earlier scheduled run, on a Mac. One that failed, got no
+#                   Mac or found no preview image does not count, so the next
+#                   day tries again.
+#   the rest     -- always. A merge that changes only documentation too: it can
+#                   replace the waiting run of a merge that changed code, and is
+#                   then the only one to test it.
+#
+# Callers must run the jobs unless `needed` is exactly 'false', so that an
+# error in here runs too much and never too little.
+name: Decide whether the Mac jobs are needed
+description: Say whether this run needs its Mac jobs (check out with fetch-depth 2 first)
+inputs:
+  token:
+    description: Token that can read the workflow runs of this repository
+    required: true
+outputs:
+  needed:
+    description: "'false' when the Mac jobs can be left out"
+    value: ${{ steps.decide.outputs.needed }}
+runs:
+  using: composite
+  steps:
+    - name: Decide
+      id: decide
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        needed='needed=true'
+        case "$GITHUB_EVENT_NAME" in
+        pull_request)
+          needed="$(python3 scripts/mac_jobs_needed.py)"
+          ;;
+        schedule)
+          # owner/repo/.github/workflows/test.yml@refs/heads/main -> test.yml
+          file="${GITHUB_WORKFLOW_REF%@*}"
+          # Oldest first: the runs after the one that passed were skipped.
+          passed="$(gh api -X GET \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/${file##*/}/runs" \
+            -f event=schedule -f status=success -f head_sha="$GITHUB_SHA" -f per_page=100 \
+            --jq '.workflow_runs | reverse | .[].id' || true)"
+          for run in $passed; do
+            macs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/jobs" --jq '
+              [.jobs[] | select(.conclusion == "success" and all(.labels[]; startswith("ubuntu") | not))]
+              | length' || true)"
+            if [[ "$macs" =~ ^[1-9][0-9]*$ ]]; then
+              needed='needed=false'
+              break
+            fi
+          done
+          ;;
+        esac
+        echo "$needed" >> "$GITHUB_OUTPUT"
+        echo "Mac jobs: \`${needed}\`." >> "$GITHUB_STEP_SUMMARY"
