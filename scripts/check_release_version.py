@@ -16,8 +16,8 @@ so it answers the same question about the commit you are about to tag.
 A candidate tag (vX.Y.Z-<pre-release>) is not held to this. Its source builds
 are opt-in, and asking for a version-only pull request before every candidate
 buys little; the workflow's stamp covers its binary. The file must still hold
-the one line in its usual shape, because Homebrew's formula rewrites it with
-`inreplace` matching /let version = ".*"/.
+the one line in its usual shape, because this check and cut_release.py read the
+version from it.
 
 Usage: check_release_version.py <tag> [version-file]
        (the file defaults to Sources/XCTestHTMLReport/Version.swift)
@@ -37,7 +37,7 @@ _CORE = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 _IDENT = r"(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 STABLE_TAG = re.compile(rf"^v({_CORE})$")
 CANDIDATE_TAG = re.compile(rf"^v{_CORE}-{_IDENT}(\.{_IDENT})*$")
-# The shape Homebrew's inreplace depends on, anchored to a whole line.
+# The one line Version.swift holds, anchored to a whole line.
 VERSION_LINE = re.compile(r'^let version = "(.*)"$', re.MULTILINE)
 
 

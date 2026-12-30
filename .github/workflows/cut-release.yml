@@ -136,8 +136,8 @@ jobs:
         else
           echo "needs_pr=true" >> "$GITHUB_OUTPUT"
         fi
-        # The line's shape is load-bearing: Homebrew's formula rewrites it
-        # with an inreplace matching /let version = ".*"/.
+        # The line's shape is load-bearing: check_release_version.py and
+        # cut_release.py read the version from it.
         printf 'let version = "%s"\n' "$VERSION" > "$FILE"
         git diff
         python3 scripts/check_release_version.py "$TAG"
