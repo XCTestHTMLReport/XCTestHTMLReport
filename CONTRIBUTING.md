@@ -132,8 +132,8 @@ a green run of all of it locally means a green run on your pull request.
 
 GitHub has few Macs, so not every job runs every time:
 
-- A pull request that changes only documentation starts no Mac job. Its checks
-  still report. `scripts/mac_jobs_needed.py` says what counts as documentation.
+- A pull request into `main` that changes only documentation starts no Mac job.
+  Its checks still report. `scripts/mac_jobs_needed.py` says what counts as documentation.
 - The tests on the newest Xcode image and the build with the older Xcode run on
   `main` once a day if it changed. For a change that depends on the Xcode, start
   them by hand: `gh workflow run test.yml --ref <branch>`, and `ci.yml`.

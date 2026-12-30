@@ -8,6 +8,12 @@ no changed file at all, or a git error.
 Run it on the merge commit that GitHub checks out for a pull request, with its
 parents (`fetch-depth: 2`). The first parent is the base branch.
 
+Only a pull request into `main` can do without the jobs (GITHUB_BASE_REF, which
+GitHub sets). Changing the base starts no run and keeps the results. So one that
+was only documentation next to a feature branch could be pointed at `main`, with
+the code of that branch in it and its checks passed. From `main` to another base
+and back is safe: what counted was the comparison with `main`, or a full run.
+
 Documentation is `docs/`, `site/` and every `.md` file, except in the folders
 below. The checks that do read documentation are in lint.yml, which has no Mac
 job and always runs. Before a Mac job or a Swift test starts to read one of
@@ -16,6 +22,7 @@ these files, take that file out of the exception here.
 Usage: mac_jobs_needed.py [repo-root]   (defaults to the current directory)
 """
 
+import os
 import subprocess
 import sys
 
@@ -47,6 +54,11 @@ def changed_files(root):
 
 def main(argv):
     root = argv[1] if len(argv) > 1 else "."
+    base = os.environ.get("GITHUB_BASE_REF", "")
+    if base != "main":
+        print(f"The Mac jobs run: the base branch is {ascii(base)}, not main", file=sys.stderr)
+        print("needed=true")
+        return 0
     try:
         files = changed_files(root)
     except (OSError, subprocess.CalledProcessError) as error:

@@ -17,6 +17,12 @@ together, and a commit whose run was dropped never gets a verdict of its own.
 A run counts as started, not pending, as soon as one of its jobs is queued. So a
 run that waits for a Mac is not replaced; only the one behind it is.
 
+**On `main`, re-run only the newest commit.** A re-run is still a `push`, so in the
+shared group the re-run of an old commit becomes the pending run and replaces the
+one of the newest. The group therefore leaves out runs with a `github.run_attempt`
+above 1. Nobody has seen that work yet: GitHub does not document whether a re-run
+chooses its group again. If it does not, a re-run joins the shared group as before.
+
 **A replaced run must not be the only one to test something.** That is why a
 merge that changes only documentation still runs every job on `main`: it may
 have replaced the run of a merge that changed code.

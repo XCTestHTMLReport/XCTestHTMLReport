@@ -18,17 +18,19 @@ permissions:
 # cancel it rather than let it hold a runner to the end. Pushes to `main` share
 # a group too, but never cancel a run that has started: GitHub keeps one pending
 # run per group, so a newer merge replaces the one still waiting and is tested
-# in its place. A manual or scheduled run has a group of its own.
+# in its place. A manual or scheduled run has a group of its own, and so has a
+# re-run: it would replace the waiting run of a newer commit. GitHub does not say
+# that a re-run chooses its group again, so on `main` re-run only the newest commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && !(github.run_attempt > 1) && 'main') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides which legs run, on a free ubuntu runner in ~10s:
   #
   #   pull_request, push -- the two `macos-latest` legs, which are required
-  #                         checks; none if a pull request changes only
-  #                         documentation
+  #                         checks; none if a pull request into `main` changes
+  #                         only documentation
   #   schedule           -- the two Xcode preview legs
   #   workflow_dispatch  -- all four
   #

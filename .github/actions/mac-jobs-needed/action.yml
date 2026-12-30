@@ -1,8 +1,8 @@
 # Decides, on a Linux runner, whether a run needs its Mac jobs. Shared by
 # test.yml, ci.yml and visual.yml.
 #
-#   pull_request -- not when only documentation changed
-#                   (scripts/mac_jobs_needed.py says what counts).
+#   pull_request -- not when only documentation changed and the base is `main`
+#                   (scripts/mac_jobs_needed.py says what counts, and why).
 #   schedule     -- not when the same workflow already passed on this commit in
 #                   an earlier scheduled run, on a Mac. One that failed, got no
 #                   Mac or found no preview image does not count, so the next

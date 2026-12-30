@@ -24,6 +24,7 @@ class MacJobsNeededTests(unittest.TestCase):
         # Not the GIT_DIR of a hook, nor the settings of whoever runs this.
         self.environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        self.environment["GITHUB_BASE_REF"] = "main"
         self.git("init", "-q", "-b", "main")
         self.commit({"Sources/a.swift": "let a = 1\nlet b = 2\nlet c = 3\n", "README.md": "one\n"})
         self.git("switch", "-q", "-c", "change")
@@ -108,6 +109,30 @@ class MacJobsNeededTests(unittest.TestCase):
         self.commit({"Sources/b.swift": "let b = 1\n"})
         self.git("switch", "-q", "change")
         self.assertNeeded(False, "README.md")
+
+    def test_base_is_not_main(self):
+        self.commit({"docs/a.md": "new\n"})
+        self.merge()
+        for base in ("feature", "refs/heads/main", "main-2", ""):
+            with self.subTest(base=base):
+                self.environment["GITHUB_BASE_REF"] = base
+                self.assertEqual(self.answer(), "needed=true\n")
+        del self.environment["GITHUB_BASE_REF"]
+        self.assertEqual(self.answer(), "needed=true\n")
+
+    def test_base_changed_to_main_later(self):
+        """The same head, first compared with a feature branch that has code."""
+        self.git("branch", "-m", "change", "parent")
+        self.commit({"Sources/a.swift": "let a = 2\n"})
+        self.git("switch", "-q", "-c", "change")
+        self.commit({"docs/a.md": "new\n"})
+        self.git("switch", "-q", "parent")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "change")
+        self.environment["GITHUB_BASE_REF"] = "parent"
+        self.assertEqual(self.answer(), "needed=true\n")
+        self.merge()
+        self.environment["GITHUB_BASE_REF"] = "main"
+        self.assertEqual(self.answer(), "needed=true\n")
 
     def test_not_a_merge_commit(self):
         self.commit({"README.md": "two\n"})
