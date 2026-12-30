@@ -19,7 +19,9 @@ extension ModernResultReader {
     /// Both count a test once per plan, however many repetitions, arguments,
     /// devices or configurations it ran with. The tree is therefore counted as
     /// it is, not as the walk visits it, which is once per device.
-    func recordMissingTests(from tests: TestResultsTests) {
+    ///
+    /// - Returns: Whether the document surely lists all tests.
+    func recordMissingTests(from tests: TestResultsTests) -> Bool {
         var total: Int?
         do {
             total = try client.json(
@@ -35,11 +37,11 @@ extension ModernResultReader {
             faultCollector.record(
                 .missingTests, "Can't tell whether \(client.bundleDescription) has more tests"
             )
-            return
+            return false
         }
         let listed = (tests.testNodes ?? []).reduce(0) { $0 + Self.testCaseCount(in: $1) }
         guard listed < total else {
-            return
+            return true
         }
         faultCollector.record(
             .missingTests,
@@ -48,6 +50,7 @@ extension ModernResultReader {
                 + "merged from several. While Xcode still has the legacy commands, "
                 + "--result-reader legacy shows them all"
         )
+        return false
     }
 
     private static func testCaseCount(in node: TestNode) -> Int {

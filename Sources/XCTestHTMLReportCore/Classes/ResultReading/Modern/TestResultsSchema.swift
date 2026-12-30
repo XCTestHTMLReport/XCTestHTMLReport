@@ -237,6 +237,8 @@ struct LogSection: Decodable {
     let subsections: [LogSection]?
     let commandInvocationDetails: CommandInvocation?
     let testDetails: TestDetails?
+    /// `Test plan <name>` on the section of a configuration.
+    let subtitle: String?
 
     /// The launches of test targets in this section, at any depth.
     var launches: [TestLaunch] {

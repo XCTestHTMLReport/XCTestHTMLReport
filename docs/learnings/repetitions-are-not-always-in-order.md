@@ -86,10 +86,17 @@ them a rescued test counts as failed, but no failure is hidden.
   The bundle need not have a system failure either. Counting launches is not
   enough: a third run that launched the target without the test fills the gap, and
   a real failure was shown as rescued, with exit code 0. So the log has to have
-  each attempt of the test, with its result, and only from actions that launched
-  the target once. Then repeated Swift Testing tests do not count against that
-  XCTest. The `result` of a section is no help, it always says succeeded: the
+  each attempt of the test, with its number and result, and only from actions that
+  launched the target once. Then repeated Swift Testing tests do not count against
+  that XCTest. The `result` of a section is no help, it always says succeeded: the
   `summary` tells, and after a crash there is none.
+- **The log can also have attempts that the tests document lacks**, and they fill
+  the gap just as well. In a merge of runs of several test plans the document has
+  only one plan (#609), but the log has all: the `subtitle` of a section
+  `Testing <configuration>` is `Test plan <name>`. So the log is not used at all
+  if tests are missing from the document or a section names another plan. Runs of
+  another scheme or project with the same names of plan and target are no such
+  case, as a merge lists their attempts under the same tests.
 - **Known limit: with Xcode 26, a Swift Testing test that was rescued in both of two
   merged runs can count as failed.** They still count for each other, as such a test
   can really be repeated after a pass without a relaunch: `F P P` with `F F` occurs.

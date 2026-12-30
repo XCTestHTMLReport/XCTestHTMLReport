@@ -110,7 +110,7 @@ struct ModernResultReader: ResultReader {
                 return nil
             }
 
-            recordMissingTests(from: tests)
+            let isComplete = recordMissingTests(from: tests)
             recordUnknownResults(in: tests)
             let actions = readActionLog()
             recordMacCatalystBesideMacOS(in: actions, on: devices)
@@ -134,7 +134,8 @@ struct ModernResultReader: ResultReader {
                 readIsolated(node, testID: Self.testID(of: node, sharedIdentifiers: shared))
             }
             let relaunched = Self.relaunchedConfigurations(
-                of: read.map(\.0), nodes: visited, in: unread, actions: actions
+                of: read.map(\.0), nodes: visited, in: unread,
+                actions: isComplete && Self.isOfOnePlan(tests, actions) ? actions : []
             )
             var cursor = zip(read, relaunched).makeIterator()
             let macPlatforms = Self.macPlatforms(in: actions)

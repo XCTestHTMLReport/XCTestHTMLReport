@@ -15,6 +15,9 @@ extension ModernResultReader {
     /// (#701). So their repeated passes do not tell for an XCTest if the log accounts
     /// for each attempt of that test without a relaunch. Whatever is uncertain counts
     /// as a relaunch: a rescued test is then called failed, but no failure is hidden.
+    ///
+    /// - Parameter actions: None if the log can have attempts that the tests document
+    ///   lacks. They could stand in for those of a run without a log.
     static func relaunchedConfigurations(
         of testCases: [ParsedTestCase?], nodes: [TestNode], in runs: [ParsedRun],
         actions: [LogSection]
@@ -51,6 +54,19 @@ extension ModernResultReader {
             }
         }
     }
+
+    /// Whether all actions of the log ran the test plan of the document, which has
+    /// only one also if the bundle was merged from runs of several.
+    static func isOfOnePlan(_ tests: TestResultsTests, _ actions: [LogSection]) -> Bool {
+        guard let plan = tests.testNodes?.first?.name, tests.testNodes?.count == 1 else {
+            return false
+        }
+        return actions.allSatisfy { action in
+            let configurations = action.configurations
+            return !configurations.isEmpty
+                && configurations.allSatisfy { $0.subtitle == "Test plan \(plan)" }
+        }
+    }
 }
 
 // MARK: - LoggedAttempts
@@ -62,7 +78,7 @@ private struct LoggedAttempts {
     init(_ actions: [LogSection]) {
         for (index, action) in actions.enumerated() {
             let devices = Set(action.launches.map(\.deviceIdentifier))
-            for group in action.sections(where: { $0.title?.hasPrefix("Testing ") == true }) {
+            for group in action.configurations {
                 // One section for each launch by `-test-repetition-relaunch-enabled
                 // YES`. A restart after a crash adds none.
                 let launches = Dictionary(grouping: group.sections {
@@ -110,12 +126,19 @@ private struct LoggedAttempts {
             else {
                 return false
             }
-            let attempts = entries.flatMap(\.attempts)
-            let firstAttempts = iterations.filter { ($0.iterationNumber ?? 1) <= 1 }
-            return firstAttempts.count <= entries.count
-                && iterations.count == attempts.count
-                && iterations.filter { $0.status == .failed }.count
-                == attempts.filter(\.isLoggedFailure).count
+            // Without a relaunch, an XCTest is only repeated after a failure.
+            let failures = entries.map { $0.attempts.map(\.isLoggedFailure) }
+            guard failures.allSatisfy({ !$0.dropLast().contains(false) }) else {
+                return false
+            }
+            // By number too, so there is one entry for each first attempt.
+            let logged = failures.flatMap { $0.enumerated().map { Attempt($0 + 1, $1) } }
+            let listed = iterations.map { Attempt(
+                max($0.iterationNumber ?? 1, 1),
+                $0.status == .failed
+            ) }
+            return Dictionary(grouping: logged) { $0 }.mapValues(\.count)
+                == Dictionary(grouping: listed) { $0 }.mapValues(\.count)
         }
     }
 
@@ -131,6 +154,20 @@ private struct LoggedAttempts {
         let attempts: [LogSection]
     }
 
+    private struct Attempt: Hashable {
+        // MARK: Lifecycle
+
+        init(_ number: Int, _ isFailure: Bool) {
+            self.number = number
+            self.isFailure = isFailure
+        }
+
+        // MARK: Internal
+
+        let number: Int
+        let isFailure: Bool
+    }
+
     /// By the title of the section of the target, and the identifier of the test.
     private var entries: [[String]: [Entry]] = [:]
 }
@@ -143,6 +180,11 @@ private extension TestNode {
 }
 
 private extension LogSection {
+    /// The sections of the configurations in an action.
+    var configurations: [LogSection] {
+        sections { $0.title?.hasPrefix("Testing ") == true }
+    }
+
     /// The test this section is one attempt of, as `nodeIdentifier` writes it.
     var testIdentifier: String? {
         guard
