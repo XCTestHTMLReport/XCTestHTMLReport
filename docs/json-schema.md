@@ -228,13 +228,26 @@ It need not be empty where `status` is something else. An attempt that also real
 failed is `"failed"`, and a test with arguments can be `"passed"` although one
 of them met a known issue.
 
-A known issue is no failure and no step, so `activities` has no row for it. There
-is one exception. With Xcode 26.6 and the modern reader, nothing says for certain
-which messages of an attempt that also really failed are of known issues. Such a
-message is then a row with `isFailure` `true` in `activities`, as well as a reason.
+A known issue is no failure and no step, so `activities` has no row for it. On the
+modern reader there are exceptions, because the format does not always say what a
+row or a message is:
 
-If an attachment of a known issue is in the bundle's export, its row stays in
-`activities` on the modern reader, because the attachment would be lost without it.
+- **With Xcode 26.6, in an attempt that also really failed**, the message of a
+  known issue with a reason is a row with `isFailure` `true`, as well as a reason.
+  If a warning has the same text, it is only that row and no reason.
+- **A row that holds an attachment** stays if the attachment was exported or is
+  missing, because nothing would show it otherwise.
+- **A warning or step with the same text** as the issue's row, which is the reason or
+  `Expected failure`, can make it unclear which row is which. Then all of them stay.
+- **An issue recorded without a call stack** can look like a step. Then its row stays,
+  and with Xcode 26.6 its reason can be missing.
+- **Devices that cannot be told apart** in a merged bundle, for which the tool exits
+  with 3, can have each other's rows and reasons.
+
+`expectedFailureReasons` leaves out a text that may not be a reason, such as the
+issue's own text where no reason was given. Apart from the devices above, one case
+remains in which it can hold such a text: a warning has the same one, the issue has
+no location, and every other failure in the bundle has one.
 
 ## Units and formats
 

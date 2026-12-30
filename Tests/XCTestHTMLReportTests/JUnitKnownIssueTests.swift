@@ -15,8 +15,8 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class JUnitKnownIssueTests: XCTestCase {
-    /// With a reason, once however often it failed, without one, and with one but
-    /// no row in the activities.
+    /// With a reason, once however often it failed, and without one. Without a row
+    /// in the activities nothing says that the text is a reason.
     func testKnownIssuesAreOutputAndNoFailures() throws {
         try assertReport(
             [
@@ -25,7 +25,7 @@ final class JUnitKnownIssueTests: XCTestCase {
             ],
             [run([failure("real"), known("known"), known("known"), known("Expected failure")])],
             failures: ["F.swift:7: real"],
-            output: ["Expected failure: known", "Expected failure: nowhere"]
+            output: ["Expected failure: known"]
         )
     }
 
@@ -175,7 +175,7 @@ final class JUnitKnownIssueTests: XCTestCase {
                 iteration.activities.map(\.title), ["F.swift:7: same"] + (isKnown ? [] : ["same"]),
                 name
             )
-            XCTAssertEqual(iteration.expectedFailureReasons, isKnown ? ["same"] : [], name)
+            XCTAssertEqual(iteration.expectedFailureReasons, [], "\(name): no row")
         }
     }
 
@@ -190,7 +190,7 @@ final class JUnitKnownIssueTests: XCTestCase {
         for (name, answer, isKnown) in answers {
             let testCase = try testCase(CraftedClient(
                 tests: Self.document(messages), newer: answer,
-                activities: ["testRuns": [run([])]]
+                activities: ["testRuns": [run(isKnown ? [known("known")] : [])]]
             ))
             let iteration = testCase.iterations[0]
             XCTAssertEqual(
@@ -205,7 +205,7 @@ final class JUnitKnownIssueTests: XCTestCase {
     /// Whatever the second document says: a known issue never has a location.
     func testAMessageWithALocationIsNeverAKnownIssue() throws {
         let located = message("real", line: 7).merging([Self.newerType: "Expected Failure"]) { $1 }
-        let testCase = try testCase([located, knownIssue("known")], [run([])])
+        let testCase = try testCase([located, knownIssue("known")], [run([known("known")])])
         XCTAssertEqual(testCase.iterations[0].activities.map(\.title), ["F.swift:7: real"])
         XCTAssertEqual(testCase.iterations[0].expectedFailureReasons, ["known"])
     }

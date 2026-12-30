@@ -87,6 +87,26 @@ final class ExpectedFailureReasonTests: XCTestCase {
         }
     }
 
+    /// The message then has the title of the row.
+    func testAReasonCanBeEmptyOrTheTitleOfARowWithoutOne() throws {
+        for reason in ["", "Expected failure"] {
+            let expected = reason.isEmpty ? [] : [reason]
+            let rows = [known(reason, 1), known("Expected failure", 2)]
+            for count in 1 ... 2 {
+                let issues = [knownIssue(reason), knownIssue("F.swift:9: boom")].prefix(count)
+                let rows = Array(rows.prefix(count))
+                let failed = try read(
+                    [message("real", line: 7)] + issues, rows + [failure("real", 3)], "Failed"
+                )
+                XCTAssertEqual(failed.expectedFailureReasons, expected)
+                XCTAssertEqual(failed.steps.map(\.title), ["F.swift:7: real"])
+                let only = try read(Array(issues), rows)
+                XCTAssertEqual(only.expectedFailureReasons, expected)
+                XCTAssertEqual(only.steps.map(\.title), [])
+            }
+        }
+    }
+
     /// 26.6 cuts the message off, and the row has all of it.
     func testAReasonOfSeveralLinesIsWhole() throws {
         for text in ["one\ntwo", "one"] {
@@ -114,7 +134,7 @@ final class ExpectedFailureReasonTests: XCTestCase {
     func testARealFailureStaysAndTheReasonIsShown() throws {
         let messages = [
             message("real", line: 7),
-            message("why").merging(["newerType": "Expected Failure"]) { $1 },
+            knownIssue("why"),
         ]
         let rows = [known("why", 1), failure("real", 2)]
         for hasNewerSchema in [true, false] {
@@ -132,6 +152,107 @@ final class ExpectedFailureReasonTests: XCTestCase {
         )
         XCTAssertEqual(iteration.expectedFailureReasons, [])
         XCTAssertEqual(iteration.steps.map(\.title), ["soft", "F.swift:7: real"])
+    }
+
+    /// The text of an issue given no reason mostly opens with a location, but not
+    /// if it has none, or if its file has another name than a source file. Nor is it
+    /// a reason if a warning has the same text and so the same row.
+    func testTheTextOfAnIssueIsNoReason() throws {
+        let real = message("real", line: 7)
+        for text in ["boom", "Rules:7: inner", "<compiler-generated>:1: inner", "F.swift:9: in"] {
+            let issue = knownIssue(text)
+            let rows = [known("Expected failure", 1), failure("real", 2)]
+            let failed = try read([real, issue], rows, "Failed")
+            XCTAssertEqual(failed.expectedFailureReasons, [], text)
+            XCTAssertEqual(failed.steps.map(\.title), ["F.swift:7: real"], text)
+
+            // One with a reason beside it.
+            let both = try read(
+                [real, issue, knownIssue("why")], rows + [known("why", 3)], "Failed"
+            )
+            XCTAssertEqual(both.expectedFailureReasons, ["why"], text)
+            XCTAssertEqual(both.steps.map(\.title), ["F.swift:7: real"], text)
+
+            let warned = try read([real, issue], rows + [known(text, 3)], "Failed")
+            XCTAssertEqual(warned.expectedFailureReasons, [], text)
+            XCTAssertEqual(
+                Set(warned.steps.map(\.title)), ["Expected failure", text, "F.swift:7: real"], text
+            )
+
+            let expected = try read([message(text)], [known("Expected failure", 1)])
+            XCTAssertEqual(expected.expectedFailureReasons, [], text)
+            XCTAssertEqual(expected.steps.map(\.title), [], text)
+        }
+    }
+
+    /// The row of a failure is flagged, so it is not counted as one of the issue.
+    func testAFailureWithTheTextOfAReasonKeepsItsRow() throws {
+        let iteration = try read(
+            [message("same", line: 7), knownIssue("same")],
+            [failure("same", 1), known("same", 2)], "Failed"
+        )
+        XCTAssertEqual(iteration.expectedFailureReasons, ["same"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["F.swift:7: same"])
+        XCTAssertEqual(iteration.steps.first?.start, Date(timeIntervalSince1970: 1))
+    }
+
+    /// 26.6 has no message for an issue without a reason. So one that has no row is
+    /// of a real failure, such as another device's, and its red row stays.
+    func testAFailureWithoutARowIsNotTakenForAnIssueWithoutAReason() throws {
+        let iteration = try read(
+            [message("F.swift:7: real"), message("F.swift:8: boom")],
+            [known("Expected failure", 1), failure("real", 2)], "Failed", hasNewerSchema: false
+        )
+        XCTAssertEqual(iteration.expectedFailureReasons, [])
+        XCTAssertEqual(iteration.steps.map(\.title), ["F.swift:7: real", "F.swift:8: boom"])
+        XCTAssertEqual(iteration.steps.map(\.isFailure), [true, true])
+    }
+
+    /// With 26.6 a step has no type, so in a test that really failed only a frame
+    /// tells the row of a known issue. The issue here has none.
+    func testAStepWithTheTextOfAMessageStaysInAFailedTest() throws {
+        for count in 1 ... 2 {
+            let steps = (1 ... count).map { step("Login", $0) }
+            let iteration = try read(
+                [message("F.swift:7: real")] + steps.map { _ in message("Login") },
+                steps + [failure("real", 5)], "Failed", hasNewerSchema: false
+            )
+            XCTAssertEqual(iteration.expectedFailureReasons, [])
+            let titles = iteration.steps.map { ($0.isFailure ? "! " : "") + $0.title }
+            XCTAssertEqual(titles.filter { $0 == "Login" }.count, count)
+            XCTAssertEqual(titles.filter { $0 == "! Login" }.count, count)
+        }
+    }
+
+    /// An issue recorded without a call stack has no frame. The reason is certain
+    /// all the same, but which of the rows is a step is not.
+    func testAReasonWithoutAFrameIsShown() throws {
+        let iteration = try read([message("why")], [step("why", 1), step("why", 2)])
+        XCTAssertEqual(iteration.expectedFailureReasons, ["why"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["why", "why"])
+
+        // Here one of the messages may be the text of the issue without a reason.
+        let unclear = try read(
+            [message("why")], [step("why", 1), step("why", 2), known("Expected failure", 3)]
+        )
+        XCTAssertEqual(unclear.expectedFailureReasons, [])
+    }
+
+    /// A message with a location says how many rows are of issues without a reason.
+    /// One more is a warning's.
+    func testAWarningNamedLikeAnIssueWithoutAReasonStays() throws {
+        let rows = [known("Expected failure", 1), known("Expected failure", 2)]
+        XCTAssertEqual(try read([message("F.swift:9: boom")], rows).steps.count, 2)
+        XCTAssertEqual(
+            try read([message("F.swift:9: boom"), message("F.swift:8: b")], rows).steps.count, 0
+        )
+    }
+
+    /// The message may be the first line of either row: one is a warning's.
+    func testAWarningThatOpensLikeTheReasonStays() throws {
+        let iteration = try read([message("one")], [known("one", 1), known("one\ntwo", 2)])
+        XCTAssertEqual(iteration.expectedFailureReasons, ["one"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["one", "one\ntwo"])
     }
 
     // MARK: The parsed attempt
@@ -242,6 +363,11 @@ private extension ExpectedFailureReasonTests {
         var message: JSON = ["nodeType": "Failure Message", "name": text]
         message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
         return message
+    }
+
+    /// Schema 0.2.0 says that it is one, and the pinned one does not.
+    func knownIssue(_ text: String) -> JSON {
+        message(text).merging(["newerType": "Expected Failure"]) { $1 }
     }
 
     func step(_ title: String, _ start: Int) -> JSON {

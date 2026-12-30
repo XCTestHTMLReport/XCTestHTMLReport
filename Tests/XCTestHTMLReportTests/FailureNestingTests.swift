@@ -151,8 +151,8 @@ final class FailureNestingTests: XCTestCase {
         )
     }
 
-    /// With no reason given, the message is the assertion's own text while the
-    /// row is called "Expected failure", so the two titles never match.
+    /// With no reason given, the row is called "Expected failure" and Xcode 26.6
+    /// has no message. That of 27.1 is in `ExpectedFailureReasonTests`.
     func testAnExpectedFailureWithNoReasonBesideARealOneIsNotDrawn() throws {
         try assertSteps(
             [
@@ -501,9 +501,10 @@ private extension FailureNestingTests {
                     "childActivities": frame,
                 ]
             case let .expected(reason, start):
-                messages.append([
-                    "nodeType": "Failure Message", "name": reason ?? "F.swift:9: failed - quiet",
-                ])
+                // Without schema 0.2.0, as here, there is none without a reason.
+                if let reason {
+                    messages.append(["nodeType": "Failure Message", "name": reason])
+                }
                 return [
                     "title": reason ?? "Expected failure", "startTime": start,
                     "childActivities": frame,

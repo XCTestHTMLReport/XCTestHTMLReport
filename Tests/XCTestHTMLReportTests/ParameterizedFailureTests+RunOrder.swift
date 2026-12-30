@@ -44,29 +44,35 @@ extension ParameterizedFailureTests {
         }
     }
 
-    /// Through Xcode 26 the message of a known issue looks like a failure's.
+    /// The known issue has no reason. Xcode 27.1 has a message with its text, and
+    /// Xcode 26.6 has none.
     func testAnOlderKnownIssueDoesNotTakeTheLineOfALaterAttempt() throws {
-        let iteration = try read(
-            children: [argument("1", [
-                repetition(
-                    [message("F.swift:3: other"), message("F.swift:2: clash")], number: 1
-                ),
-                repetition(
-                    [message("F.swift:5: clash"), message("F.swift:6: other")], number: 2
-                ),
-            ])],
-            runs: [
-                run(["1"], [known("Expected failure", 1), failure("other", 2)]),
-                run(["1"], [failure("clash", 3), failure("other", 4)]),
-            ]
-        )
-        XCTAssertEqual(
-            describe(iteration.steps), [
-                "! F.swift:3: other",
-                "! F.swift:5: clash",
-                "! F.swift:6: other",
-            ]
-        )
+        for hasNewerSchema in [true, false] {
+            let iteration = try read(
+                children: [argument("1", [
+                    repetition(
+                        [message("F.swift:3: other")]
+                            + (hasNewerSchema ? [knownIssue("F.swift:2: clash")] : []),
+                        number: 1
+                    ),
+                    repetition(
+                        [message("F.swift:5: clash"), message("F.swift:6: other")], number: 2
+                    ),
+                ])],
+                runs: [
+                    run(["1"], [known("Expected failure", 1), failure("other", 2)]),
+                    run(["1"], [failure("clash", 3), failure("other", 4)]),
+                ],
+                hasNewerSchema: hasNewerSchema
+            )
+            XCTAssertEqual(
+                describe(iteration.steps), [
+                    "! F.swift:3: other",
+                    "! F.swift:5: clash",
+                    "! F.swift:6: other",
+                ]
+            )
+        }
     }
 
     /// In a serialized suite all runs of the first argument end before those of

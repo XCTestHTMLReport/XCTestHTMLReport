@@ -34,7 +34,13 @@ feed**, and has no message at all for an issue without a reason, also for
 bundles that Xcode 27.1 wrote. The row is whole with both.
 
 Without a reason the row is called `Expected failure`, and the message, if there is
-one, is the issue's own text after its location. That is no reason.
+one, is the issue's own text after its location. That is no reason. **Nor is a
+message without a location always one**: XCTest records issues that have none, and
+a `SourceLocation` can name a file without an extension. Only a row with the text
+says that it is a reason.
+
+So with 26.6 a message that has no row is of a real failure, never of a known
+issue. A crafted document in which it is not tests something no tool writes.
 
 **The title proves nothing**: a step can have the same one (#574), and a warning
 has the same kind of row. What tells the row of an issue from a step is its

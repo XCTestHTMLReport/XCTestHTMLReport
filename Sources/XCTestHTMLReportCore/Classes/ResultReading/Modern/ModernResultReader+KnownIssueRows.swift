@@ -26,12 +26,15 @@ extension ModernResultReader {
         /// The result of the test, whose only failures were expected.
         case result
         /// Nothing but that no failure's row has the text, in a test that also
-        /// really failed. So a row and its message go only as a pair.
+        /// really failed. So a message goes only with a row of its text.
         case rows
     }
 
     /// The row title of a known issue given no reason.
     static let expectedFailureWithoutReason = "Expected failure"
+
+    /// Those of a known issue given no reason, or an empty one.
+    private static let unnamedTitles = [expectedFailureWithoutReason, ""]
 
     /// Whether a row reports an expected failure rather than a step.
     ///
@@ -68,8 +71,8 @@ extension ModernResultReader {
     /// The row has the reason as its title, and so has the message. The tool of
     /// Xcode 26.6 cuts it off at the first line feed there, so the reason is read
     /// from the row. Without a reason the row is called "Expected failure", and
-    /// the message is the issue's own text after its location. Xcode 26.6 has no
-    /// message then.
+    /// the message is the issue's own text, mostly after its location. Xcode 26.6
+    /// has no message then.
     ///
     /// A title alone is no proof: a step may have the same (#574). So a row goes
     /// only if it may be a failure's and, among the rows of its text, either
@@ -81,101 +84,122 @@ extension ModernResultReader {
     /// A row that still holds an attachment stays too, see `isExpectedFailureRow(_:)`.
     ///
     /// Otherwise the rows stay, because a row too many costs less than a lost
-    /// step or attachment. The reason is certain even so: the message has it.
+    /// step or attachment. The reason can be certain even so, see
+    /// `reasons(of:among:isEachExplained:isHidden:using:)`.
     ///
     /// - Parameter texts: The messages that are of known issues, or may be.
     func knownIssueRows(
         named texts: [String], in nodes: [ActivityNode], using evidence: KnownIssueEvidence
     ) -> KnownIssueRows {
-        let counts = Dictionary(grouping: texts) { $0 }.mapValues(\.count)
-        func text(of node: ActivityNode) -> String? {
-            let title = node.title ?? ""
-            let candidates = hasFrame(node) ? [title, Self.firstLine(of: title)] : [title]
-            return candidates.first { counts[$0] != nil }
-        }
         func isNamed(_ node: ActivityNode) -> Bool {
-            text(of: node) != nil && mayBeFailureRow(node) && node.isAssociatedWithFailure != true
+            text(of: node, among: texts) != nil && mayBeKnownIssueRow(node)
+                // A step has no frame. Without one, only a message that is known to
+                // be of a known issue can tell the two apart.
                 && (evidence != .rows || isExpectedFailureRow(node))
-                && (hasFrame(node) || (node.attachments ?? []).isEmpty)
         }
-        func isUnnamed(_ node: ActivityNode) -> Bool {
-            text(of: node) == nil && isExpectedFailureRow(node)
-                && [Self.expectedFailureWithoutReason, ""].contains(node.title ?? "")
+        let named = rows(in: nodes, where: isNamed)
+        // A known issue has a row, so these are of one that was given no reason.
+        let withoutRow = texts.filter { text in
+            !named.contains { self.text(of: $0, among: texts) == text }
+        }
+        // A reason can be empty, or be "Expected failure" itself.
+        let explainedCount = texts.filter {
+            Self.unnamedTitles.contains($0) || withoutRow.contains($0)
+        }.count
+        let isEachExplained = rows(in: nodes, where: isUnnamed).count <= explainedCount
+        guard evidence != .kinds || isEachExplained else {
+            // Then a message is of an issue without a reason although a row has its
+            // text, which can be a warning's. Nothing says which.
+            return KnownIssueRows(isHidden: { _ in false }, reasons: [], claimed: [])
         }
 
-        let named = rows(in: nodes, where: isNamed)
+        let counts = Dictionary(grouping: texts) { $0 }.mapValues(\.count)
         var framed: Set<String> = []
         var frameless: Set<String> = []
-        for (text, rows) in Dictionary(grouping: named, by: { text(of: $0) ?? "" }) {
+        let counted = named.filter { hasFrame($0) || ($0.attachments ?? []).isEmpty }
+        for (text, rows) in Dictionary(
+            grouping: counted, by: { text(of: $0, among: texts) ?? "" }
+        ) {
             let count = counts[text] ?? 0
-            let withFrame = rows.filter(hasFrame).map { $0.title ?? "" }
-            let whole = withFrame.filter { $0 == text }
+            let withFrame = rows.filter(hasFrame)
             if withFrame.count <= count {
-                framed.formUnion(withFrame)
-                if rows.count == count {
-                    frameless.insert(text)
-                }
-            } else if whole.count <= count {
-                framed.formUnion(whole)
+                framed.formUnion(withFrame.compactMap(\.title))
+            }
+            if rows.count == count {
+                frameless.insert(text)
             }
         }
         func isHiddenNamed(_ node: ActivityNode) -> Bool {
-            (hasFrame(node) ? framed : frameless).contains(node.title ?? "") && isNamed(node)
-                && (node.attachments ?? []).isEmpty
+            (hasFrame(node) ? framed : frameless).contains(node.title ?? "")
+                && isNamed(node) && (node.attachments ?? []).isEmpty
         }
 
-        var claimed = named.filter(isHiddenNamed).compactMap(text(of:))
-        let left = Self.removing(claimed, fromAll: texts)
-        let hidesUnnamed = hidesRowsWithoutReason(
-            count: rows(in: nodes, where: isUnnamed).count, messages: left,
-            leavesOther: !rows(in: nodes) {
-                isExpectedFailureRow($0) && !isUnnamed($0) && !isHiddenNamed($0)
-            }.isEmpty,
-            using: evidence
+        let claimed = named.filter(isHiddenNamed).compactMap { text(of: $0, among: texts) }
+        let unnamedCount = rows(in: nodes) { isUnnamed($0) && isExpectedFailureRow($0) }.count
+        // A warning can have the same text, and then has the same row. The tool of
+        // Xcode 26.6 has no message for an issue without a reason, so there nothing
+        // tells them apart, and a message without a row is of a real failure.
+        let hidesUnnamed = evidence != .result || unnamedCount <= explainedCount
+            || !withoutRow.contains(where: Self.hasLocation)
+        return KnownIssueRows(
+            isHidden: {
+                isHiddenNamed($0)
+                    || (hidesUnnamed && isUnnamed($0) && isExpectedFailureRow($0))
+            },
+            reasons: reasons(
+                of: named, among: texts,
+                isEachExplained: isEachExplained,
+                isHidden: isHiddenNamed, using: evidence
+            ),
+            claimed: claimed
         )
-        if hidesUnnamed {
-            claimed += left.filter(Self.hasLocation)
-        }
+    }
 
-        let reasons = named
-            .filter { isHiddenNamed($0) || (evidence != .rows && hasFrame($0)) }
-            .map { (start: $0.startTime, text: isHiddenNamed($0) ? $0.title : text(of: $0)) }
+    /// The message a row belongs to, if one has its title.
+    private func text(of node: ActivityNode, among texts: [String]) -> String? {
+        let title = node.title ?? ""
+        let candidates = hasFrame(node) ? [title, Self.firstLine(of: title)] : [title]
+        return candidates.first(where: texts.contains)
+    }
+
+    private func mayBeKnownIssueRow(_ node: ActivityNode) -> Bool {
+        mayBeFailureRow(node) && node.isAssociatedWithFailure != true
+    }
+
+    /// Whether this may be the row of a known issue given no reason.
+    private func isUnnamed(_ node: ActivityNode) -> Bool {
+        mayBeKnownIssueRow(node)
+            && Self.unnamedTitles.contains(node.title ?? "")
+            // The frame of a failure and the row of an attachment have no title.
+            && (node.startTime != nil || hasFrame(node))
+    }
+
+    /// The reasons that are certain, in the order of the issues.
+    ///
+    /// A message alone does not tell a reason from the text of an issue that was given
+    /// none. That mostly opens with a location, but need not. So its row has to.
+    ///
+    /// - Parameters:
+    ///   - named: The rows with the text of a message.
+    ///   - isEachExplained: Whether other messages explain all rows without a reason.
+    ///     If not, a row without a frame may be a step with the text of such an issue.
+    private func reasons(
+        of named: [ActivityNode], among texts: [String], isEachExplained: Bool,
+        isHidden: (ActivityNode) -> Bool, using evidence: KnownIssueEvidence
+    ) -> [String] {
+        named
+            .filter {
+                isHidden($0) || (evidence != .rows && (hasFrame($0) || isEachExplained))
+            }
+            .map {
+                (start: $0.startTime, text: isHidden($0) ? $0.title : text(of: $0, among: texts))
+            }
             .enumerated()
             .sorted {
                 ($0.element.start ?? .infinity, $0.offset)
                     < ($1.element.start ?? .infinity, $1.offset)
             }
             .compactMap(\.element.text)
-        // One without a row. Its text is a reason, or it would have a location.
-        let withoutRow = evidence != .kinds ? [] : left.filter {
-            !Self.hasLocation($0) && !reasons.contains($0)
-        }
-        return KnownIssueRows(
-            isHidden: { isHiddenNamed($0) || (hidesUnnamed && isUnnamed($0)) },
-            reasons: reasons + withoutRow,
-            claimed: claimed
-        )
-    }
-
-    /// Whether the rows called "Expected failure" are those of known issues given
-    /// no reason. A warning can have the same text, and then has the same row.
-    ///
-    /// - Parameters:
-    ///   - messages: Those of no other row.
-    ///   - leavesOther: Whether there are rows like theirs that no message explains.
-    private func hidesRowsWithoutReason(
-        count: Int, messages: [String], leavesOther: Bool, using evidence: KnownIssueEvidence
-    ) -> Bool {
-        let located = messages.filter(Self.hasLocation).count
-        switch evidence {
-        case .kinds:
-            return count <= located
-        case .result:
-            return located == 0 || count <= located
-        case .rows:
-            return located == 0
-                || (count == located && located == messages.count && !leavesOther)
-        }
     }
 
     /// The rows for which `matches` holds, at any depth but not in one another.
@@ -203,13 +227,5 @@ extension ModernResultReader {
 
     private static func hasLocation(_ message: String) -> Bool {
         removingLocation(message) != message
-    }
-
-    private static func removing(_ others: [String], fromAll texts: [String]) -> [String] {
-        var texts = texts
-        for other in others {
-            texts.firstIndex(of: other).map { _ = texts.remove(at: $0) }
-        }
-        return texts
     }
 }

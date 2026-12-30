@@ -466,7 +466,8 @@ extension ParameterizedFailureTests {
                 [message("A", line: 6), message("B", line: 7)], duplicate: realFirst ? 0 : 1
             )
             let mixed = repetition(
-                [message("B", line: 10), message("F.swift:9: A")], duplicate: realFirst ? 1 : 0
+                [message("B", line: 10), knownIssue("F.swift:9: A")],
+                duplicate: realFirst ? 1 : 0
             )
             let realRun = run(["same"], [failure("A", 1), failure("B", 2)])
             let mixedRun = run(["same"], [known("Expected failure", 0), failure("B", 1)])
@@ -476,7 +477,8 @@ extension ParameterizedFailureTests {
                 )],
                 runs: realFirst
                     ? [realRun, realRun, mixedRun, mixedRun]
-                    : [mixedRun, mixedRun, realRun, realRun]
+                    : [mixedRun, mixedRun, realRun, realRun],
+                hasNewerSchema: true
             )
             let ofReal = ["! F.swift:6: A", "! F.swift:7: B"]
             let ofMixed = ["! F.swift:10: B"]
