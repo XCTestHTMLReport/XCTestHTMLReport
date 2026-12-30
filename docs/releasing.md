@@ -16,17 +16,16 @@ Two things about those package managers and the tag scheme:
 
 - **Mint takes candidates.** An unpinned `mint install
   XCTestHTMLReport/XCTestHTMLReport` installs the highest tag it can parse as
-  semver, pre-releases included, so from `v4.0.0-rc.2` until `v4.0.0` exists
-  it installs the candidate. (`4.0.0rc1` was invisible to it only because it
-  was not semver.) Anyone who must stay on 3.x pins `@3.0.0`. Homebrew skips
+  semver, pre-releases included, so while a candidate such as `v4.1.0-rc.1` is
+  the highest tag, it installs the candidate. (`4.0.0rc1` was invisible to it
+  only because it was not semver.) Anyone who must stay on 3.x pins `@3.0.0`. Homebrew skips
   pre-releases.
-- **The first v-prefixed final needs a hand-made formula bump.** The formula's
-  `url` is `…/archive/refs/tags/3.0.0.tar.gz`, and the autobump (and
+- **Homebrew's formula follows the tag by text replacement.** Its `url` is
+  `…/archive/refs/tags/vX.Y.Z.tar.gz`, and the autobump (and
   `homebrew-bump.yml`, which calls the same `brew bump-formula-pr
-  --version`) rewrites it by replacing `3.0.0` with `4.0.0`, giving a
-  `refs/tags/4.0.0.tar.gz` that does not exist. Step 5 below makes that one
-  bump by hand. Once the formula's URL carries the `v`, the replacement works
-  again for every release after it.
+  --version`) puts the new version in place of the old one. That works as long
+  as release tags keep the `vX.Y.Z` shape
+  ([learning](learnings/tag-shape-reaches-package-managers.md)).
 
 ## Cutting a release
 
@@ -111,11 +110,6 @@ Two things about those package managers and the tag scheme:
    of *Demo Site (release)* has passed (see the Demo Site note in step 3).
    The release App opens it, so its CI runs on its own. A candidate gets no
    bump, and neither does a `main` that no longer says the released version.
-5. **After `v4.0.0` only, once:** update the Homebrew formula's `url` by hand in
-   a homebrew-core pull request, to `…/archive/refs/tags/v4.0.0.tar.gz` with its
-   `sha256`. `brew bump-formula-pr` refuses an autobumped formula, and its URL
-   rewrite would produce `refs/tags/4.0.0.tar.gz`, which 404s
-   ([above](#releasing)).
 
 A release is not re-runnable over a published tag: `gh release create` refuses,
 on purpose, rather than swap binaries people have already downloaded.
@@ -123,8 +117,8 @@ on purpose, rather than swap binaries people have already downloaded.
 ### Tagging by hand
 
 The fallback, for when the button cannot be used (the App is not set up, or a
-release off `main`'s line, which the button refuses). Steps 1, 2, 4 and 5
-above still apply; in place of step 3:
+release off `main`'s line, which the button refuses). Steps 1, 2 and 4 above
+still apply; in place of step 3:
 
 1. **For a final release,** land a pull request that sets
    `Sources/XCTestHTMLReport/Version.swift` to the exact version, and tag the
@@ -136,8 +130,8 @@ above still apply; in place of step 3:
 
    Homebrew, Mint and `swift build` from the release tarball build the tag's
    source, and report whatever that file says; only the attached binary is
-   stamped by the workflow. Keep the line in exactly this shape: the Homebrew
-   formula rewrites it with an `inreplace` matching `/let version = ".*"/`.
+   stamped by the workflow. Keep the line in exactly this shape: the release
+   scripts read it, and refuse a file without it.
    Before tagging, check the commit you are about to tag:
 
    ```bash

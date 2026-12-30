@@ -6,9 +6,10 @@ binary only. Homebrew, Mint and `swift build` from the release tarball build
 the tag's source as committed, and v4.0.0's said `4.0.0-pre`: every source
 build of 4.0.0 reported that, while the release run printed 4.0.0.
 
-Homebrew worked around it in the formula with an `inreplace` of
-`/let version = ".*"/` (Homebrew/homebrew-core#331702), so that line's shape is
-now an interface.
+Homebrew's formula does not correct it: it runs `swift build` on the source as
+it is, with no `inreplace` of the version. The line's shape matters to this
+repository's own scripts, `check_release_version.py` and `cut_release.py`, which
+read it.
 
 **A stable tag must point at a commit that already says `X.Y.Z`.**
 `scripts/check_release_version.py` refuses one that does not, first thing in the

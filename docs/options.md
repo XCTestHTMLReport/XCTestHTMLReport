@@ -45,8 +45,8 @@ left as .heic
 
 `-d` is deprecated and will be removed in a later release.
 
-**Do not use it with 3.0.0**, which Homebrew may still install. There it shrinks
-the bundle by deleting files Xcode needs, which leaves the `.xcresult` unreadable
+**Do not use it with 3.0.0.** There it shrinks the bundle by deleting files Xcode
+needs, which leaves the `.xcresult` unreadable
 ([#220](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/220)).
 
 **Since 4.0** it deletes only files this tool exported that the report does not
