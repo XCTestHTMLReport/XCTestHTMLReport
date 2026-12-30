@@ -12,6 +12,8 @@ import Foundation
 struct FailureMessage {
     let text: String
     let isKnownIssue: Bool
+    /// Whether `isKnownIssue` says so for certain.
+    let isKindCertain: Bool
 }
 
 extension ModernResultReader {
@@ -24,7 +26,10 @@ extension ModernResultReader {
             .filter { $0.nodeType == "Failure Message" }
             .compactMap { child in
                 Self.failureText(of: child).map {
-                    FailureMessage(text: $0, isKnownIssue: child.isKnownIssue)
+                    FailureMessage(
+                        text: $0, isKnownIssue: child.isKnownIssue,
+                        isKindCertain: child.isKindCertain
+                    )
                 }
             }
     }

@@ -277,8 +277,8 @@ extension SeveralDevicesTests {
         }
         let equal = try read(row: "Expected failure")
         XCTAssertEqual(equal.rows, [
-            "M/arm64 t() expectedFailure 2.0: on arm64, Expected failure",
-            "M/x86_64 t() expectedFailure 2.0: on x86_64, Expected failure",
+            "M/arm64 t() expectedFailure 2.0: on arm64",
+            "M/x86_64 t() expectedFailure 2.0: on x86_64",
         ])
         XCTAssertEqual(equal.faults, [])
 
@@ -596,8 +596,11 @@ extension SeveralDevicesTests {
             ], devices: mac, hasNewerSchema: true)
 
             XCTAssertEqual(
-                read.rows.map { $0.components(separatedBy: ", ").filter { $0.contains("boom") } },
-                [["! F.swift:7: boom"], ["! F.swift:9: boom"]]
+                read.rows,
+                [
+                    "M/arm64 t() failed 1.0: ! F.swift:7: boom",
+                    "M/x86_64 t() failed 3.0: ! F.swift:9: boom",
+                ]
             )
             XCTAssertEqual(read.faults, [])
         }

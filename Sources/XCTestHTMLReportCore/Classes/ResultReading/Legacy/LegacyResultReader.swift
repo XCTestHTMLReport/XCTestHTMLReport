@@ -309,9 +309,22 @@ struct LegacyResultReader: ResultReader {
             steps: ParsedActivity.nestingFailureRows(
                 failureRows + skipNotice.map { .init(row: $0, step: []) }, in: activities
             ),
+            expectedFailureReasons: Self.reasons(of: summary.expectedFailures),
             argumentsID: summary.identifierURL.flatMap { TestArgumentURL($0).argumentsID },
             isFromRetryRun: summary.repetitionPolicySummary?.repetitionMode == .runRetryOnFailure
         )
+    }
+
+    /// The reasons of the failures that were expected, which the format lists
+    /// apart from the others, by the time of the failure.
+    private static func reasons(of failures: [ActionTestExpectedFailure]) -> [String] {
+        failures.enumerated()
+            .map { index, failure in
+                let time = failure.failureSummary?.timestamp ?? .distantFuture
+                return (time: time, index: index, reason: failure.failureReason)
+            }
+            .sorted { ($0.time, $0.index) < ($1.time, $1.index) }
+            .compactMap(\.reason)
     }
 
     /// Where each failure happened, by failure id: the step that lists it in
@@ -365,7 +378,8 @@ struct LegacyResultReader: ResultReader {
             status: ParsedStatus.ofArguments(iterations.map(\.status)),
             duration: iterations.reduce(0) { $0 + $1.duration },
             activities: iterations.flatMap(\.activities),
-            steps: iterations.flatMap(\.steps)
+            steps: iterations.flatMap(\.steps),
+            expectedFailureReasons: iterations.flatMap(\.expectedFailureReasons)
         )]
     }
 
@@ -395,7 +409,8 @@ struct LegacyResultReader: ResultReader {
             status: only.status,
             duration: only.duration,
             activities: only.activities,
-            steps: only.steps
+            steps: only.steps,
+            expectedFailureReasons: only.expectedFailureReasons
         )]
     }
 

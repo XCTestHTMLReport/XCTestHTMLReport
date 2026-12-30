@@ -25,21 +25,22 @@ final class LeftOutAttachmentTests: XCTestCase {
         )
 
         XCTAssertEqual(read.faults, [])
-        // That the row itself shows is #581.
-        XCTAssertEqual(read.rows, ["Expected failure"])
+        XCTAssertEqual(read.rows, [])
     }
 
     /// Without its attachment, the row is known for that of the expected
     /// failure, and the report hides it as the legacy reader does.
     func testAnExpectedFailureBesideARealOneIsNoFault() throws {
-        let read = try read(
-            [message("real", line: 7), message("known")],
-            [run([known("known", "x"), failure("real", "real")])],
-            exported: ["real"]
-        )
+        for hasNewerSchema in [true, false] {
+            let read = try read(
+                [message("real", line: 7), knownIssue("known")],
+                [run([known("known", "x"), failure("real", "real")])],
+                exported: ["real"], hasNewerSchema: hasNewerSchema
+            )
 
-        XCTAssertEqual(read.faults, [])
-        XCTAssertEqual(read.rows, ["F.swift:7: real [real]"])
+            XCTAssertEqual(read.faults, [])
+            XCTAssertEqual(read.rows, ["F.swift:7: real [real]"])
+        }
     }
 
     func testAnExpectedFailureInAStepIsNoFault() throws {
@@ -54,22 +55,26 @@ final class LeftOutAttachmentTests: XCTestCase {
         )
 
         XCTAssertEqual(read.faults, [])
-        XCTAssertEqual(read.rows, ["step [own]", "Expected failure"])
+        XCTAssertEqual(read.rows, ["step [own]"])
     }
 
     func testAnExpectedFailureInSeveralConfigurationsIsNoFault() throws {
         let children = ["1", "2"].map { id in
-            node("Test Plan Configuration", [message("real", line: 7), message("known")])
+            node("Test Plan Configuration", [message("real", line: 7), knownIssue("known")])
                 .merging(["nodeIdentifier": id]) { $1 }
         }
         let runs = ["1", "2"].map { id in
             run([known("known", "x\(id)"), failure("real", "real\(id)")])
                 .merging(["testPlanConfiguration": ["configurationId": id]]) { $1 }
         }
-        let read = try read(children, runs, exported: ["real1", "real2"])
+        for hasNewerSchema in [true, false] {
+            let read = try read(
+                children, runs, exported: ["real1", "real2"], hasNewerSchema: hasNewerSchema
+            )
 
-        XCTAssertEqual(read.faults, [])
-        XCTAssertEqual(read.rows, ["F.swift:7: real [real1]", "F.swift:7: real [real2]"])
+            XCTAssertEqual(read.faults, [])
+            XCTAssertEqual(read.rows, ["F.swift:7: real [real1]", "F.swift:7: real [real2]"])
+        }
     }
 
     /// Should a later Xcode export them, they are shown.
@@ -116,7 +121,7 @@ final class LeftOutAttachmentTests: XCTestCase {
         )
 
         XCTAssertEqual(read.faults, [])
-        XCTAssertEqual(read.rows, ["Expected failure"])
+        XCTAssertEqual(read.rows, [])
     }
 
     /// Should a later Xcode export it, it is shown.
@@ -152,7 +157,7 @@ final class LeftOutAttachmentTests: XCTestCase {
 
     /// Each has an expected failure in the same test, which must not excuse it.
     func testAnyOtherMissingAttachmentIsAFault() throws {
-        let messages = [message("known"), message("real", line: 7)]
+        let messages = [knownIssue("known"), message("real", line: 7)]
         let step = known("known", "x").merging(["activityType": "userCreated"]) { $1 }
         let rows: [String: JSON] = [
             "a real failure": failure("real", "x"),
@@ -164,8 +169,12 @@ final class LeftOutAttachmentTests: XCTestCase {
             "one of two is there": known("known", "x", "there"),
         ]
         for (name, row) in rows {
-            let read = try read(messages, [run([row])], exported: ["there"])
-            XCTAssertEqual(read.faults, ["attachment x"], name)
+            for hasNewerSchema in [true, false] {
+                let read = try read(
+                    messages, [run([row])], exported: ["there"], hasNewerSchema: hasNewerSchema
+                )
+                XCTAssertEqual(read.faults, ["attachment x"], name)
+            }
         }
     }
 
@@ -229,8 +238,10 @@ private extension LeftOutAttachmentTests {
     typealias JSON = [String: Any]
 
     struct CraftedClient: XCResultToolInvoking {
+        /// As the newer schema has it, see `knownIssue(_:)`.
         let tests: JSON
         let activities: JSON
+        let hasNewerSchema: Bool
         /// The ids of the exported attachments, `nil` if the export fails.
         let exported: [String]?
 
@@ -243,8 +254,15 @@ private extension LeftOutAttachmentTests {
                 return Data(#"{"totalTestCount": 1}"#.utf8)
             }
             guard arguments.first == "export" else {
-                return try JSONSerialization.data(
+                let document = try JSONSerialization.data(
                     withJSONObject: arguments.contains("activities") ? activities : tests
+                )
+                return try Data(
+                    XCTUnwrap(String(bytes: document, encoding: .utf8))
+                        .replacingOccurrences(
+                            of: #""nodeType":"Expected Failure""#,
+                            with: #""nodeType":"Failure Message""#
+                        ).utf8
                 )
             }
             guard let exported, let path = arguments.last else {
@@ -263,7 +281,12 @@ private extension LeftOutAttachmentTests {
         }
 
         func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
-            try run(arguments)
+            guard hasNewerSchema else {
+                throw XCResultToolError.executionFailed(
+                    arguments: arguments, status: 64, stderr: "crafted"
+                )
+            }
+            return try JSONSerialization.data(withJSONObject: tests)
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
@@ -279,6 +302,12 @@ private extension LeftOutAttachmentTests {
         var message: JSON = ["nodeType": "Failure Message", "name": text]
         message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
         return message
+    }
+
+    /// The message of a known issue as the newer schema has it. The pinned one
+    /// calls it a `Failure Message`.
+    func knownIssue(_ text: String) -> JSON {
+        ["nodeType": "Expected Failure", "name": text]
     }
 
     func run(_ rows: [JSON]) -> JSON {
@@ -326,7 +355,8 @@ private extension LeftOutAttachmentTests {
     /// What the report draws of the bundle's one test, each row with its
     /// attachments, and what was wrong with these.
     func read(
-        _ children: [JSON], _ runs: [JSON], result: String = "Failed", exported: [String]? = []
+        _ children: [JSON], _ runs: [JSON], result: String = "Failed", exported: [String]? = [],
+        hasNewerSchema: Bool = true
     ) throws -> (rows: [String], faults: [String]) {
         let test = node("Test Case", children, result)
             .merging(["nodeIdentifier": "S/t()"]) { $1 }
@@ -334,6 +364,7 @@ private extension LeftOutAttachmentTests {
         let client = CraftedClient(
             tests: ["devices": [["deviceId": "D"]], "testNodes": [node("Test Plan", [bundle])]],
             activities: ["testRuns": runs],
+            hasNewerSchema: hasNewerSchema,
             exported: exported
         )
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())

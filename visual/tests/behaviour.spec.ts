@@ -683,3 +683,25 @@ test('arrow keys move the selection', async ({ page }) => {
 
   expect(after, 'ArrowDown must move the selection').not.toBe(before);
 });
+
+// ---- #695: the reason of an expected failure ----------------------------
+
+test('the reason of an expected failure shows once its test is open', async ({ page }) => {
+  await page.goto(reportURL);
+  const row = page.locator('.test-summary.expected-failure').first();
+  const reason = row.locator('.expected-failure-reason');
+  await expect(reason, 'a closed test shows only its name').toBeHidden();
+
+  await row.locator('.drop-down-icon').first().click();
+  await expect(reason).toBeVisible();
+  await expect(reason).toHaveText(/^\s*Expected failure:\s+The server rejects <empty> names\s*$/);
+
+  // The label and a reason of one line share a line, in the middle of the row.
+  const [box, label, text] = await Promise.all([
+    reason.boundingBox(),
+    reason.locator('.reason-label').boundingBox(),
+    reason.locator('.row-name').boundingBox(),
+  ]);
+  expect(Math.abs(label!.y - text!.y)).toBeLessThan(1);
+  expect(Math.abs(text!.y + text!.height / 2 - (box!.y + box!.height / 2))).toBeLessThan(1.5);
+});

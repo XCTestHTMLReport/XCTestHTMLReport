@@ -221,6 +221,10 @@ private extension JUnitReport.TestCase {
                     .timeline
                     .map { flatSubActivities(of: $0, indent: 0, isFailureFatal: isFailureFatal) }
                     .flatMap { $0 }
+                // Not a failure, so it is written like any other row (#695).
+                results += iteration.expectedFailureReasons.map {
+                    .init(title: "Expected failure: \($0)", state: .systemOut)
+                }
                 results += attempt
 
                 // In the edge case the test state failed but there were zero failed assertions in
@@ -240,8 +244,7 @@ private extension JUnitReport.TestResult {
         // The failure flag is all that survives of the legacy activity
         // taxonomy (decision 2): `.systemOut` (user-created) and `.skipped`
         // (skipped-test) lost their only producers with `ActivityType`.
-        // A known issue is no failure, and is written like any other row (#598).
-        if activity.isFailure, !activity.isKnownIssue {
+        if activity.isFailure {
             state = isFailureFatal ? .failed : .systemErr
         } else {
             state = .unknown

@@ -4,12 +4,21 @@
 //
 //  How the tests document's `Failure Message` nodes and the activities
 //  document's failure-flagged rows become the port's failure rows: the join
-//  that reunites the two halves of one failure, its inversion for expected
-//  failures, and the hoist that puts the result where the legacy backend can
-//  agree with it.
+//  that reunites the two halves of one failure, and the hoist that puts the
+//  result where the legacy backend can agree with it.
 //
 
 import Foundation
+
+/// One run's rows, with its failures among them and its known issues apart.
+struct JoinedRows {
+    /// What `--json` and JUnit are made of.
+    var timeline: [ParsedActivity]
+    /// What the HTML report draws.
+    var steps: [ParsedActivity]
+    /// See `ParsedIteration.expectedFailureReasons`.
+    let reasons: [String]
+}
 
 extension ModernResultReader {
     /// The text of one `Failure Message` node, `file:line` included.
@@ -76,27 +85,44 @@ extension ModernResultReader {
     /// failure-flagged, so they have no row to claim and no timestamp to
     /// interleave on.
     ///
-    /// **Expected failures invert the join.** The legacy report treats an
-    /// expected failure as a non-event — status flattens to `.unknown` and
-    /// nothing renders — while the modern documents carry both the `Failure
-    /// Message` (the `XCTExpectFailure` text) and a matching activity row.
-    /// For a test whose result is `Expected Failure`, the rows its messages
-    /// name are therefore **removed** (`expectedFailureRows(named:in:)`), and
-    /// no message is appended.
+    /// **Known issues are taken out**, message and row. Neither is a failure or
+    /// a step: what they say is the reason of an expected failure. See
+    /// `knownIssueRows(named:in:using:)`.
     ///
     /// - Parameter nodes: The test's top-level activities.
     func joiningFailureMessages(
         _ messages: [FailureMessage],
         into nodes: [ActivityNode],
         status: ParsedStatus
-    ) -> [ParsedActivity] {
-        guard status != .expectedFailure else {
-            let isHidden = expectedFailureRows(named: messages.map(\.text), in: nodes)
-            return nodes
-                .filter { !isHidden($0) }
-                .map { parseActivity(pruning: $0, hiding: isHidden) }
+    ) -> JoinedRows {
+        func rows(without isHidden: (ActivityNode) -> Bool) -> [ParsedActivity] {
+            nodes.filter { !isHidden($0) }.map { parseActivity(pruning: $0, hiding: isHidden) }
         }
-        return mergingFailureMessages(messages, into: nodes.map { parseActivity(pruning: $0) })
+        let isCertain = messages.contains(where: \.isKindCertain)
+        if status == .expectedFailure || isCertain {
+            let texts = messages.filter { $0.isKnownIssue || !$0.isKindCertain }.map(\.text)
+            let known = knownIssueRows(named: texts, in: nodes, using: isCertain ? .kinds : .result)
+            // With an expected failure every message is of one, or of a skip.
+            let failures = status == .expectedFailure ? [] : messages.filter { !$0.isKnownIssue }
+            let joined = mergingFailureMessages(failures, into: rows(without: known.isHidden))
+            return JoinedRows(timeline: joined, steps: joined, reasons: known.reasons)
+        }
+
+        let joined = mergingFailureMessages(messages, into: rows { _ in false })
+        guard status == .failed else {
+            return JoinedRows(timeline: joined, steps: joined, reasons: [])
+        }
+        // The join adds a row per message it could not place, and nothing else.
+        let unplaced = joined.dropFirst(nodes.count).map(\.title)
+        let known = knownIssueRows(named: unplaced, in: nodes, using: .rows)
+        let timeline = mergingFailureMessages(messages, into: rows(without: known.isHidden))
+        // Nothing says for certain which messages are known issues, so `--json`
+        // and JUnit keep them all (#598). The drawn steps go by the rows.
+        var steps = timeline
+        for text in known.claimed {
+            steps.lastIndex { $0.isFailure && $0.title == text }.map { _ = steps.remove(at: $0) }
+        }
+        return JoinedRows(timeline: timeline, steps: steps, reasons: known.reasons)
     }
 
     /// Hoists failure rows out of the nested tree and interleaves them at the
@@ -152,141 +178,6 @@ extension ModernResultReader {
         return (steps, failureRows)
     }
 
-    /// `joined` without the expected failures of a test that also really
-    /// failed, for the drawn steps. `--json` has always carried them.
-    ///
-    /// Such a test's result is `Failed`, so `joiningFailureMessages` treats the
-    /// message of each expected failure as one more real one: it claims no row
-    /// and is appended in red, while the row it belongs to stays in its step.
-    /// The report draws expected failures nowhere, and legacy lists them apart
-    /// from the failures.
-    ///
-    /// All or nothing: they go only when the rows that look like expected
-    /// failures and the appended messages pair off one to one. Anything left
-    /// over means one was misread, and then every row stays, because a row too
-    /// many costs less than a lost step or attachment.
-    ///
-    /// - Parameter nodes: The top-level activities `joined` was read from.
-    func removingExpectedFailures(
-        from joined: [ParsedActivity],
-        messages: [FailureMessage],
-        nodes: [ActivityNode],
-        status: ParsedStatus
-    ) -> [ParsedActivity] {
-        guard status == .failed else {
-            return joined
-        }
-        func expectedRows(in nodes: [ActivityNode]) -> [ActivityNode] {
-            nodes.flatMap { node in
-                isExpectedFailureRow(node)
-                    ? [node] : expectedRows(in: node.childActivities ?? [])
-            }
-        }
-        let expected = expectedRows(in: nodes)
-        // The join adds a row per message it could not place, and nothing else.
-        let unplaced = joined.count - nodes.count
-        var titles = joined.suffix(unplaced).map(\.title)
-        guard !expected.isEmpty, expected.count == unplaced else {
-            return joined
-        }
-        for row in expected {
-            if let index = titles.firstIndex(of: row.title ?? "") {
-                titles.remove(at: index)
-            } else if row.title != Self.expectedFailureWithoutReason {
-                return joined
-            }
-        }
-        let steps = nodes
-            .filter { !isExpectedFailureRow($0) }
-            .map { parseActivity(pruning: $0, hiding: isExpectedFailureRow) }
-        return mergingFailureMessages(messages, into: steps).dropLast(unplaced)
-    }
-
-    /// The row title of an `XCTExpectFailure` given no reason. Its message is
-    /// the assertion's own text, so such a row pairs by count alone.
-    static let expectedFailureWithoutReason = "Expected failure"
-
-    /// Whether a row reports an expected failure rather than a step.
-    ///
-    /// Its frame says so (`hasFrame`), and unlike the row of a real failure it
-    /// is not failure-flagged.
-    ///
-    /// A row holding anything the report draws is never taken for one. That
-    /// includes an attachment. `removingLeftOutAttachments` has taken away those
-    /// Xcode leaves out on purpose, so any other is either there to be shown or
-    /// missing, and drawing the row is what records the fault then.
-    func isExpectedFailureRow(_ node: ActivityNode) -> Bool {
-        node.isAssociatedWithFailure != true
-            && (node.attachments ?? []).isEmpty
-            && hasFrame(node)
-            && mayBeFailureRow(node)
-    }
-
-    /// Whether nothing rules out that this is the row of a failure. Where the
-    /// tool states an activity type, only steps have one, and a failure's row
-    /// holds no other row the report draws.
-    func mayBeFailureRow(_ node: ActivityNode) -> Bool {
-        node.activityType == nil && parseActivity(pruning: node).subActivities.isEmpty
-    }
-
-    /// Whether a row holds an untimed child, which names the frame of a
-    /// failure. A step has none. Neither has the row of a failure recorded
-    /// without a source location, so its absence proves nothing.
-    func hasFrame(_ node: ActivityNode) -> Bool {
-        (node.childActivities ?? []).contains { $0.startTime == nil }
-    }
-
-    /// Tells which rows are the expected failures `messages` name, in a test
-    /// whose only failures were expected.
-    ///
-    /// The title must equal the message exactly, never fuzzily, but that alone
-    /// is no proof: a step may have the same name (#574). So a row goes only if
-    /// it may be a failure's and, among the rows of its title, either
-    ///
-    /// - it has a frame, and there are no more such rows than messages, or
-    /// - it has none, and all the rows pair off one to one with the messages.
-    ///   That is only a count, so it never takes a row with an attachment.
-    ///
-    /// Otherwise the rows stay, because a row too many costs less than a lost
-    /// step or attachment.
-    private func expectedFailureRows(
-        named messages: [String],
-        in nodes: [ActivityNode]
-    ) -> (ActivityNode) -> Bool {
-        let expected = Dictionary(grouping: messages) { $0 }.mapValues(\.count)
-        func isCandidate(_ node: ActivityNode) -> Bool {
-            expected[node.title ?? ""] != nil
-                && (hasFrame(node) || (node.attachments ?? []).isEmpty)
-                && mayBeFailureRow(node)
-        }
-        func candidates(in nodes: [ActivityNode], of parent: ActivityNode?) -> [ActivityNode] {
-            nodes.flatMap { node -> [ActivityNode] in
-                if isCandidate(node) {
-                    // An attachment's shadow may have the same name too.
-                    let isShadow = parent.map { isAttachmentShadow(node, in: $0) } ?? false
-                    return isShadow && !hasFrame(node) ? [] : [node]
-                }
-                return candidates(in: node.childActivities ?? [], of: node)
-            }
-        }
-        var framed: Set<String> = []
-        var frameless: Set<String> = []
-        let rowsByTitle = Dictionary(grouping: candidates(in: nodes, of: nil)) { $0.title ?? "" }
-        for (title, rows) in rowsByTitle {
-            let count = expected[title] ?? 0
-            guard rows.filter(hasFrame).count <= count else {
-                continue
-            }
-            framed.insert(title)
-            if rows.count == count {
-                frameless.insert(title)
-            }
-        }
-        return { node in
-            (hasFrame(node) ? framed : frameless).contains(node.title ?? "") && isCandidate(node)
-        }
-    }
-
     private func mergingFailureMessages(
         _ messages: [FailureMessage],
         into activities: [ParsedActivity]
@@ -320,8 +211,7 @@ extension ModernResultReader {
                     isFailure: true,
                     start: nil,
                     attachments: [],
-                    subActivities: [],
-                    isKnownIssue: message.isKnownIssue
+                    subActivities: []
                 ))
             }
         }
@@ -335,7 +225,6 @@ extension ModernResultReader {
                     start: activity.start,
                     attachments: activity.attachments,
                     subActivities: rebuild(activity.subActivities, path),
-                    isKnownIssue: retitles[path]?.isKnownIssue ?? false,
                     details: activity.details
                 )
             }

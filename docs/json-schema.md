@@ -93,6 +93,7 @@ the presence of other keys.
 | `iterationNumber` | integer or null | 1-based repetition number. `null` when the backend reports no repetition information (every non-repeated test). |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
+| `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 1.1.0. |
 | `activities` | array of Activity | The iteration's timeline, top level only here; nesting is inside each activity. See "Ordering guarantees". |
 
 ### Activity
@@ -217,6 +218,24 @@ iteration there. The legacy reader has one for each argument, and `status` is
 If the modern reader cannot tell which attempt some run of a repeated argument
 is, the test has one iteration, which is `"failed"` if any attempt failed.
 
+## Expected failures
+
+`expectedFailureReasons` has each reason once, in the order in which the issues
+occurred. It is never `null`. It is `[]` if nothing was expected to fail, and also
+if no reason was given, so go by `status` to find expected failures.
+
+It need not be empty where `status` is something else. An attempt that also really
+failed is `"failed"`, and a test with arguments can be `"passed"` although one
+of them met a known issue.
+
+A known issue is no failure and no step, so `activities` has no row for it. There
+is one exception. With Xcode 26.6 and the modern reader, nothing says for certain
+which messages of an attempt that also really failed are of known issues. Such a
+message is then a row with `isFailure` `true` in `activities`, as well as a reason.
+
+If an attachment of a known issue is in the bundle's export, its row stays in
+`activities` on the modern reader, because the attachment would be lost without it.
+
 ## Units and formats
 
 - **Durations** are seconds, as a JSON number. `0` where the format carries
@@ -248,6 +267,8 @@ deterministic:
   `arguments`: the backend's document order, which is stable for a given
   bundle and reader.
 - `iterations`: ascending `iterationNumber`, source order on ties.
+- `expectedFailureReasons`: by the time of the first issue with that reason, and
+  run by run where an iteration holds several runs.
 - `activities`: run by run, and by `start` only within a run. See below.
 - Object keys are lexicographically sorted.
 
@@ -401,6 +422,9 @@ test with one attachment), modern reader:
                         }
                       ],
                       "duration" : 0.06264996528625488,
+                      "expectedFailureReasons" : [
+
+                      ],
                       "iterationNumber" : null,
                       "status" : "passed"
                     }

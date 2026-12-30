@@ -16,7 +16,8 @@ manifest is only excused if its row is that of an expected failure, which
 `ModernResultReader.removingLeftOutAttachments` decides. Otherwise it is a fault
 and the tool exits 3.
 
-The legacy reader shows neither the expected failure nor its attachments.
+The legacy reader shows only the reason of an expected failure, not its
+attachments.
 
 ## The description it adds to an issue is, under another id
 

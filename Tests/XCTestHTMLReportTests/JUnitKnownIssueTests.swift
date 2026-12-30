@@ -2,7 +2,8 @@
 //  JUnitKnownIssueTests.swift
 //
 //  A test with a known issue (`XCTExpectFailure`, `withKnownIssue`) that also
-//  really fails: JUnit writes only the real failure as a `<failure>` (#598).
+//  really fails: JUnit writes only the real failure as a `<failure>` (#598), and
+//  the reason of the known issue as output (#695).
 //
 //  The pinned schema calls both a `Failure Message`. Only from 0.2.0 on is a
 //  known issue an `Expected Failure`, so the crafted client answers with the
@@ -14,8 +15,8 @@ import XCTest
 @testable import XCTestHTMLReportCore
 
 final class JUnitKnownIssueTests: XCTestCase {
-    /// With a reason, without one, and recorded without a location. The last
-    /// has no row in the activities, which do not matter here.
+    /// With a reason, once however often it failed, without one, and with one but
+    /// no row in the activities.
     func testKnownIssuesAreOutputAndNoFailures() throws {
         try assertReport(
             [
@@ -24,10 +25,7 @@ final class JUnitKnownIssueTests: XCTestCase {
             ],
             [run([failure("real"), known("known"), known("known"), known("Expected failure")])],
             failures: ["F.swift:7: real"],
-            output: [
-                "known", "known", "Expected failure",
-                "known", "known", "F.swift:6: inner", "nowhere",
-            ]
+            output: ["Expected failure: known", "Expected failure: nowhere"]
         )
     }
 
@@ -35,7 +33,7 @@ final class JUnitKnownIssueTests: XCTestCase {
     func testACrashBesideAKnownIssueIsTheOnlyFailure() throws {
         try assertReport(
             [message("Crash: xctest"), knownIssue("known")], [run([known("known")])],
-            failures: ["Crash: xctest"], output: ["known", "known"]
+            failures: ["Crash: xctest"], output: ["Expected failure: known"]
         )
     }
 
@@ -117,9 +115,8 @@ final class JUnitKnownIssueTests: XCTestCase {
         )
         XCTAssertEqual(suite.failures, 0)
         XCTAssertEqual(suite.cases.flatMap(\.results).map(\.xmlString), [
-            "    <system-out>known</system-out>",
+            "    <system-out>Expected failure: known</system-out>",
             "    <system-err>F.swift:7: real</system-err>",
-            "    <system-out>known</system-out>",
         ])
     }
 
@@ -151,8 +148,9 @@ final class JUnitKnownIssueTests: XCTestCase {
             let faults = FaultCollector()
             let testCase = try testCase(client, faults)
             XCTAssertEqual(
-                testCase.iterations[0].activities.map(\.isKnownIssue), [false, false], name
+                testCase.iterations[0].activities.map(\.title), ["F.swift:7: real", "known"], name
             )
+            XCTAssertEqual(testCase.iterations[0].expectedFailureReasons, [], name)
             XCTAssertEqual(testCase.iterations[0].activities.map(\.isFailure), [true, true], name)
             XCTAssertEqual(faults.faults.count, 0, name)
         }
@@ -162,23 +160,22 @@ final class JUnitKnownIssueTests: XCTestCase {
     /// real failure would be taken for the known issue.
     func testMessagesWithTheSameTextAreToldApartByLocation() throws {
         let messages = [message("same", line: 7), knownIssue("same")]
-        let answers: [(String, JSON, [Bool])] = [
-            ("same order", Self.document(messages), [false, true]),
-            ("another order", Self.document(messages.reversed()), [false, false]),
-            (
-                "another line",
-                Self.document([message("same", line: 8), messages[1]]),
-                [false, false]
-            ),
+        let answers: [(String, JSON, Bool)] = [
+            ("same order", Self.document(messages), true),
+            ("another order", Self.document(messages.reversed()), false),
+            ("another line", Self.document([message("same", line: 8), messages[1]]), false),
         ]
-        for (name, answer, expected) in answers {
+        for (name, answer, isKnown) in answers {
             let testCase = try testCase(CraftedClient(
                 tests: Self.document(messages), newer: answer,
                 activities: ["testRuns": [run([])]]
             ))
-            let rows = testCase.iterations[0].activities
-            XCTAssertEqual(rows.map(\.title), ["F.swift:7: same", "same"], name)
-            XCTAssertEqual(rows.map(\.isKnownIssue), expected, name)
+            let iteration = testCase.iterations[0]
+            XCTAssertEqual(
+                iteration.activities.map(\.title), ["F.swift:7: same"] + (isKnown ? [] : ["same"]),
+                name
+            )
+            XCTAssertEqual(iteration.expectedFailureReasons, isKnown ? ["same"] : [], name)
         }
     }
 
@@ -186,19 +183,22 @@ final class JUnitKnownIssueTests: XCTestCase {
     /// from a known issue.
     func testACrashIsToldFromAKnownIssueByText() throws {
         let messages = [message("Crash: App at main()"), knownIssue("known")]
-        let answers: [(String, JSON, [Bool])] = [
-            ("same order", Self.document(messages), [false, true]),
-            ("another order", Self.document(messages.reversed()), [false, false]),
+        let answers: [(String, JSON, Bool)] = [
+            ("same order", Self.document(messages), true),
+            ("another order", Self.document(messages.reversed()), false),
         ]
-        for (name, answer, expected) in answers {
+        for (name, answer, isKnown) in answers {
             let testCase = try testCase(CraftedClient(
                 tests: Self.document(messages), newer: answer,
                 activities: ["testRuns": [run([])]]
             ))
-            let rows = testCase.iterations[0].activities
-            XCTAssertEqual(rows.map(\.title), ["Crash: App at main()", "known"], name)
-            XCTAssertEqual(rows.map(\.isFailure), [true, true], name)
-            XCTAssertEqual(rows.map(\.isKnownIssue), expected, name)
+            let iteration = testCase.iterations[0]
+            XCTAssertEqual(
+                iteration.activities.map(\.title),
+                ["Crash: App at main()"] + (isKnown ? [] : ["known"]), name
+            )
+            XCTAssertTrue(iteration.activities.allSatisfy(\.isFailure), name)
+            XCTAssertEqual(iteration.expectedFailureReasons, isKnown ? ["known"] : [], name)
         }
     }
 
@@ -206,9 +206,8 @@ final class JUnitKnownIssueTests: XCTestCase {
     func testAMessageWithALocationIsNeverAKnownIssue() throws {
         let located = message("real", line: 7).merging([Self.newerType: "Expected Failure"]) { $1 }
         let testCase = try testCase([located, knownIssue("known")], [run([])])
-        XCTAssertEqual(
-            testCase.iterations[0].activities.map(\.isKnownIssue), [false, true]
-        )
+        XCTAssertEqual(testCase.iterations[0].activities.map(\.title), ["F.swift:7: real"])
+        XCTAssertEqual(testCase.iterations[0].expectedFailureReasons, ["known"])
     }
 
     /// It is one more call for the bundle, so it is made only if a run that
@@ -233,13 +232,14 @@ final class JUnitKnownIssueTests: XCTestCase {
 
     // MARK: Other reports and the legacy reader
 
-    /// `--json` publishes the row as it always has.
-    func testTheJSONRowsKeepTheirFlag() throws {
+    /// `--json` has neither the row nor the message, as from the legacy reader.
+    func testTheJSONRowsLeaveOutAKnownIssue() throws {
         let iteration = try XCTUnwrap(testCase(
             [message("real", line: 7), knownIssue("known")],
             [run([known("known"), failure("real")])]
         ).iterations.first)
-        XCTAssertEqual(iteration.activities.map(\.isFailure), [false, true, true])
+        XCTAssertEqual(iteration.activities.map(\.title), ["F.swift:7: real"])
+        XCTAssertEqual(iteration.expectedFailureReasons, ["known"])
     }
 
     /// The legacy format lists known issues apart from the failures.
@@ -281,6 +281,7 @@ final class JUnitKnownIssueTests: XCTestCase {
         let iteration = reader.iteration(from: summary, status: .failed, duration: 0)
         XCTAssertEqual(iteration.activities.count, 1)
         XCTAssertTrue(iteration.activities[0].title.hasSuffix("real"))
+        XCTAssertEqual(iteration.expectedFailureReasons, ["known"])
     }
 }
 

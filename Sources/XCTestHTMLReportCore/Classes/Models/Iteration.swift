@@ -22,6 +22,8 @@ struct Iteration: Test {
     let activities: [Activity]
     /// The flat timeline JUnit writes — see `ParsedIteration.activities`.
     let timeline: [ParsedActivity]
+    /// See `ParsedIteration.expectedFailureReasons`.
+    let expectedFailureReasons: [String]
     /// 1-based repetition number, `nil` when the backend reports none.
     let iterationNumber: Int?
     /// See `ParsedIteration.configuration`.
@@ -49,6 +51,7 @@ struct Iteration: Test {
         iterationNumber = iteration.iterationNumber
         configurationName = iteration.configuration?.name
         timeline = iteration.activities
+        expectedFailureReasons = iteration.expectedFailureReasons
         // The reader already placed the failure rows among the steps, so
         // this is a straight one-to-one mapping. Failure rows render one
         // indentation level shallower than regular activities — the old
@@ -70,6 +73,14 @@ struct Iteration: Test {
 }
 
 extension Iteration {
+    /// Why it was expected to fail, above its steps.
+    var expectedFailureReasonsHTML: String {
+        expectedFailureReasons.map {
+            HTMLTemplates.expectedFailureReason
+                .fillingPlaceholders(with: ["REASON": $0.stringByEscapingXMLChars])
+        }.joined()
+    }
+
     /// Names the configuration if there are several, because each has an
     /// `Iteration 1` of its own. A test that ran once in one has no number there.
     private var label: String {
@@ -85,6 +96,7 @@ extension Iteration {
             "TITLE": label.stringByEscapingXMLChars,
             "DURATION": duration.formattedSeconds,
             "ICON_CLASS": status.cssClass,
+            "EXPECTED_FAILURE_REASONS": expectedFailureReasonsHTML,
             "SCREENSHOT_FLOW": testScreenshotFlow?.screenshots.accumulateHTMLAsString ?? "",
             "ACTIVITIES": activities.accumulateHTMLAsString,
         ]

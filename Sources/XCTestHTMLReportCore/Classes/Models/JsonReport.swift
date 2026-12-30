@@ -237,6 +237,7 @@ private struct JsonIteration: Encodable {
         case iterationNumber
         case status
         case duration
+        case expectedFailureReasons
         case activities
     }
 
@@ -245,6 +246,7 @@ private struct JsonIteration: Encodable {
         try container.encode(iteration.iterationNumber, forKey: .iterationNumber)
         try container.encode(JsonReport.status(iteration.status), forKey: .status)
         try container.encode(iteration.duration, forKey: .duration)
+        try container.encode(iteration.expectedFailureReasons, forKey: .expectedFailureReasons)
         try container.encode(
             iteration.activities.map(JsonActivity.init), forKey: .activities
         )

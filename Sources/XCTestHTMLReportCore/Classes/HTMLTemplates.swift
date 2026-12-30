@@ -1108,6 +1108,28 @@ struct HTMLTemplates
       white-space: pre-wrap;
     }
 
+    /* Why the attempt was expected to fail (#695). A note above its steps, in
+       line with the failure rows, and in the colour of its status. The label
+       stays beside the first line. `wrap` only lets that line be centred in
+       the row: the text starts at no width, so it never wraps below. */
+    .activities > .expected-failure-reason {
+      flex-wrap: wrap;
+      align-content: center;
+      align-items: baseline;
+      padding-left: 31px;
+    }
+
+    .expected-failure-reason > .reason-label {
+      flex: none;
+      color: var(--status-expected);
+      font-weight: var(--font-weight-medium);
+    }
+
+    .expected-failure-reason > .row-name {
+      flex-basis: 0;
+      white-space: pre-wrap;
+    }
+
     /* What a failure says beyond its message (#656), folded below its row. A
        `<details>`, so it opens from the keyboard and without script. The text
        is a call stack more often than not: monospace, and wrapped rather than
@@ -3343,7 +3365,7 @@ struct HTMLTemplates
             <span class=\"row-name\">[[TITLE]]</span>[[EXECUTION_NOTE]]
             <span class=\"row-duration\">([[DURATION]])</span>
         </p>
-        <div id=\"activities-[[UUID]]\" class=\"activities\">
+        <div id=\"activities-[[UUID]]\" class=\"activities\">[[EXPECTED_FAILURE_REASONS]]
             [[SCREENSHOT_FLOW]]
             [[ACTIVITIES]]
         </div>
@@ -3388,11 +3410,21 @@ struct HTMLTemplates
             <span class=\"row-name\">[[TITLE]]</span>
             <span class=\"row-duration\">([[DURATION]])</span>
         </p>
-        <div id=\"activities-[[UUID]]\" class=\"activities\">
+        <div id=\"activities-[[UUID]]\" class=\"activities\">[[EXPECTED_FAILURE_REASONS]]
             [[SCREENSHOT_FLOW]]
             [[ACTIVITIES]]
         </div>
     </div>
+  """
+
+  /// The reason given to `XCTExpectFailure` or `withKnownIssue` (#695), above
+  /// the steps of its attempt. Not a `list-item`: it is a note, and no step.
+  static let expectedFailureReason = """
+
+            <p class=\"expected-failure-reason\">
+              <span class=\"reason-label\">Expected failure:</span>
+              <span class=\"row-name\">[[REASON]]</span>
+            </p>
   """
 
   static let activity = """

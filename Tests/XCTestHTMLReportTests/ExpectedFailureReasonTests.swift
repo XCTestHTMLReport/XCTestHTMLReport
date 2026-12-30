@@ -1,0 +1,328 @@
+//
+//  ExpectedFailureReasonTests.swift
+//
+//  The reason of a known issue (`XCTExpectFailure`, `withKnownIssue`) shows at the
+//  attempt it belongs to (#695), and the rows that only report the issue are no
+//  steps (#581).
+//
+//  The crafted documents have the shapes the tools of Xcode 27.1 and 26.6 gave
+//  for the same bundles. 26.6 has no message for an issue without a reason, and
+//  cuts a reason off at its first line feed.
+//
+
+import XCTest
+@testable import XCTestHTMLReportCore
+
+final class ExpectedFailureReasonTests: XCTestCase {
+    // MARK: Real bundles
+
+    func testBothReadersGiveTheReasonsOfARealBundle() throws {
+        for backend in ["legacy", "modern"] {
+            let output = try scratchFixture("TestResults")
+            let (status, _, _) = try xchtmlreportCmd(args: [
+                "--result-reader", backend, "--json", "-j", output.path,
+            ])
+            XCTAssertEqual(status, 0, backend)
+            let directory = output.deletingLastPathComponent()
+            let json = try JSONSerialization.jsonObject(
+                with: Data(contentsOf: directory.appendingPathComponent("report.json"))
+            )
+            let expected = Self.iterations(in: json).filter {
+                $0.iteration["status"] as? String == "expectedFailure"
+            }
+            let reasons = Dictionary(
+                expected.map { ($0.test, $0.iteration["expectedFailureReasons"] as? [String]) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            XCTAssertEqual(reasons, [
+                "testExpectedFailure()": ["Intentional expected failure for fixture coverage"],
+                "knownIssue()": ["Intentional known issue for fixture coverage"],
+            ], backend)
+            let titles = expected.flatMap { $0.iteration["activities"] as? [JSON] ?? [] }
+                .compactMap { $0["title"] as? String }
+            XCTAssertFalse(titles.contains { $0.contains("Intentional") }, "\(backend): \(titles)")
+            XCTAssertFalse(titles.contains("Expected failure"), "\(backend): \(titles)")
+
+            let html = try String(
+                contentsOf: directory.appendingPathComponent("index.html"), encoding: .utf8
+            )
+            for reason in reasons.values.compactMap({ $0?.first }) {
+                XCTAssertEqual(
+                    html.components(separatedBy: "<span class=\"row-name\">\(reason)</span>").count,
+                    2, "\(backend): \(reason)"
+                )
+            }
+        }
+    }
+
+    // MARK: The modern reader
+
+    func testTheRowOfAReasonIsNoStep() throws {
+        let iteration = try read([message("why")], [step("before", 1), known("why", 2)])
+        XCTAssertEqual(iteration.status, .expectedFailure)
+        XCTAssertEqual(iteration.expectedFailureReasons, ["why"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["before"])
+        XCTAssertEqual(iteration.activities.map(\.title), ["before"])
+    }
+
+    /// Also one in a step, which stays.
+    func testReasonsAreInTheOrderOfTheIssuesAndOnlyOnce() throws {
+        let holder = step("holder", 1).merging(["childActivities": [known("later", 5)]]) { $1 }
+        let iteration = try read(
+            ["later", "first", "first"].map { message($0) },
+            [holder, known("first", 2), known("first", 3)]
+        )
+        XCTAssertEqual(iteration.expectedFailureReasons, ["first", "later"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["holder"])
+        XCTAssertEqual(iteration.steps.first?.subActivities.map(\.title), [])
+    }
+
+    /// 27.1 has a message with a location, 26.6 has none.
+    func testWithoutAReasonThereIsNothingToShow() throws {
+        for messages in [[message("F.swift:9: boom")], []] {
+            let iteration = try read(messages, [known("Expected failure", 1), step("after", 2)])
+            XCTAssertEqual(iteration.status, .expectedFailure)
+            XCTAssertEqual(iteration.expectedFailureReasons, [])
+            XCTAssertEqual(iteration.steps.map(\.title), ["after"])
+        }
+    }
+
+    /// 26.6 cuts the message off, and the row has all of it.
+    func testAReasonOfSeveralLinesIsWhole() throws {
+        for text in ["one\ntwo", "one"] {
+            let iteration = try read([message(text)], [known("one\ntwo", 1)])
+            XCTAssertEqual(iteration.expectedFailureReasons, ["one\ntwo"])
+            XCTAssertEqual(iteration.steps.map(\.title), [])
+        }
+    }
+
+    /// A step has no frame, and with 27.1 a type (#574).
+    func testAStepWithTheSameTitleStays() throws {
+        for title in ["why", "Expected failure"] {
+            for type in ["userCreated", nil] {
+                let same = step(title, 1).merging(["activityType": type as Any]) { $1 }
+                let iteration = try read(
+                    [message(title == "why" ? "why" : "F.swift:9: boom")], [same, known(title, 2)]
+                )
+                XCTAssertEqual(iteration.steps.map(\.title), [title], type ?? "no type")
+                XCTAssertEqual(iteration.expectedFailureReasons, title == "why" ? ["why"] : [])
+            }
+        }
+    }
+
+    /// Beside a real failure, both tools: 27.1 says which message is which.
+    func testARealFailureStaysAndTheReasonIsShown() throws {
+        let messages = [
+            message("real", line: 7),
+            message("why").merging(["newerType": "Expected Failure"]) { $1 },
+        ]
+        let rows = [known("why", 1), failure("real", 2)]
+        for hasNewerSchema in [true, false] {
+            let iteration = try read(messages, rows, "Failed", hasNewerSchema: hasNewerSchema)
+            XCTAssertEqual(iteration.status, .failed)
+            XCTAssertEqual(iteration.expectedFailureReasons, ["why"])
+            XCTAssertEqual(iteration.steps.map(\.title), ["F.swift:7: real"])
+        }
+    }
+
+    /// The row of a warning looks the same, but no message has its text.
+    func testAWarningIsNoReason() throws {
+        let iteration = try read(
+            [message("real", line: 7)], [known("soft", 1), failure("real", 2)], "Failed"
+        )
+        XCTAssertEqual(iteration.expectedFailureReasons, [])
+        XCTAssertEqual(iteration.steps.map(\.title), ["soft", "F.swift:7: real"])
+    }
+
+    // MARK: The parsed attempt
+
+    func testBlankAndRepeatedReasonsAreLeftOut() {
+        XCTAssertEqual(attempt(["b", "", " \n", "a", "b"]).expectedFailureReasons, ["b", "a"])
+    }
+
+    // MARK: The reports
+
+    /// In a test that ran once and in an attempt of one that was repeated.
+    func testTheReasonIsEscapedAndReadsAsWritten() {
+        let reason = "<b>\"x\" & 'y'</b> [[TITLE]] [[UUID]] [[ACTIVITIES]]"
+        let shown = "<span class=\"row-name\">\(reason.stringByEscapingXMLChars)</span>"
+        for iterations in [[attempt([reason])], [attempt([reason], 1), attempt(["other"], 2)]] {
+            let html = summary(iterations).generatedHtmlReport()
+            XCTAssertEqual(html.components(separatedBy: shown).count, 2)
+            XCTAssertFalse(html.contains("<b>\"x\""))
+            XCTAssertEqual(
+                html.components(separatedBy: "<p class=\"expected-failure-reason\">").count - 1,
+                iterations.count
+            )
+        }
+    }
+
+    func testAnAttemptWithoutAReasonHasNoLine() {
+        XCTAssertFalse(
+            summary([attempt([])]).generatedHtmlReport()
+                .contains("<p class=\"expected-failure-reason\">")
+        )
+    }
+
+    /// An array even when it is empty, and the attempt is no failure.
+    func testTheJSONHasTheReasons() throws {
+        let iterations = [attempt(["why", "how"], 1), attempt([], 2)]
+        let json = try JSONSerialization.jsonObject(
+            with: Data(summary(iterations).generatedJsonReport().utf8)
+        )
+        XCTAssertEqual((json as? JSON)?["schemaVersion"] as? String, "1.1.0")
+        let written = Self.iterations(in: json).map(\.iteration)
+        XCTAssertEqual(
+            written.map { $0["expectedFailureReasons"] as? [String] }, [["why", "how"], []]
+        )
+        XCTAssertEqual(
+            written.map { $0["status"] as? String }, ["expectedFailure", "expectedFailure"]
+        )
+    }
+
+    func testJUnitWritesTheReasonAsOutput() throws {
+        let suite = try XCTUnwrap(
+            summary([attempt(["a < b"])]).junit(includeRunDestinationInfo: false).suites.first
+        )
+        XCTAssertEqual(suite.failures, 0)
+        XCTAssertEqual(
+            suite.cases.flatMap(\.results).map(\.xmlString),
+            ["    <system-out>Expected failure: a &lt; b</system-out>"]
+        )
+    }
+}
+
+// MARK: - Helpers
+
+private extension ExpectedFailureReasonTests {
+    typealias JSON = [String: Any]
+
+    /// Every iteration of a JSON report, with the name of its test.
+    static func iterations(in json: Any) -> [(test: String, iteration: JSON)] {
+        if let list = json as? [Any] {
+            return list.flatMap(iterations)
+        }
+        guard let object = json as? JSON else {
+            return []
+        }
+        if let own = object["iterations"] as? [JSON] {
+            return own.map { (object["name"] as? String ?? "", $0) }
+        }
+        return object.keys.sorted().flatMap { iterations(in: object[$0] ?? []) }
+    }
+
+    func attempt(_ reasons: [String], _ number: Int? = nil) -> ParsedIteration {
+        ParsedIteration(
+            iterationNumber: number, status: .expectedFailure, duration: 1, activities: [],
+            expectedFailureReasons: reasons
+        )
+    }
+
+    func summary(_ iterations: [ParsedIteration]) -> Summary {
+        Summary(
+            parsedRuns: [ParsedRun(
+                destination: SyntheticResult.parsedRun.destination,
+                logReference: nil,
+                testables: [ParsedTestable(targetName: "T", groups: [ParsedGroup(
+                    name: "S", identifier: "S", duration: 0,
+                    children: [.testCase(SyntheticResult.testCase(
+                        name: "t()", iterations: iterations
+                    ))]
+                )])]
+            )],
+            payloads: SyntheticResult.payloads,
+            renderingMode: .linking,
+            downsizeImagesEnabled: false,
+            downsizeScaleFactor: 0.5,
+            bundleNames: ["Synthetic"]
+        )
+    }
+
+    func message(_ text: String, line: Int? = nil) -> JSON {
+        var message: JSON = ["nodeType": "Failure Message", "name": text]
+        message["sourceLocation"] = line.map { ["filePath": "/src/F.swift", "lineNumber": $0] }
+        return message
+    }
+
+    func step(_ title: String, _ start: Int) -> JSON {
+        ["title": title, "startTime": start]
+    }
+
+    /// The untimed child is its frame.
+    func known(_ title: String, _ start: Int) -> JSON {
+        step(title, start).merging(["childActivities": [["title": ""]]]) { $1 }
+    }
+
+    func failure(_ title: String, _ start: Int) -> JSON {
+        known(title, start).merging(["isAssociatedWithFailure": true]) { $1 }
+    }
+
+    struct CraftedClient: XCResultToolInvoking {
+        let tests: JSON
+        let activities: JSON
+        let hasNewerSchema: Bool
+
+        var bundleDescription: String {
+            "Crafted.xcresult"
+        }
+
+        func run(_ arguments: [String]) throws -> Data {
+            if arguments.contains("summary") {
+                return Data(#"{"totalTestCount": 1}"#.utf8)
+            }
+            return try JSONSerialization.data(
+                withJSONObject: arguments.contains("activities") ? activities : tests
+            )
+        }
+
+        func run(_ arguments: [String], schemaVersion _: String) throws -> Data {
+            guard hasNewerSchema else {
+                throw XCResultToolError.executionFailed(
+                    arguments: arguments, status: 64, stderr: "crafted"
+                )
+            }
+            return try JSONSerialization.data(withJSONObject: Self.renaming(tests))
+        }
+
+        func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            try JSONDecoder().decode(type, from: run(arguments))
+        }
+
+        private static func renaming(_ node: JSON) -> JSON {
+            var node = node
+            node["nodeType"] = node["newerType"] ?? node["nodeType"]
+            for key in ["testNodes", "children"] {
+                node[key] = (node[key] as? [JSON]).map { $0.map(renaming) }
+            }
+            return node
+        }
+    }
+
+    /// The one attempt of a test with these messages and rows.
+    func read(
+        _ messages: [JSON], _ rows: [JSON], _ result: String = "Expected Failure",
+        hasNewerSchema: Bool = true
+    ) throws -> ParsedIteration {
+        func node(_ type: String, _ name: String, _ children: [JSON]) -> JSON {
+            ["nodeType": type, "name": name, "children": children, "result": result]
+        }
+        let test = node("Test Case", "t()", messages).merging(["nodeIdentifier": "S/t()"]) { $1 }
+        let bundle = node("Unit test bundle", "T", [node("Test Suite", "S", [test])])
+        let faults = FaultCollector()
+        let reader = ModernResultReader(
+            client: CraftedClient(
+                tests: [
+                    "devices": [["deviceId": "D"]],
+                    "testNodes": [node("Test Plan", "P", [bundle])],
+                ],
+                activities: ["testRuns": [["activities": rows]]],
+                hasNewerSchema: hasNewerSchema
+            ),
+            payloadStore: nil, faultCollector: faults
+        )
+        let suite = try XCTUnwrap(reader.read()?.runs.first?.testables.first?.groups.first)
+        let testCase = try XCTUnwrap(suite.allTestCases.first)
+        XCTAssertEqual(testCase.iterations.count, 1)
+        return try XCTUnwrap(testCase.iterations.first)
+    }
+}
