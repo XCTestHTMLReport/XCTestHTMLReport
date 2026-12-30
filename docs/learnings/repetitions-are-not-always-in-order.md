@@ -48,14 +48,14 @@ Nothing else in the modern format tells the runs apart, so if Xcode renames
 them a rescued test counts as failed, but no failure is hidden.
 
 - **A failure outside a retry run always stands**, whatever came after it.
-- **A retry run stops at its first pass, with two exceptions.** Xcode 27.1 also
-  retries a Swift Testing test that passed but recorded a warning
-  (`Issue.record(_:severity:)`), and only that test; 27.3 runs it once, and an
-  XCTest warning is not retried. And `-test-repetition-relaunch-enabled YES`
-  runs every test again until none fails, those that passed too, with and
-  without arguments, in XCTest and Swift Testing. So a pass is not one run that
-  ended well: `P P P` of one run hid the `F F` of another in a merged bundle, and
-  the test was called mixed.
+- **A retry run stops at its first pass, with two exceptions**, and a third in
+  Xcode 26 (see below). Xcode 27.1 also retries a Swift Testing test that passed
+  but recorded a warning (`Issue.record(_:severity:)`), and only that test; 27.3
+  runs it once, and an XCTest warning is not retried. And
+  `-test-repetition-relaunch-enabled YES` runs every test again until none fails,
+  those that passed too, with and without arguments, in XCTest and Swift Testing.
+  So a pass is not one run that ended well: `P P P` of one run hid the `F F` of
+  another in a merged bundle, and the test was called mixed.
 - **With a repeated pass in a merged bundle, a failure counts unless the numbers
   leave no run that can have ended there.** Nothing says which attempts are of
   one run. If more attempts have a number than did not pass with the one before, a
@@ -74,18 +74,41 @@ them a rescued test counts as failed, but no failure is hidden.
   `Multiple Runtime Warnings`, without their texts. That is taken for Swift
   Testing warnings, so several runtime issues in each repeated pass still hide a
   relaunch.
-- **Known limit: with Xcode 26, a test that was rescued in both of two merged runs
-  can count as failed** (#701). It repeats Swift Testing tests that passed also
-  without a relaunch, and those look like one. Ignoring them hid real failures:
-  `F P P` with `F F`, where the second run failed, has the attempts of `F P` with
-  `F F P`, where both were rescued.
-- **Do not take from the action log that there was no relaunch** (#701). It has one
-  section `Test target <name>` for each launch, but an interrupted run (`SIGINT`)
-  often has no log, and `xcresulttool merge` drops it without a trace. The bundle
-  need not have a system failure either. Counting first attempts against the
-  actions does not help: a third run that launched the target without the test
-  fills the gap. So a real failure was shown as rescued, with exit code 0, in
-  merges of 26.6 and of 27.1.
+- **Xcode 26 repeats Swift Testing tests that passed also without a relaunch**
+  (#701), and nothing in the tests document tells the two apart. So they made an
+  XCTest count as failed that was rescued in both of two merged runs. Ignoring
+  them hid real failures: `F P P` with `F F`, where the second run failed, has the
+  attempts of `F P` with `F F P`, where both were rescued.
+- **The action log can say that there was no relaunch, but only test by test**
+  (#701). It has one section `Test target <name>` for each launch, and in it one
+  `Run test case <name>` for each attempt of an XCTest. An interrupted run
+  (`SIGINT`) often has no log, and `xcresulttool merge` drops it without a trace.
+  The bundle need not have a system failure either. Counting launches is not
+  enough: a third run that launched the target without the test fills the gap, and
+  a real failure was shown as rescued, with exit code 0. So the log has to have
+  each attempt of the test, with its number and result, and only from actions that
+  launched the target once. Then repeated Swift Testing tests do not count against
+  that XCTest. The `result` of a section is no help, it always says succeeded: the
+  `summary` tells, and after a crash there is none.
+- **Do not judge a Swift Testing test by the log.** It has a `Run test case` section
+  for each of its attempts too, but the `summary` is a piece of the console output,
+  often of another test. Read like that of an XCTest, each attempt is a failure.
+- **The log can also have attempts that the tests document lacks**, and they fill
+  the gap just as well. In a merge of runs of several test plans the document has
+  only one plan (#609), but the log has all: the `subtitle` of a section
+  `Testing <configuration>` is `Test plan <name>`. So the log is not used at all
+  if tests are missing from the document or a section names another plan. Runs of
+  another scheme or project with the same names of plan and target are no such
+  case, as a merge lists their attempts under the same tests.
+- **Known limit: with Xcode 26, a Swift Testing test that was rescued in both of two
+  merged runs can count as failed.** They still count for each other, as such a test
+  can really be repeated after a pass without a relaunch: `F P P` with `F F` occurs.
+  An XCTest still can too, if the log is missing or does not fit, or
+  - if the scheme has no test plan: `Test target <name>` is then directly under the
+    action, without a section `Testing <configuration>` that names the plan, so the
+    log is never used;
+  - if runs of several test plans were merged;
+  - if one Mac was tested as arm64 and x86_64, which the log does not tell apart.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.

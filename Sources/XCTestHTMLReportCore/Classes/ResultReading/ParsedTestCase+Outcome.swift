@@ -64,7 +64,9 @@ extension ParsedTestCase {
     /// A pass with such a warning tells nothing about other tests: Xcode 27.1
     /// retries a test that recorded one, without relaunch and only that test. See
     /// `hasRepeatedWarning(among:)`, and `ParsedIteration.hasWarning` for what counts
-    /// as one.
+    /// as one. Xcode 26 also retries Swift Testing tests that passed if another of the
+    /// target failed. `ModernResultReader` asks for XCTest tests alone where the action
+    /// log allows it (#701).
     static func relaunchedConfigurations(in testCases: [ParsedTestCase]) -> Set<String?> {
         Set(testCases.flatMap { testCase in
             testCase.attemptsByArgument

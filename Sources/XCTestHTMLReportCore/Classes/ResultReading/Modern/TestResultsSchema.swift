@@ -207,6 +207,24 @@ struct LogSection: Decodable {
         }
     }
 
+    /// Never fails to decode, like `CommandInvocation`.
+    struct TestDetails: Decodable {
+        let testName: String?
+        let suiteName: String?
+        let summary: String?
+
+        init(from decoder: Decoder) {
+            let container = try? decoder.container(keyedBy: CodingKeys.self)
+            testName = try? container?.decode(String.self, forKey: .testName)
+            suiteName = try? container?.decode(String.self, forKey: .suiteName)
+            summary = try? container?.decode(String.self, forKey: .summary)
+        }
+
+        private enum CodingKeys: CodingKey {
+            case testName, suiteName, summary
+        }
+    }
+
     let title: String?
     let domainType: String?
     /// Seconds since 1970, to the millisecond. Present on an action's own
@@ -218,6 +236,9 @@ struct LogSection: Decodable {
     let messages: [LogMessage]?
     let subsections: [LogSection]?
     let commandInvocationDetails: CommandInvocation?
+    let testDetails: TestDetails?
+    /// `Test plan <name>` on the section of a configuration.
+    let subtitle: String?
 
     /// The launches of test targets in this section, at any depth.
     var launches: [TestLaunch] {

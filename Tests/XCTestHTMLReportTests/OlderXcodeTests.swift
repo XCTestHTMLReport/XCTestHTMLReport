@@ -7,6 +7,8 @@
 //
 //  `xcode-26.6-documents.json` has them for a few tests, as `xcresulttool` wrote
 //  them, except that the attachments are left out and the ID of the Mac is `MAC`.
+//  An action log has only what the reader asks for: launches, and attempts of XCTest.
+//  `missingTests` is how many more tests the summary counts than the tests document has.
 //  Each run first attached `run-<n>.txt`, and the line of each of its failures is
 //  <n> plus 1 to 99. So the rows say themselves whether a line is in its own run.
 //
@@ -92,11 +94,202 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.statuses, ["testFlaky() mixed", "warns() success"])
     }
 
+    /// Two retry runs, in each of which a retry rescued both flaky tests (#701). Xcode
+    /// 26 repeated `passesS()` with `flakyS()`. The log shows that this was no
+    /// relaunch, so `testFlakyX()` is mixed. `flakyS()` could be too, but Swift Testing
+    /// tests still count for each other.
+    func testRepeatedSwiftTestsDoNotFailAnXCTest() throws {
+        let read = try read("retriesOfAMixedTarget")
+
+        XCTAssertEqual(read.statuses, [
+            "flakyS() failure", "passesS() success", "testFlakyX() mixed",
+            "testPassesX() success",
+        ])
+    }
+
+    /// The same if the log does not say what happened in each attempt: there is none,
+    /// it lacks attempts, some ended in another way, or it is of another device or none.
+    func testRepeatedSwiftTestsCountIfTheLogDoesNotFit() throws {
+        let name = "retriesOfAMixedTarget"
+        let reads = try [
+            read(name, log: .none),
+            read(name, log: .without("' passed (")),
+            read(name, replacing: [("' failed (0.002 seconds)", "' passed (0.002 seconds)")]),
+            read(name, replacing: [("' passed (", "' failed (")]),
+            read(name, replacing: [("DEVICE_UDID=MAC", "DEVICE_UDID=OTHER")]),
+            read(name, replacing: [("DEVICE_UDID=MAC", "DEVICE=MAC")]),
+        ]
+
+        for read in reads {
+            XCTAssertTrue(read.statuses.contains("testFlakyX() failure"), "\(read.statuses)")
+        }
+    }
+
+    /// `testFlakyX()` failed for good in one run. The other passed on its first retry,
+    /// and then went on, as it relaunched the app. Its log has a section for each launch.
+    func testARelaunchInTheLogHidesNoFailure() throws {
+        let read = try read("relaunchedWithLog")
+
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() failure"])
+    }
+
+    /// The same, but the relaunched run was interrupted and has no log. The merged
+    /// bundle does not say so.
+    func testAnInterruptedRelaunchHidesNoFailure() throws {
+        let read = try read("interruptedRelaunch")
+
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() failure"])
+    }
+
+    /// A third run launched the target without `testFlakyX()`. So there are as many
+    /// launches in the log as first attempts, but not of this test.
+    func testAThirdRunDoesNotStandInForAMissingLog() throws {
+        let read = try read("interruptedRelaunchAndAThirdRun")
+
+        XCTAssertEqual(read.statuses, [
+            "passesS() success", "testFlakyX() failure", "testPassesX() success",
+        ])
+    }
+
+    /// Each merged run had two configurations, and launched the target once in each.
+    func testEachConfigurationHasItsOwnLaunches() throws {
+        let read = try read("twoConfigurations")
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() mixed"])
+
+        let other = try self.read("twoConfigurations", replacing: [
+            ("Testing Conf B", "Testing Conf C"),
+        ])
+        XCTAssertEqual(other.statuses, ["passesS() success", "testFlakyX() failure"])
+    }
+
+    /// Neither run of this plan has a log. Those of another plan do, and their attempts
+    /// are the same, one by one. The tests document leaves that plan out (#609), which
+    /// the count of all tests and the log each show.
+    func testAnotherPlanDoesNotStandInForMissingLogs() throws {
+        let name = "interruptedRunsAndAnotherPlan"
+        let read = try read(name)
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() failure"])
+        XCTAssertEqual(read.faults.map(\.kind), [.missingTests])
+
+        let onlyLogShowsIt = try self.read(name, isComplete: true)
+        XCTAssertEqual(onlyLogShowsIt.statuses, read.statuses)
+        XCTAssertEqual(onlyLogShowsIt.faults, [])
+        let onlyCountShowsIt = try self.read(name, replacing: Self.onePlan)
+        XCTAssertEqual(onlyCountShowsIt.statuses, read.statuses)
+    }
+
+    /// `testFlakyX()` failed for good in one run. The log lacks the relaunched one, and
+    /// has as many attempts and failures of another plan. Should neither the count nor
+    /// the log show the plan, they still do not fit: an XCTest that passed went on, or
+    /// there are too many first attempts.
+    func testOtherAttemptsDoNotStandInForAMissingLog() throws {
+        for name in [
+            "interruptedRelaunchAndAnotherPlan", "interruptedRelaunchAndTwoRunsOfAnotherPlan",
+        ] {
+            let expected = ["passesS() success", "testFlakyX() failure"]
+            XCTAssertEqual(try read(name).statuses, expected, name)
+            let read = try read(name, replacing: Self.onePlan, isComplete: true)
+            XCTAssertEqual(read.statuses, expected, name)
+            XCTAssertEqual(read.faults, [], name)
+        }
+    }
+
+    /// One Mac tested as arm64 and x86_64 is two devices with one ID, and the log does
+    /// not say which one an attempt was on. The runs as arm64 have no log. Those as
+    /// x86_64 do, and their attempts are the same, one by one.
+    func testAnotherArchitectureDoesNotStandInForMissingLogs() throws {
+        let read = try read("interruptedRunsOfOneArchitecture")
+
+        XCTAssertEqual(read.statuses, [
+            "passesS() success", "passesS() success",
+            "testFlakyX() failure", "testFlakyX() failure",
+        ])
+    }
+
+    /// The log has an action whose plan is unknown, or a configuration that the tests
+    /// document lacks. So it can have attempts that the document lacks.
+    func testAnUnexplainedPartOfTheLogMakesItUseless() throws {
+        let unknownPlan = try read("retriesOfAMixedTarget", log: .changed { section in
+            guard section["title"] as? String == "Action Log" else {
+                return section
+            }
+            return Self.adding(["title": "Test R2-Package"], to: section)
+        })
+        XCTAssertTrue(
+            unknownPlan.statuses.contains("testFlakyX() failure"), "\(unknownPlan.statuses)"
+        )
+
+        let otherConfiguration = try read("twoConfigurations", log: .changed { section in
+            guard
+                (section["title"] as? String)?.hasPrefix("Test ") == true,
+                var other = (section["subsections"] as? [[String: Any]])?
+                    .last(where: { $0["title"] as? String == "Testing Conf B" })
+            else {
+                return section
+            }
+            other["title"] = "Testing Conf C"
+            return Self.adding(other, to: section)
+        })
+        XCTAssertEqual(
+            otherConfiguration.statuses, ["passesS() success", "testFlakyX() failure"]
+        )
+    }
+
+    /// Of two configurations with one name, the tests document has the attempts of one
+    /// only. The log then has them twice in one action, and which are missing is unknown.
+    func testConfigurationsWithOneNameAreNotToldApart() throws {
+        let read = try read("retriesOfAMixedTarget", log: .changed { section in
+            guard section["title"] as? String == "Action Log" else {
+                return section
+            }
+            var section = section
+            let actions = section["subsections"] as? [[String: Any]] ?? []
+            var action = actions.first ?? [:]
+            action["subsections"] = actions.flatMap {
+                $0["subsections"] as? [[String: Any]] ?? []
+            }
+            section["subsections"] = [action]
+            return section
+        })
+
+        XCTAssertTrue(read.statuses.contains("testFlakyX() failure"), "\(read.statuses)")
+    }
+
+    /// A second launch of the target in one action is a relaunch, whatever it ran.
+    func testASecondLaunchInOneActionIsARelaunch() throws {
+        let read = try read("retriesOfAMixedTarget", log: .changed { section in
+            guard (section["title"] as? String)?.hasPrefix("Testing ") == true else {
+                return section
+            }
+            return Self.adding(["title": "Test target Mix"], to: section)
+        })
+
+        XCTAssertTrue(read.statuses.contains("testFlakyX() failure"), "\(read.statuses)")
+    }
+
     // MARK: Private
+
+    /// Makes the log name the plan of the tests document only.
+    private static let onePlan = [
+        ("Test plan OtherPlan", "Test plan P7-Package"),
+        ("Test plan Renamed", "Test plan P7-Package"),
+        ("Test plan Q-Package", "Test plan P7-Package"),
+        (#""name": "Q-Package""#, #""name": "P7-Package""#),
+    ]
+
+    private static func adding(
+        _ subsection: [String: Any], to section: [String: Any]
+    ) -> [String: Any] {
+        var section = section
+        section["subsections"] = (section["subsections"] as? [[String: Any]] ?? []) + [subsection]
+        return section
+    }
 
     private struct Client: XCResultToolInvoking {
         let tests: Data
         let activities: [String: Data]
+        let log: Data?
+        let totalTestCount: Int
 
         var bundleDescription: String {
             "Xcode-26.6.xcresult"
@@ -114,10 +307,18 @@ final class OlderXcodeTests: XCTestCase {
         }
 
         func json<T: Decodable>(_ arguments: [String], as type: T.Type) throws -> T {
+            if arguments.contains("log") {
+                guard let log else {
+                    throw XCResultToolError.executionFailed(
+                        arguments: arguments, status: 1, stderr: "No action log available"
+                    )
+                }
+                return try JSONDecoder().decode(type, from: log)
+            }
             let data = arguments.contains("activities")
                 ? try XCTUnwrap(arguments.compactMap { activities[$0] }.first)
                 : arguments.contains("summary")
-                ? Data(#"{"totalTestCount": \#(activities.count)}"#.utf8) : tests
+                ? Data(#"{"totalTestCount": \#(totalTestCount)}"#.utf8) : tests
             return try JSONDecoder().decode(type, from: data)
         }
     }
@@ -130,8 +331,52 @@ final class OlderXcodeTests: XCTestCase {
         let faults: [Fault]
     }
 
+    private enum Log {
+        case asWritten
+        case none
+        case changed(([String: Any]) -> [String: Any])
+
+        /// Without the attempts whose summary has this text.
+        static func without(_ text: String) -> Log {
+            .changed { section in
+                var section = section
+                section["subsections"] = (section["subsections"] as? [[String: Any]])?.filter {
+                    let summary = ($0["testDetails"] as? [String: Any])?["summary"] as? String
+                    return summary?.contains(text) != true
+                }
+                return section
+            }
+        }
+
+        func data(from document: Any?) throws -> Data? {
+            switch self {
+            case .asWritten:
+                return try document.map { try JSONSerialization.data(withJSONObject: $0) }
+            case .none:
+                return nil
+            case let .changed(change):
+                let log = try XCTUnwrap(document as? [String: Any])
+                return try JSONSerialization.data(withJSONObject: Self.changed(log, by: change))
+            }
+        }
+
+        /// Each section, from the outermost to the innermost.
+        private static func changed(
+            _ section: [String: Any], by change: ([String: Any]) -> [String: Any]
+        ) -> [String: Any] {
+            var section = change(section)
+            section["subsections"] = (section["subsections"] as? [[String: Any]])?.map {
+                changed($0, by: change)
+            }
+            return section
+        }
+    }
+
+    /// - Parameter isComplete: Whether to say that the tests document has all tests, also
+    ///   if it leaves out those of another plan.
     private func read(
-        _ name: String, replacing texts: [(String, String)] = []
+        _ name: String, replacing texts: [(String, String)] = [], log: Log = .asWritten,
+        isComplete: Bool = false
     ) throws -> Read {
         let url = try XCTUnwrap(
             Bundle.testBundle.url(forResource: "xcode-26.6-documents", withExtension: "json")
@@ -150,7 +395,10 @@ final class OlderXcodeTests: XCTestCase {
                 tests: JSONSerialization.data(withJSONObject: XCTUnwrap(documents["tests"])),
                 activities: activities.mapValues {
                     try JSONSerialization.data(withJSONObject: $0)
-                }
+                },
+                log: log.data(from: documents["log"]),
+                totalTestCount: activities.count
+                    + (isComplete ? 0 : documents["missingTests"] as? Int ?? 0)
             ),
             payloadStore: nil,
             faultCollector: collector
