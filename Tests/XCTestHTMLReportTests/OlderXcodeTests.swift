@@ -48,14 +48,14 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.faults, [])
     }
 
-    /// Each device had a known issue without a reason. It has a row, but the tests
-    /// document has no message for it.
+    /// Each device had a known issue without a reason. The activities have a row for
+    /// it, but the tests document has no message. The report shows neither.
     func testAKnownIssueWithoutAMessageKeepsDevicesApart() throws {
         let read = try read("devicesWithKnownIssues")
 
         XCTAssertEqual(read.rows, [
-            "run-5300100, ! 5300101 boom, Expected failure",
-            "run-5400100, Expected failure, ! 5400102 clash, ! 5400103 clash",
+            "run-5300100, ! 5300101 boom",
+            "run-5400100, ! 5400102 clash, ! 5400103 clash",
         ])
         XCTAssertEqual(read.faults, [])
     }
@@ -101,7 +101,7 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.rows, [
             "run-1400100, Issue recorded: soft, ! 1400102 clash",
             "run-1410100, ! 1410101 clash",
-            "run-1400200, ! 1400201 boom, Expected failure, ! 1400203 clash",
+            "run-1400200, ! 1400201 boom, ! 1400203 clash",
             "run-1410200, Issue recorded: clash",
         ])
         XCTAssertEqual(read.faults, [])
@@ -114,8 +114,8 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.rows, [
             "run-1600100, Issue recorded: boom",
             "run-1100100, ! 1100101 boom",
-            "run-1600200, ! 1600201 clash, Expected failure, ! 1600203 clash",
-            "run-1600300, ! 1600301 boom, clash, ! clash",
+            "run-1600200, ! 1600201 clash, ! 1600203 clash",
+            "run-1600300, ! 1600301 boom, ! clash, expected: clash",
         ])
         XCTAssertEqual(read.faults, [])
     }
@@ -359,7 +359,7 @@ final class OlderXcodeTests: XCTestCase {
 
     private struct Read {
         /// The rows of each attempt, with `!` before a failure. The names of the
-        /// files are left out.
+        /// files are left out. The reasons of known issues are last.
         let rows: [String]
         let statuses: [String]
         let faults: [Fault]
@@ -446,7 +446,7 @@ final class OlderXcodeTests: XCTestCase {
             }
         return Read(
             rows: cases.flatMap(\.iterations).map { iteration in
-                iteration.activities.map { row in
+                (iteration.activities.map { row in
                     (row.isFailure ? "! " : "") + row.title
                         .replacingOccurrences(of: "Added attachment name ", with: "")
                         .replacingOccurrences(of: ".txt", with: "")
@@ -454,7 +454,8 @@ final class OlderXcodeTests: XCTestCase {
                             of: #"^F\.swift:(\d+): Issue recorded:"#, with: "$1",
                             options: .regularExpression
                         )
-                }.joined(separator: ", ")
+                } + iteration.expectedFailureReasons.map { "expected: \($0)" })
+                    .joined(separator: ", ")
             },
             statuses: cases.map { "\($0.name) \($0.status)" }.sorted(),
             faults: collector.faults

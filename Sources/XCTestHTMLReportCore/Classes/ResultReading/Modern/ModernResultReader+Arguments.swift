@@ -45,16 +45,13 @@ extension ModernResultReader {
             // Skipped in one configuration only. The reason is no failure, and
             // in a test that was not skipped it would be taken for one.
             if hasConfigurations, part.status == .skipped, status != .skipped {
-                joined = joined.map(Self.withoutFailureFlag)
+                joined.timeline = joined.timeline.map(Self.withoutFailureFlag)
+                joined.steps = joined.steps.map(Self.withoutFailureFlag)
             }
             return (
-                activities: hoistingFailureRows(joined),
-                steps: nestingFailureRows(removingExpectedFailures(
-                    from: joined,
-                    messages: part.messages,
-                    nodes: part.activities,
-                    status: part.status
-                ))
+                activities: hoistingFailureRows(joined.timeline),
+                steps: nestingFailureRows(joined.steps),
+                reasons: joined.reasons
             )
         }
         return ParsedIteration(
@@ -63,7 +60,8 @@ extension ModernResultReader {
             // The test's own is the average of its configurations.
             duration: Self.configurationsDuration(of: node) ?? iteration.duration,
             activities: parts.flatMap(\.activities),
-            steps: parts.flatMap(\.steps)
+            steps: parts.flatMap(\.steps),
+            expectedFailureReasons: parts.flatMap(\.reasons)
         )
     }
 

@@ -337,6 +337,13 @@ public struct ParsedIteration {
     /// step it was recorded in, as Xcode shows it (#323). A failure the bundle
     /// ties to no step is at the top level, exactly where `activities` has it.
     public let steps: [ParsedActivity]
+    /// The reasons given to `XCTExpectFailure` and `withKnownIssue` for what
+    /// failed as expected (#695), in the order it happened, each one once.
+    ///
+    /// They are neither failures nor steps, so no row of `activities` or `steps`
+    /// stands for them. An iteration that holds several runs has those of them
+    /// all, so it can have some although it passed.
+    public let expectedFailureReasons: [String]
     /// Which argument set of a parameterized test this attempt ran. It is the
     /// same for all attempts of one, and means nothing else: each reader has its
     /// own. Internal, and not in `--json`: it is there to tell one argument's
@@ -366,6 +373,7 @@ public struct ParsedIteration {
         duration: TimeInterval,
         activities: [ParsedActivity],
         steps: [ParsedActivity]? = nil,
+        expectedFailureReasons: [String] = [],
         argumentsID: String? = nil,
         isFromRetryRun: Bool = false,
         configuration: ParsedConfiguration? = nil,
@@ -376,6 +384,10 @@ public struct ParsedIteration {
         self.duration = duration
         self.activities = activities
         self.steps = steps ?? activities
+        var known: Set<String> = []
+        self.expectedFailureReasons = expectedFailureReasons.filter {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && known.insert($0).inserted
+        }
         self.argumentsID = argumentsID
         self.isFromRetryRun = isFromRetryRun
         self.configuration = configuration
@@ -402,12 +414,6 @@ public struct ParsedActivity {
     public let start: Date?
     public let attachments: [ParsedAttachment]
     public let subActivities: [ParsedActivity]
-    /// True for a failure row that is the message of a known issue
-    /// (`XCTExpectFailure`, `withKnownIssue`) of a test that also really
-    /// failed. JUnit does not write it as a `<failure>` (#598). Internal, and
-    /// not in `--json`. Only the modern reader needs it: the legacy format
-    /// lists known issues apart from the failures.
-    var isKnownIssue = false
     /// What a failure says beyond its message, such as the call stack of an
     /// uncaught exception (#656). Internal, and only in the HTML report.
     var details: String?
@@ -510,7 +516,6 @@ public struct ParsedActivity {
                     start: step.start,
                     attachments: step.attachments,
                     subActivities: fill(step.subActivities, at: path + [index]),
-                    isKnownIssue: step.isKnownIssue,
                     details: step.details
                 )
             }

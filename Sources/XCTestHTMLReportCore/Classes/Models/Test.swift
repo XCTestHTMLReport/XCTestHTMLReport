@@ -346,6 +346,7 @@ extension TestCase {
                 "ITEM_CLASS": nodeKind.cssClass,
                 "RUNS_ATTR": runsAttribute,
                 "EXECUTION_NOTE": executionNote,
+                "EXPECTED_FAILURE_REASONS": iteration.expectedFailureReasonsHTML,
                 "SCREENSHOT_TAIL": iteration.testScreenshotFlow?.screenshotsTail
                     .accumulateHTMLAsString ?? "",
                 "SCREENSHOT_FLOW": iteration.testScreenshotFlow?.screenshots

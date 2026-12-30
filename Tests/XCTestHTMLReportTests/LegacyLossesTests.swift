@@ -75,6 +75,9 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestFailureSummary", "message"),
             ("ActionTestFailureSummary", "detailedDescription"),
             ("ActionTestSummary", "skipNoticeSummary"),
+            ("ActionTestSummary", "expectedFailures"),
+            ("ActionTestExpectedFailure", "failureReason"),
+            ("ActionTestExpectedFailure", "failureSummary"),
             ("ActionTestMetadata", "duration"),
         ] {
             let absent = try read("TestResults", damaging: type) { $0[key] = nil }
@@ -127,6 +130,8 @@ final class LegacyLossesTests: XCTestCase {
             ("ActionTestFailureSummary", "timestamp", "time of a failure"),
             ("ActionTestNoticeSummary", "message", "skip reason"),
             ("ActionTestSummary", "activitySummaries", "activity"),
+            ("ActionTestSummary", "expectedFailures", "expected failure"),
+            ("ActionTestExpectedFailure", "failureReason", "reason of an expected failure"),
             ("ActionTestMetadata", "name", "name of a test"),
             ("ActionTestMetadata", "identifier", "identifier of a test"),
             ("ActionTestMetadata", "duration", "duration of a test"),
@@ -150,6 +155,7 @@ final class LegacyLossesTests: XCTestCase {
         for (type, expected) in [
             ("ActionTestActivitySummary", "activity"),
             ("ActionTestFailureSummary", "failure"),
+            ("ActionTestExpectedFailure", "expected failure"),
             ("ActionTestMetadata", "test"),
             ("ActionTestableSummary", "test target"),
         ] {

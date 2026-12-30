@@ -93,6 +93,7 @@ the presence of other keys.
 | `iterationNumber` | integer or null | 1-based repetition number. `null` when the backend reports no repetition information (every non-repeated test). |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
+| `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 1.1.0. |
 | `activities` | array of Activity | The iteration's timeline, top level only here; nesting is inside each activity. See "Ordering guarantees". |
 
 ### Activity
@@ -217,6 +218,37 @@ iteration there. The legacy reader has one for each argument, and `status` is
 If the modern reader cannot tell which attempt some run of a repeated argument
 is, the test has one iteration, which is `"failed"` if any attempt failed.
 
+## Expected failures
+
+`expectedFailureReasons` has each reason once, in the order in which the issues
+occurred. It is never `null`. It is `[]` if nothing was expected to fail, and also
+if no reason was given, so go by `status` to find expected failures.
+
+It need not be empty where `status` is something else. An attempt that also really
+failed is `"failed"`, and a test with arguments can be `"passed"` although one
+of them met a known issue.
+
+A known issue is no failure and no step, so `activities` has no row for it. On the
+modern reader there are exceptions, because the format does not always say what a
+row or a message is:
+
+- **With Xcode 26.6, in an attempt that also really failed**, the message of a
+  known issue with a reason is a row with `isFailure` `true`, as well as a reason.
+  If a warning has the same text, it is only that row and no reason.
+- **A row that holds an attachment** stays if the attachment was exported or is
+  missing, because nothing would show it otherwise.
+- **A warning or step with the same text** as the issue's row, which is the reason or
+  `Expected failure`, can make it unclear which row is which. Then all of them stay.
+- **An issue recorded without a call stack** can look like a step. Then its row stays,
+  and with Xcode 26.6 its reason can be missing.
+- **Devices that cannot be told apart** in a merged bundle, for which the tool exits
+  with 3, can have each other's rows and reasons.
+
+`expectedFailureReasons` leaves out a text that may not be a reason, such as the
+issue's own text where no reason was given. A real reason can be missing too, if a
+warning in the same attempt has the same text or is called `Expected failure`. Its
+row is then in `activities`.
+
 ## Units and formats
 
 - **Durations** are seconds, as a JSON number. `0` where the format carries
@@ -248,6 +280,8 @@ deterministic:
   `arguments`: the backend's document order, which is stable for a given
   bundle and reader.
 - `iterations`: ascending `iterationNumber`, source order on ties.
+- `expectedFailureReasons`: by the time of the first issue with that reason, and
+  run by run where an iteration holds several runs.
 - `activities`: run by run, and by `start` only within a run. See below.
 - Object keys are lexicographically sorted.
 
@@ -401,6 +435,9 @@ test with one attachment), modern reader:
                         }
                       ],
                       "duration" : 0.06264996528625488,
+                      "expectedFailureReasons" : [
+
+                      ],
                       "iterationNumber" : null,
                       "status" : "passed"
                     }

@@ -332,16 +332,14 @@ struct ModernResultReader: ResultReader {
         argumentsID: String? = nil
     ) -> ParsedIteration {
         let status = Self.status(node.result)
-        let messages = failureMessages(of: node)
-        let joined = joiningFailureMessages(messages, into: nodes, status: status)
+        let joined = joiningFailureMessages(failureMessages(of: node), into: nodes, status: status)
         return ParsedIteration(
             iterationNumber: number,
             status: status,
             duration: Self.argumentsDuration(of: node) ?? node.durationInSeconds ?? 0,
-            activities: hoistingFailureRows(joined),
-            steps: nestingFailureRows(removingExpectedFailures(
-                from: joined, messages: messages, nodes: nodes, status: status
-            )),
+            activities: hoistingFailureRows(joined.timeline),
+            steps: nestingFailureRows(joined.steps),
+            expectedFailureReasons: joined.reasons,
             argumentsID: argumentsID,
             isFromRetryRun: Self.isFromRetryRun(node),
             configuration: configuration,

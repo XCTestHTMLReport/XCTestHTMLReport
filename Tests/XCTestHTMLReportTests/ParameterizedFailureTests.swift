@@ -314,8 +314,8 @@ final class ParameterizedFailureTests: XCTestCase {
 
 extension ParameterizedFailureTests {
     /// A known issue and a real failure with the same text, in two repetitions.
-    /// The real one must keep its own line. The known issue has no reason, and
-    /// its row stays as a plain one, as in an ordinary test.
+    /// The real one must keep its own line. The known issue has no reason, so
+    /// it has nothing to show, as in an ordinary test.
     func testAKnownIssueInAnotherRepetitionDoesNotTakeTheFailuresRow() throws {
         let iteration = try read(
             children: [argument("2", [
@@ -324,8 +324,8 @@ extension ParameterizedFailureTests {
             ])],
             runs: [run(["2"], [known("Expected failure", 1)]), run(["2"], [failure("clash", 2)])]
         )
-        XCTAssertEqual(describe(iteration.steps), ["Expected failure", "! F.swift:13: clash"])
-        XCTAssertEqual(describe(iteration.activities), ["Expected failure", "! F.swift:13: clash"])
+        XCTAssertEqual(describe(iteration.steps), ["! F.swift:13: clash"])
+        XCTAssertEqual(describe(iteration.activities), ["! F.swift:13: clash"])
     }
 
     /// The same for two arguments that describe themselves alike. Xcode writes
@@ -347,14 +347,11 @@ extension ParameterizedFailureTests {
                 run(["same"], [failure("clash", 4)]),
             ]
         )
-        let expected = [
-            "Expected failure", "Expected failure",
-            "! F.swift:16: clash", "! F.swift:16: clash",
-        ]
+        let expected = ["! F.swift:16: clash", "! F.swift:16: clash"]
         XCTAssertEqual(describe(iteration.steps), expected)
         XCTAssertEqual(describe(iteration.activities), expected)
         XCTAssertEqual(
-            iteration.activities.map { $0.start?.timeIntervalSince1970 }, [1, 2, 3, 4]
+            iteration.activities.map { $0.start?.timeIntervalSince1970 }, [3, 4]
         )
     }
 
@@ -462,33 +459,33 @@ extension ParameterizedFailureTests {
     }
 
     /// One of the two has a known issue with the text of a real failure of the
-    /// other. That failure must not be lost, whichever of them comes first.
+    /// other, as its reason or without one. That failure must not be lost, in
+    /// whatever order the arguments and their runs are.
     func testARealFailureIsNotTakenForAKnownIssueOfTheOtherArgument() throws {
-        for realFirst in [true, false] {
-            let real = repetition(
-                [message("A", line: 6), message("B", line: 7)], duplicate: realFirst ? 0 : 1
-            )
-            let mixed = repetition(
-                [message("B", line: 10), message("F.swift:9: A")], duplicate: realFirst ? 1 : 0
-            )
-            let realRun = run(["same"], [failure("A", 1), failure("B", 2)])
-            let mixedRun = run(["same"], [known("Expected failure", 1), failure("B", 2)])
-            let iteration = try read(
-                children: [argument(
-                    "same", realFirst ? [real, mixed, real, mixed] : [mixed, real, mixed, real]
-                )],
-                runs: realFirst
-                    ? [realRun, realRun, mixedRun, mixedRun]
-                    : [mixedRun, mixedRun, realRun, realRun]
-            )
-            let ofReal = ["! F.swift:6: A", "! F.swift:7: B"]
-            let ofMixed = ["! F.swift:10: B"]
-            XCTAssertEqual(
-                describe(iteration.steps),
-                realFirst
-                    ? ofReal + ofReal + ofMixed + ofMixed : ofMixed + ofMixed + ofReal + ofReal,
-                "real failure first: \(realFirst)"
-            )
+        let real = repetition([message("A", line: 6), message("B", line: 7)])
+        for (issue, row) in [("A", "A"), ("F.swift:9: A", "Expected failure")] {
+            let mixed = repetition([message("B", line: 10), knownIssue(issue)], duplicate: 1)
+            for nodes in [[real, mixed, real, mixed], [mixed, real, mixed, real]] {
+                for order in ["RRMM", "RMRM", "RMMR", "MRRM", "MRMR", "MMRR"] {
+                    let iteration = try read(
+                        children: [argument("same", nodes)],
+                        runs: order.enumerated().map { index, kind in
+                            run(["same"], [
+                                kind == "R" ? failure("A", 10 * index) : known(row, 10 * index),
+                                failure("B", 10 * index + 1),
+                            ])
+                        },
+                        hasNewerSchema: true
+                    )
+                    XCTAssertEqual(
+                        describe(iteration.steps),
+                        order.flatMap {
+                            $0 == "R" ? ["! F.swift:6: A", "! F.swift:7: B"] : ["! F.swift:10: B"]
+                        },
+                        "\(issue), \(order)"
+                    )
+                }
+            }
         }
     }
 

@@ -1101,6 +1101,28 @@
     white-space: pre-wrap;
   }
 
+  /* Why the attempt was expected to fail (#695). A note above its steps, in
+     line with the failure rows, and in the colour of its status. The label
+     stays beside the first line. `wrap` only lets that line be centred in
+     the row: the text starts at no width, so it never wraps below. */
+  .activities > .expected-failure-reason {
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    padding-left: 31px;
+  }
+
+  .expected-failure-reason > .reason-label {
+    flex: none;
+    color: var(--status-expected);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .expected-failure-reason > .row-name {
+    flex-basis: 0;
+    white-space: pre-wrap;
+  }
+
   /* What a failure says beyond its message (#656), folded below its row. A
      `<details>`, so it opens from the keyboard and without script. The text
      is a call stack more often than not: monospace, and wrapped rather than
@@ -2107,6 +2129,10 @@
           <span class="row-duration">(1.50s)</span>
       </p>
       <div id="activities-1c6cdccfeb05445c9896526289e8c191" class="activities">
+          <p class="expected-failure-reason">
+            <span class="reason-label">Expected failure:</span>
+            <span class="row-name">The server rejects &lt;empty&gt; names</span>
+          </p>
           <img class="screenshot-flow" src="screenshot.png" id="screenshot-screenshot.png" alt="Screenshot" loading="lazy"/>
           <div class="activity activity-assertion-failure failure-message ">
   <p class="list-item">

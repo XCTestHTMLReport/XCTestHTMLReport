@@ -12,6 +12,8 @@ import Foundation
 struct FailureMessage {
     let text: String
     let isKnownIssue: Bool
+    /// Whether `isKnownIssue` says so for certain.
+    let isKindCertain: Bool
 }
 
 extension ModernResultReader {
@@ -24,7 +26,10 @@ extension ModernResultReader {
             .filter { $0.nodeType == "Failure Message" }
             .compactMap { child in
                 Self.failureText(of: child).map {
-                    FailureMessage(text: $0, isKnownIssue: child.isKnownIssue)
+                    FailureMessage(
+                        text: $0, isKnownIssue: child.isKnownIssue,
+                        isKindCertain: child.isKindCertain
+                    )
                 }
             }
     }
@@ -54,12 +59,19 @@ extension ModernResultReader {
     /// Whether a run that failed has a message without a location. A known
     /// issue never has one, and in a run that did not fail it is no failure
     /// anyway. So most bundles are spared the second document.
+    ///
+    /// In any run a warning can have the text of such a message. Then its row could
+    /// pass for one that says the text is a reason, see `knownIssueRows`.
     private static func mayHoldKnownIssue(_ node: TestNode) -> Bool {
         let children = node.children ?? []
-        let hasUnlocatedMessage = children.contains {
+        let unlocated = children.filter {
             $0.nodeType == "Failure Message" && $0.sourceLocation == nil
         }
-        return (status(node.result) == .failed && hasUnlocatedMessage)
+        let hasWarningAlike = !unlocated.isEmpty && children.contains { child in
+            child.nodeType == "Runtime Warning"
+                && (child.name == severalWarnings || unlocated.contains { $0.name == child.name })
+        }
+        return (status(node.result) == .failed && !unlocated.isEmpty) || hasWarningAlike
             || children.contains(where: mayHoldKnownIssue)
     }
 

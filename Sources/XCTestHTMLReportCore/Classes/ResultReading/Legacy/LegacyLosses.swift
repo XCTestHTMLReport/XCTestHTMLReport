@@ -233,6 +233,15 @@ struct LegacyLosses {
         if !hasFailedActivity {
             losses.checkFailures(of: summary)
         }
+        let expected = losses.entries(
+            "expectedFailures", of: summary, as: ActionTestExpectedFailure.self,
+            ignoring: ["failureSummary"], "expected failure"
+        )
+        for failure in expected {
+            losses.check(
+                "failureReason", of: failure, as: String.self, "reason of an expected failure"
+            )
+        }
         // XCResultKit wants fields of these two that the report does not show,
         // so they are lost only if they held one that it does.
         losses.check(

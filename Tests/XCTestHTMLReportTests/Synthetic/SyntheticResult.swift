@@ -74,6 +74,7 @@ enum SyntheticResult {
         status: ParsedStatus,
         activities: [ParsedActivity],
         steps: [ParsedActivity]? = nil,
+        expectedFailureReasons: [String] = [],
         isFromRetryRun: Bool = false
     ) -> ParsedIteration {
         ParsedIteration(
@@ -82,6 +83,7 @@ enum SyntheticResult {
             duration: 1.5,
             activities: activities,
             steps: steps,
+            expectedFailureReasons: expectedFailureReasons,
             isFromRetryRun: isFromRetryRun
         )
     }
@@ -174,9 +176,8 @@ enum SyntheticResult {
                 .testCase(testCase(
                     name: "testExpectedlyFails()",
                     iterations: [iteration(
-                        number: nil,
-                        status: .expectedFailure,
-                        activities: [failureActivity]
+                        number: nil, status: .expectedFailure, activities: [failureActivity],
+                        expectedFailureReasons: ["The server rejects <empty> names"]
                     )]
                 )),
                 .testCase(testCase(

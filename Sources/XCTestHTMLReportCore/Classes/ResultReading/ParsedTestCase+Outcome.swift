@@ -217,7 +217,7 @@ private extension ParsedIteration {
     /// an early exit or an exceeded time limit does not, and nothing need have
     /// run after it.
     var isLocatedFailure: Bool {
-        let failures = activities.filter { $0.isFailure && !$0.isKnownIssue }
+        let failures = activities.filter(\.isFailure)
         return status == .failed && !failures.isEmpty && failures.allSatisfy {
             $0.title.range(of: #"^[^:\n]+\.\w+:\d+: "#, options: .regularExpression) != nil
         }
