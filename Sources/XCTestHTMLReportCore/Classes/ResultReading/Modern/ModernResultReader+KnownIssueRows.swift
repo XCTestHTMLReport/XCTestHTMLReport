@@ -85,7 +85,7 @@ extension ModernResultReader {
     ///
     /// Otherwise the rows stay, because a row too many costs less than a lost
     /// step or attachment. The reason can be certain even so, see
-    /// `reasons(of:among:isEachExplained:isHidden:using:)`.
+    /// `reasons(of:among:isEachExplained:isCertain:using:)`.
     ///
     /// - Parameter texts: The messages that are of known issues, or may be.
     func knownIssueRows(
@@ -116,9 +116,11 @@ extension ModernResultReader {
         let counts = Dictionary(grouping: texts) { $0 }.mapValues(\.count)
         var framed: Set<String> = []
         var frameless: Set<String> = []
-        let counted = named.filter { hasFrame($0) || ($0.attachments ?? []).isEmpty }
+        func isCounted(_ node: ActivityNode) -> Bool {
+            hasFrame(node) || (node.attachments ?? []).isEmpty
+        }
         for (text, rows) in Dictionary(
-            grouping: counted, by: { text(of: $0, among: texts) ?? "" }
+            grouping: named.filter(isCounted), by: { text(of: $0, among: texts) ?? "" }
         ) {
             let count = counts[text] ?? 0
             let withFrame = rows.filter(hasFrame)
@@ -129,9 +131,12 @@ extension ModernResultReader {
                 frameless.insert(text)
             }
         }
-        func isHiddenNamed(_ node: ActivityNode) -> Bool {
+        func isCertain(_ node: ActivityNode) -> Bool {
             (hasFrame(node) ? framed : frameless).contains(node.title ?? "")
-                && isNamed(node) && (node.attachments ?? []).isEmpty
+                && isNamed(node) && isCounted(node)
+        }
+        func isHiddenNamed(_ node: ActivityNode) -> Bool {
+            isCertain(node) && (node.attachments ?? []).isEmpty
         }
 
         let claimed = named.filter(isHiddenNamed).compactMap { text(of: $0, among: texts) }
@@ -149,7 +154,7 @@ extension ModernResultReader {
             reasons: reasons(
                 of: named, among: texts,
                 isEachExplained: isEachExplained,
-                isHidden: isHiddenNamed, using: evidence
+                isCertain: isCertain, using: evidence
             ),
             claimed: claimed
         )
@@ -183,16 +188,18 @@ extension ModernResultReader {
     ///   - named: The rows with the text of a message.
     ///   - isEachExplained: Whether other messages explain all rows without a reason.
     ///     If not, a row without a frame may be a step with the text of such an issue.
+    ///   - isCertain: Whether a row is surely that of its message. Its title is the
+    ///     whole reason then, also if the row stays for its attachment.
     private func reasons(
         of named: [ActivityNode], among texts: [String], isEachExplained: Bool,
-        isHidden: (ActivityNode) -> Bool, using evidence: KnownIssueEvidence
+        isCertain: (ActivityNode) -> Bool, using evidence: KnownIssueEvidence
     ) -> [String] {
         named
             .filter {
-                isHidden($0) || (evidence != .rows && (hasFrame($0) || isEachExplained))
+                isCertain($0) || (evidence != .rows && (hasFrame($0) || isEachExplained))
             }
             .map {
-                (start: $0.startTime, text: isHidden($0) ? $0.title : text(of: $0, among: texts))
+                (start: $0.startTime, text: isCertain($0) ? $0.title : text(of: $0, among: texts))
             }
             .enumerated()
             .sorted {

@@ -116,6 +116,25 @@ final class ExpectedFailureReasonTests: XCTestCase {
         }
     }
 
+    /// The row stays for its attachment, but it is as certain whose it is. If two rows
+    /// open like the message, it is not.
+    func testAReasonOfSeveralLinesIsWholeIfItsRowStays() throws {
+        let row = known("one\ntwo", 1).merging(["attachments": [["name": "a.txt"]]]) { $1 }
+
+        let iteration = try read([message("one")], [row])
+        XCTAssertEqual(iteration.expectedFailureReasons, ["one\ntwo"])
+        XCTAssertEqual(iteration.steps.map(\.title), ["one\ntwo"])
+
+        let uncertain = try read([message("one")], [row, known("one\nthree", 2)])
+        XCTAssertEqual(uncertain.expectedFailureReasons, ["one"])
+        XCTAssertEqual(uncertain.steps.map(\.title), ["one\ntwo", "one\nthree"])
+
+        // A step with an attachment is never certain, whatever its title.
+        let step = step("one", 2).merging(["attachments": [["name": "a.txt"]]]) { $1 }
+        let beside = try read([message("one")], [row, step, known("Expected failure", 3)])
+        XCTAssertEqual(beside.expectedFailureReasons, ["one\ntwo"])
+    }
+
     /// A step has no frame, and with 27.1 a type (#574).
     func testAStepWithTheSameTitleStays() throws {
         for title in ["why", "Expected failure"] {
