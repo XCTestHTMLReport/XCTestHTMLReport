@@ -100,14 +100,21 @@ them a rescued test counts as failed, but no failure is hidden.
   if tests are missing from the document or a section names another plan. Runs of
   another scheme or project with the same names of plan and target are no such
   case, as a merge lists their attempts under the same tests.
+- **Without a test plan, the title of the action names the plan** (#709). The log then
+  has `Test target <name>` directly under the action, without a section
+  `Testing <configuration>`. The tests document has a plan all the same, named like the
+  scheme, and the action is `Test <scheme>`. A scheme with a plan always has the
+  section, so its title is no help: scheme `App` can run the plan `Other`. A merge
+  goes by these names: it leaves out the runs of another scheme like those of another
+  plan, but lists those of a scheme with the same name in another project, or of a plan
+  with the name of the scheme. If it leaves some out, the attempts have a configuration
+  in the document, `Test Scheme Action`, which such a log does not name.
 - **Known limit: with Xcode 26, a Swift Testing test that was rescued in both of two
   merged runs can count as failed.** They still count for each other, as such a test
   can really be repeated after a pass without a relaunch: `F P P` with `F F` occurs.
   An XCTest still can too, if the log is missing or does not fit, or
-  - if the scheme has no test plan: `Test target <name>` is then directly under the
-    action, without a section `Testing <configuration>` that names the plan, so the
-    log is never used;
-  - if runs of several test plans were merged;
+  - if runs of several test plans were merged, or of a scheme without a test plan and
+    another with one;
   - if one Mac was tested as arm64 and x86_64, which the log does not tell apart.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not

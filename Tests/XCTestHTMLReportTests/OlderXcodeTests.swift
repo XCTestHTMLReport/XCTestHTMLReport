@@ -461,3 +461,70 @@ final class OlderXcodeTests: XCTestCase {
         )
     }
 }
+
+// MARK: - Schemes without a test plan
+
+extension OlderXcodeTests {
+    /// Two retry runs of a scheme without a test plan, in each of which a retry rescued
+    /// `testFlakyX()` (#709). In the log the target is directly under the action, whose
+    /// title has the name that the tests document gives the plan.
+    func testRepeatedSwiftTestsDoNotFailAnXCTestWithoutATestPlan() throws {
+        let read = try read("retriesWithoutATestPlan")
+
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() mixed"])
+    }
+
+    /// The same if the log does not fit: it is of another scheme, lacks attempts, or one
+    /// of the actions had a test plan, so that they are not of the same configuration.
+    func testRepeatedSwiftTestsCountIfTheLogWithoutATestPlanDoesNotFit() throws {
+        let name = "retriesWithoutATestPlan"
+        let reads = try [
+            read(name, replacing: [("Test NP", "Test NQ")]),
+            read(name, log: .without("' passed (")),
+            read(name, log: .changed { section in
+                guard section["title"] as? String == "Action Log" else {
+                    return section
+                }
+                var section = section
+                var actions = section["subsections"] as? [[String: Any]] ?? []
+                actions[0]["subsections"] = [[
+                    "title": "Testing Test Scheme Action", "subtitle": "Test plan NP",
+                    "subsections": actions[0]["subsections"] ?? [],
+                ]]
+                section["subsections"] = actions
+                return section
+            }),
+        ]
+
+        for read in reads {
+            XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() failure"])
+        }
+    }
+
+    /// `testFlakyX()` failed for good in one run. The other relaunched the app, and its
+    /// log has a section for each launch, also without a test plan.
+    func testARelaunchWithoutATestPlanHidesNoFailure() throws {
+        let read = try read("relaunchedWithLogWithoutATestPlan")
+
+        XCTAssertEqual(read.statuses, ["passesS() success", "testFlakyX() failure"])
+    }
+
+    /// Neither run of this scheme has a log. Those of another scheme do, and their
+    /// attempts are the same, one by one. Neither scheme has a test plan. The document
+    /// leaves the other one out, which the count of all tests, the title of the actions
+    /// and the configuration of the attempts each show.
+    func testAnotherSchemeDoesNotStandInForMissingLogs() throws {
+        let name = "interruptedRunsAndAnotherScheme"
+        let expected = ["passesS() success", "testFlakyX() failure"]
+        let read = try read(name)
+        XCTAssertEqual(read.statuses, expected)
+        XCTAssertEqual(read.faults.map(\.kind), [.missingTests])
+
+        let sameTitle = [("Test NQ", "Test NP")]
+        XCTAssertEqual(try self.read(name, isComplete: true).statuses, expected)
+        XCTAssertEqual(try self.read(name, replacing: sameTitle).statuses, expected)
+        XCTAssertEqual(
+            try self.read(name, replacing: sameTitle, isComplete: true).statuses, expected
+        )
+    }
+}
