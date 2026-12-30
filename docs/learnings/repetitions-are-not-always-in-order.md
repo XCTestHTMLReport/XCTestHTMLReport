@@ -90,6 +90,9 @@ them a rescued test counts as failed, but no failure is hidden.
   launched the target once. Then repeated Swift Testing tests do not count against
   that XCTest. The `result` of a section is no help, it always says succeeded: the
   `summary` tells, and after a crash there is none.
+- **Do not judge a Swift Testing test by the log.** It has a `Run test case` section
+  for each of its attempts too, but the `summary` is a piece of the console output,
+  often of another test. Read like that of an XCTest, each attempt is a failure.
 - **The log can also have attempts that the tests document lacks**, and they fill
   the gap just as well. In a merge of runs of several test plans the document has
   only one plan (#609), but the log has all: the `subtitle` of a section
@@ -100,8 +103,12 @@ them a rescued test counts as failed, but no failure is hidden.
 - **Known limit: with Xcode 26, a Swift Testing test that was rescued in both of two
   merged runs can count as failed.** They still count for each other, as such a test
   can really be repeated after a pass without a relaunch: `F P P` with `F F` occurs.
-  An XCTest still can too, if the log is missing or does not fit, or if one Mac was
-  tested as arm64 and x86_64, which the log does not tell apart.
+  An XCTest still can too, if the log is missing or does not fit, or
+  - if the scheme has no test plan: `Test target <name>` is then directly under the
+    action, without a section `Testing <configuration>` that names the plan, so the
+    log is never used;
+  - if runs of several test plans were merged;
+  - if one Mac was tested as arm64 and x86_64, which the log does not tell apart.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
   change: `ParsedTestCase.relaunchedConfigurations(in:)` is asked for each.
