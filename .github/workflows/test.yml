@@ -4,6 +4,9 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
+  # The Xcode preview legs, once a day if `main` changed.
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 # Only reads the tree. The repository default is write, so scope the token
@@ -12,51 +15,70 @@ permissions:
   contents: read
 
 # A push to a pull request makes the run for the previous push worthless, so
-# cancel it rather than let it hold a runner to the end. Only runs of the same
-# pull request share a group. Everything else -- a push to `main`, a manual
-# dispatch -- gets a group of its own, keyed on the run id, so it neither
-# cancels nor waits behind anything. A shared group for `main` would not do,
-# even with cancel-in-progress off: GitHub keeps one pending run per group and
-# cancels the older one when a third arrives, so merges landing close together
-# would lose a verdict -- and here the fixture cache too, which is saved post-job.
+# cancel it rather than let it hold a runner to the end. Pushes to `main` share
+# a group too, but never cancel a run that has started: GitHub keeps one pending
+# run per group, so a newer merge replaces the one still waiting and is tested
+# in its place. A manual or scheduled run has a group of its own, and so has a
+# re-run: it would replace the waiting run of a newer commit. GitHub does not say
+# that a re-run chooses its group again, so on `main` re-run only the newest commit.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && !(github.run_attempt > 1) && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides whether the Xcode preview legs below exist, on a free ubuntu runner
-  # in ~10s, so a retired `xcode-<N>` label can never park a macOS job in the
-  # queue and leave a pull request's checks pending forever. The shared action
-  # explains the hazard; toolchain-drift.yml uses it too, with one difference
-  # that matters.
+  # Decides which legs run, on a free ubuntu runner in ~10s:
+  #
+  #   pull_request, push -- the two `macos-latest` legs, which are required
+  #                         checks; none if a pull request into `main` changes
+  #                         only documentation
+  #   schedule           -- the two Xcode preview legs
+  #   workflow_dispatch  -- all four
+  #
+  # The preview legs need a runner label that GitHub still serves: a retired
+  # `xcode-<N>` label would park a macOS job in the queue forever. The shared
+  # action explains the hazard; toolchain-drift.yml uses it too, with one
+  # difference that matters.
   #
   # The drift workflow takes the newest preview image whatever it holds,
-  # because watching a beta is its job. A pull request must not: it asks for
-  # the newest image whose default Xcode is a *release* (`require: release`).
-  # So when an `xcode-28` image appears holding a beta, these legs stay on
-  # Xcode 27 for as long as that image is served, and move to 28 when its
-  # default becomes a release — never showing a pull request a red leg for a
-  # toolchain nobody can ship on.
+  # because watching a beta is its job. These legs ask for the newest image
+  # whose default Xcode is a *release* (`require: release`). So when an
+  # `xcode-28` image appears holding a beta, they stay on Xcode 27 for as long
+  # as that image is served, and move to 28 when its default becomes a release
+  # — never showing a red leg for a toolchain nobody can ship on.
   #
   # XCODE_PR_PREVIEW_RUNNER is these legs' own switch, separate from the drift
   # workflow's XCODE_BETA_RUNNER so that turning one off leaves the other
-  # running: set the repository variable to `off` to drop the preview legs
-  # from pull requests, or to a runner label to pin them to one image.
+  # running: set the repository variable to `off` to drop the preview legs, or
+  # to a runner label to pin them to one image. The name is from when they ran
+  # on pull requests.
   discover:
     runs-on: ubuntu-latest
-    # The preview legs are extra coverage. Nothing about finding them may cost
-    # a pull request its `macos-latest` legs, so a failure here is tolerated
-    # and `test` below falls back to exactly the matrix it had before.
-    continue-on-error: true
+    # Nothing in here may cost a pull request its `macos-latest` legs, so a
+    # failure is tolerated and `test` below falls back to those two. Not in the
+    # daily run: it would pass without the preview legs, and so count as done.
+    continue-on-error: ${{ github.event_name != 'schedule' }}
+    permissions:
+      contents: read
+      actions: read # the earlier scheduled runs
     outputs:
+      needed: ${{ steps.legs.outputs.needed }}
       matrix: ${{ steps.legs.outputs.matrix }}
     steps:
+    # The merge commit and its parents, to see what the pull request changes.
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        fetch-depth: 2
         persist-credentials: false
+
+    - name: Decide whether the Mac jobs are needed
+      id: mac
+      uses: ./.github/actions/mac-jobs-needed # zizmor: ignore[self-repository] -- actionlint rejects $/ until rhysd/actionlint#711
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Discover the Xcode preview runner
       id: preview
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       uses: ./.github/actions/discover-preview-runner # zizmor: ignore[self-repository] -- actionlint rejects $/ until rhysd/actionlint#711
       with:
         token: ${{ secrets.GITHUB_TOKEN }}
@@ -66,32 +88,66 @@ jobs:
     - name: Decide which legs run
       id: legs
       env:
+        NEEDED: ${{ steps.mac.outputs.needed }}
         LABEL: ${{ steps.preview.outputs.label }}
         SKIP_REASON: ${{ steps.preview.outputs.skip-reason }}
       run: |
+        legs=()
         # `suffix` is empty on the two `macos-latest` legs on purpose: it keeps
         # their job names exactly `test (auto)` and `test (modern)`, which are
         # the names branch protection requires. Renaming them would leave every
         # pull request waiting on two checks that no longer report.
         # The artifact names of those two legs stay as they were for the same
         # reason, in case anything downloads them by name.
-        legs='{"result_reader":"auto","runner":"macos-latest","suffix":"","artifact_suffix":""}'
-        legs="${legs},{\"result_reader\":\"modern\",\"runner\":\"macos-latest\",\"suffix\":\"\",\"artifact_suffix\":\"\"}"
+        if [ "$GITHUB_EVENT_NAME" != 'schedule' ]; then
+          for reader in auto modern; do
+            legs+=("{\"result_reader\":\"${reader}\",\"runner\":\"macos-latest\",\"suffix\":\"\",\"artifact_suffix\":\"\"}")
+          done
+        fi
         if [ -n "$LABEL" ]; then
           for reader in auto modern; do
-            legs="${legs},{\"result_reader\":\"${reader}\",\"runner\":\"${LABEL}\",\"suffix\":\", ${LABEL}\",\"artifact_suffix\":\"-${LABEL}\"}"
+            legs+=("{\"result_reader\":\"${reader}\",\"runner\":\"${LABEL}\",\"suffix\":\", ${LABEL}\",\"artifact_suffix\":\"-${LABEL}\"}")
           done
           echo "Xcode preview legs: \`${LABEL}\`." >> "$GITHUB_STEP_SUMMARY"
-        else
+        elif [ -n "$SKIP_REASON" ]; then
           echo "Xcode preview legs skipped — ${SKIP_REASON}." >> "$GITHUB_STEP_SUMMARY"
         fi
-        echo "matrix={\"include\":[${legs}]}" >> "$GITHUB_OUTPUT"
+        # GitHub fails a job whose matrix is empty, so say that there is no leg.
+        if [ "${#legs[@]}" -eq 0 ]; then
+          NEEDED=false
+        fi
+        include="$(IFS=,; echo "${legs[*]}")"
+        {
+          echo "needed=${NEEDED}"
+          echo "matrix={\"include\":[${include}]}"
+        } >> "$GITHUB_OUTPUT"
+
+  # Reports the two required checks when `test` below does not run. Skipping
+  # `test` is not enough: a skipped matrix job reports once, under its name
+  # before the matrix is filled in, and the pull request would wait forever for
+  # `test (auto)` and `test (modern)`.
+  #
+  # For the same reason this must stay a matrix job. With the plain name
+  # `test (auto)` it would report that check as skipped, which counts as passed,
+  # beside the real one on every change to the code.
+  test-not-needed:
+    needs: discover
+    if: ${{ github.event_name == 'pull_request' && needs.discover.outputs.needed == 'false' }}
+    name: test (${{ matrix.result_reader }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        result_reader: [ auto, modern ]
+    steps:
+    - run: echo 'Only documentation changed, so there is nothing to test.'
 
   test:
     needs: discover
-    # Run however discovery went: a failed `discover` would otherwise skip this
-    # job, and with it the two checks branch protection requires.
-    if: ${{ !cancelled() }}
+    # Run however discovery went, unless it said that no leg is needed: a failed
+    # `discover` would otherwise skip this job, and with it the two checks branch
+    # protection requires.
+    if: ${{ !cancelled() && needs.discover.outputs.needed != 'false' }}
     name: test (${{ matrix.result_reader }}${{ matrix.suffix }})
     runs-on: ${{ matrix.runner }}
     # Seven to nine minutes on a fixture cache hit. What this is sized for is a
@@ -116,14 +172,14 @@ jobs:
       # before it reaches `macos-latest`: Xcode 27.1 shipped while
       # `macos-latest` was still Xcode 26, and for all of that time the only
       # thing exercising this tool on it was the twice-weekly drift run, whose
-      # failures were filed as advance notice about a beta (#478). A change
-      # that breaks the tool on the Xcode people have installed should fail
-      # the pull request that makes it.
+      # failures were filed as advance notice about a beta (#478). These legs
+      # ran on every pull request until GitHub had too few Macs for them (#703);
+      # they now run on `main` once a day. For a change that depends on the Xcode,
+      # start this workflow by hand on its branch.
       #
-      # The fallback is the matrix this job had before the preview legs
-      # existed. Duplicated on purpose — a fallback that referenced
-      # discovery's output would inherit exactly the failure it is there to
-      # survive.
+      # The fallback is the two `macos-latest` legs. Duplicated on purpose — a
+      # fallback that referenced discovery's output would inherit exactly the
+      # failure it is there to survive.
       matrix: ${{ fromJSON(needs.discover.outputs.matrix || '{"include":[{"result_reader":"auto","runner":"macos-latest","suffix":"","artifact_suffix":""},{"result_reader":"modern","runner":"macos-latest","suffix":"","artifact_suffix":""}]}') }}
     env:
       XCHR_RESULT_READER: ${{ matrix.result_reader }}
