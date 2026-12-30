@@ -483,8 +483,10 @@ Changed meaning:
   `kind`.
 - **`testables`**: with several devices, modern lists under each run only the targets
   and tests that ran on its device, with their results there. Every run had the same
-  tests and results. Legacy no longer writes most groups in which no test ran, so
-  `groups` can be `[]` for a target.
+  tests and results. If two devices share an ID and their results cannot be told
+  apart, for which the tool exits with 3, the test still has one iteration, and a
+  failure of one is shown on each. Legacy no longer writes most groups in which no
+  test ran, so `groups` can be `[]` for a target.
 - **`iterations`**: modern lists every attempt also if a repeated test has arguments, or
   ran on several devices or in several test plan configurations. It had one iteration
   for all of them. An `iterationNumber` can therefore occur more than once, as it
@@ -492,7 +494,8 @@ Changed meaning:
 - **`iteration.status`** of a test with arguments, none of them repeated: legacy wrote
   `"unknown"` for passes and known issues together, which is `"passed"` now. Modern took
   the result Xcode gives the test. Now it is `"failed"` if an argument failed, and else
-  `"skipped"` if one was skipped or cancelled.
+  `"skipped"` if one was skipped or cancelled. If that differs between test plan
+  configurations and nothing failed, it is still the result Xcode gives the test.
 - **`activities`** is in the order of `start` only within a run. Where one iteration holds
   several runs, modern wrote only the rows of the first and now writes those of all.
   Legacy already wrote all of them, although 1.0.0 promised one order.
