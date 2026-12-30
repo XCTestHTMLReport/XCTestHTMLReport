@@ -71,7 +71,7 @@ class CheckReleaseVersionTests(unittest.TestCase):
         result = self.run_check("v4.1.0-rc.1")
         self.assertEqual(result.returncode, 0, result.stdout)
 
-    def test_candidate_tag_still_needs_the_line_homebrew_rewrites(self):
+    def test_candidate_tag_still_needs_the_version_line(self):
         self.write("let version: String = \"4.1.0-rc.1\"\n")
         self.assertFails(self.run_check("v4.1.0-rc.1"), "holds 0")
 

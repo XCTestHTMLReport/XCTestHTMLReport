@@ -1,14 +1,14 @@
 # Finds an `xcode-<N>` preview runner image GitHub currently serves, if any.
 #
 # Shared by toolchain-drift.yml (the scheduled preview leg) and test.yml (the
-# pull request legs on a preview image), for the reason fixture-cache-key is
+# daily legs on a preview image), for the reason fixture-cache-key is
 # shared: two copies of this would drift apart, and the half that went stale
 # would be the one requesting a runner label that no longer exists.
 #
 # That is the hazard this action exists for. `runs-on` with an unknown
 # GitHub-hosted label does not fail fast: it waits for a self-hosted runner
 # that will never arrive, and a job that sits queued holds its concurrency
-# group and leaves its pull request's checks pending forever. So the label is
+# group and leaves its run pending forever. So the label is
 # decided against a live source, on a free ubuntu runner, before any macOS job
 # is requested.
 #
@@ -17,11 +17,10 @@
 #   any     — the newest preview image, whatever it holds. The drift workflow
 #             wants this one: a beta is exactly what it is there to watch.
 #   release — the newest preview image whose *default* Xcode is a release.
-#             Pull requests want this one. Taking the newest unconditionally
+#             test.yml wants this one. Taking the newest unconditionally
 #             would mean that the day an `xcode-28` image appears, holding a
-#             beta, every pull request grows two legs that fail on changes
-#             that have nothing to do with them, and loses its Xcode 27 legs
-#             in the same moment.
+#             beta, its daily run fails for reasons that have nothing to do
+#             with `main`, and loses its Xcode 27 legs in the same moment.
 #
 # Every failure in here — API outage, rate limit, no such manifest, a manifest
 # that will not parse, a malformed override — leaves `label` empty. That is
