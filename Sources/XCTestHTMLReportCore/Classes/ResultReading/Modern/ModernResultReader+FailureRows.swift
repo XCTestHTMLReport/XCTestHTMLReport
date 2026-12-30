@@ -28,19 +28,23 @@ extension ModernResultReader {
     /// A `name` that already opens with the prefix is left alone, so a tool
     /// that ever reports both does not render the location twice.
     static func failureText(of node: TestNode) -> String? {
-        guard let name = node.name else {
-            return nil
+        guard let name = node.name, let prefix = locationPrefix(of: node) else {
+            return node.name
         }
+        return name.hasPrefix(prefix) ? name : prefix + name
+    }
+
+    /// `File.swift:12: ` from the `sourceLocation` of a node, if it has one.
+    static func locationPrefix(of node: TestNode) -> String? {
         guard
             let location = node.sourceLocation,
             let line = location.lineNumber,
             let file = location.filePath.map({ ($0 as NSString).lastPathComponent }),
             !file.isEmpty
         else {
-            return name
+            return nil
         }
-        let prefix = "\(file):\(line): "
-        return name.hasPrefix(prefix) ? name : prefix + name
+        return "\(file):\(line): "
     }
 
     /// Joins the tests document's `Failure Message` nodes onto the activity

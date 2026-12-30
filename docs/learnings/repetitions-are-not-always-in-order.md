@@ -234,3 +234,29 @@ assignment, not for the first that fits.** A result can fit several runs, so an
 early run can take the one a later run needs. Two devices with the same ID were
 swapped without a fault that way: each one's own results were refused, and the
 other's then looked certain.
+
+**The row of a warning can go unseen** (#702). That of an XCTest warning without a
+location and call stack looks like a step. A seen row with its text, in another
+attempt, does not prove that it had one. Taken as proof, it refused a device its own
+result, only the other's was left, and that looked certain: a silent swap, with
+real bundles. So devices count as told apart only if
+no other assignment is possible when any warning may lack its row. A row that is
+there still has to be of something in the result, which is what tells them apart.
+
+**The rows of one device prove nothing about another's** (#697). If only one of two
+devices with the same ID had several warnings, its result fits both. It is tempting
+to say that the other one's runs would have rows for them. But the reader does not
+see every row: that of an XCTest warning without a location and call stack looks
+like a step. Then the device's own result is ruled out, only the wrong one is
+left, and it looks certain. This gave two devices of a real bundle each other's
+failure without a fault. To expect a row for every warning instead mends that case,
+but not every one: `testRowsOfAnotherDeviceProveNothing` has a document it gets wrong.
+
+**A location need not look like `File.swift:12: `** (#699). An XCTest issue that
+no source line recorded has `<compiler-generated>:0: `, and a file can have no
+extension. Take off what `sourceLocation` says where there is one. Xcode 26 has
+only the text, so there a file without an extension is still not recognized.
+
+To make two devices with one ID, run the tests with `arch=arm64` and
+`arch=x86_64` and merge. **`#if arch(arm64)` does not tell the two runs apart**:
+with a macOS package both ran the arm64 code. Pass a `TEST_RUNNER_` variable.

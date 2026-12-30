@@ -60,6 +60,40 @@ final class OlderXcodeTests: XCTestCase {
         XCTAssertEqual(read.faults, [])
     }
 
+    /// An XCTest warning without a location or call stack has a row that looks like a
+    /// step. In the first attempt only one device had one, and in the second a counted
+    /// row with its text. That one's own result was refused, and the devices swapped
+    /// their failures without a word (#702). The same with a failure that has no
+    /// source file in the second attempt.
+    func testAWarningThatLooksLikeAStepDoesNotSwapDevices() throws {
+        for name in ["attemptsWithAWarningLikeAStep", "attemptsWithoutASourceFile"] {
+            let read = try read(name)
+
+            XCTAssertEqual(read.rows.count, 2)
+            for row in read.rows {
+                XCTAssertTrue(row.contains("! F.swift:1007: failed - boom"), "\(name): \(row)")
+                XCTAssertTrue(row.contains("! F.swift:1009: failed - boom"), "\(name): \(row)")
+            }
+            XCTAssertEqual(
+                read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+            )
+        }
+    }
+
+    /// Both devices recorded an XCTest warning without a location or call stack, whose
+    /// row looks like a step, and one of them an ordinary one with the same text. That
+    /// one's row fits only the other's result, so the devices cannot be told apart, and
+    /// it must not look as if they could (#697).
+    func testAWarningThatLooksLikeAStepLeavesDevicesUnclear() throws {
+        let read = try read("devicesWithAWarningLikeAStep")
+
+        let failures = "! F.swift:1007: failed - boom, ! F.swift:1009: failed - boom"
+        XCTAssertEqual(read.rows, ["soft, soft, \(failures)", "soft, \(failures)"])
+        XCTAssertEqual(
+            read.faults.map(\.kind), [.undistinguishedDevices, .undistinguishedDevices]
+        )
+    }
+
     /// Two arguments with one description, repeated.
     func testRepeatedArgumentsKeepTheirLines() throws {
         let read = try read("repeatedArguments")

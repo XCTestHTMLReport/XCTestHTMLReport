@@ -213,7 +213,16 @@ extension ModernResultReader {
             groups.indices.allSatisfy({ index in
                 taken.filter { $0 == [index] }.count == groups[index].count
             }),
-            let index = matches(own).first
+            let index = matches(own).first,
+            // A warning can lack a row, or have one that looks like a step. That
+            // must not refuse a device its own result, as the only one left would be
+            // another's (#702).
+            Self.isOnlyAssignment(
+                taken.flatMap { $0 }, of: groups.map(\.count),
+                among: runs.map { runs in
+                    groups.indices.filter { mayTell(groups[$0][0], of: runs) }
+                }
+            )
         else {
             // They may differ only in what the report does not show.
             let nodes = scope.nodes.map(Self.removingKnownIssueTexts)
@@ -226,6 +235,28 @@ extension ModernResultReader {
             return (Self.replacing(node, with: Self.averaging(nodes)), own)
         }
         return (Self.replacing(node, with: Self.averaging(groups[index])), own)
+    }
+
+    /// Whether this is the only way to give each device one of its possible groups of
+    /// nodes, and each group to as many devices as it has nodes.
+    private static func isOnlyAssignment(
+        _ groups: [Int], of counts: [Int], among possible: [[Int]]
+    ) -> Bool {
+        // The device with the least choice first, or there can be very many dead ends.
+        let byChoice = possible.sorted { $0.count < $1.count }
+        func ways(_ counts: [Int], _ device: Int) -> Int {
+            guard device < byChoice.count else {
+                return 1
+            }
+            var found = 0
+            for group in byChoice[device] where counts[group] > 0 && found < 2 {
+                var left = counts
+                left[group] -= 1
+                found += ways(left, device + 1)
+            }
+            return found
+        }
+        return zip(groups, possible).allSatisfy { $1.contains($0) } && ways(counts, 0) == 1
     }
 
     /// The device's own steps under the result of the test as a whole, with the
