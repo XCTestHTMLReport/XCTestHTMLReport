@@ -115,6 +115,8 @@ them a rescued test counts as failed, but no failure is hidden.
   An XCTest still can too, if the log is missing or does not fit, or
   - if runs of several test plans were merged, or of a scheme without a test plan and
     another with one;
+  - if the runs used an `.xctestrun` file without the metadata of a scheme: the document
+    then calls the plan `Test Plan`, but the action is `Test Transient Testing`;
   - if one Mac was tested as arm64 and x86_64, which the log does not tell apart.
 - **A relaunch repeats the tests of one target in one configuration on one
   device**, not those of the bundle. Another target says nothing, and must not
