@@ -211,12 +211,27 @@ final class JUnitKnownIssueTests: XCTestCase {
     }
 
     /// It is one more call for the bundle, so it is made only if a run that
-    /// failed has a message that may be a known issue.
+    /// failed has a message that may be a known issue, or if a warning may have the
+    /// text of one.
     func testTheSecondDocumentIsReadOnlyIfItCanMatter() throws {
         let cases: [(Int, [JSON])] = [
             (0, [message("real", line: 7), message("other", line: 8)]),
             (0, [node("Repetition", "Repetition 1", [knownIssue("known")], "Expected Failure")]),
             (0, [node("Repetition", "Repetition 1", [message("Test skipped")], "Skipped")]),
+            (0, [message("real", line: 7), node("Runtime Warning", "real", [])]),
+            (0, [node(
+                "Repetition", "Repetition 1",
+                [knownIssue("known"), node("Runtime Warning", "soft", [])], "Expected Failure"
+            )]),
+            (1, [node(
+                "Repetition", "Repetition 1",
+                [knownIssue("known"), node("Runtime Warning", "known", [])], "Expected Failure"
+            )]),
+            (1, [node(
+                "Repetition", "Repetition 1",
+                [knownIssue("known"), node("Runtime Warning", "Multiple Runtime Warnings", [])],
+                "Expected Failure"
+            )]),
             (1, [message("real", line: 7), knownIssue("known")]),
             (1, [node("Repetition", "Repetition 1", [knownIssue("known")])]),
         ]

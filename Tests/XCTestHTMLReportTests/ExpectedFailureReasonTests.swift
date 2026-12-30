@@ -199,13 +199,50 @@ final class ExpectedFailureReasonTests: XCTestCase {
     /// 26.6 has no message for an issue without a reason. So one that has no row is
     /// of a real failure, such as another device's, and its red row stays.
     func testAFailureWithoutARowIsNotTakenForAnIssueWithoutAReason() throws {
+        // However many issues there are, none of their rows is a step.
+        for count in 1 ... 2 {
+            let iteration = try read(
+                [message("F.swift:7: real"), message("F.swift:8: boom")],
+                (1 ... count).map { known("Expected failure", $0) } + [failure("real", 3)],
+                "Failed", hasNewerSchema: false
+            )
+            XCTAssertEqual(iteration.expectedFailureReasons, [])
+            XCTAssertEqual(iteration.steps.map(\.title), ["F.swift:7: real", "F.swift:8: boom"])
+            XCTAssertEqual(iteration.steps.map(\.isFailure), [true, true])
+        }
+    }
+
+    /// 26.6 does not say whether the message is of a known issue or of a failure such
+    /// as a crash. Of two rows with its text one is a warning's, and maybe both.
+    func testAMessageWithTheTextOfAWarningIsNoReasonInAFailedTest() throws {
         let iteration = try read(
-            [message("F.swift:7: real"), message("F.swift:8: boom")],
-            [known("Expected failure", 1), failure("real", 2)], "Failed", hasNewerSchema: false
+            [message("F.swift:7: real"), message("soft")],
+            [known("soft", 1), known("soft", 2), failure("real", 3)], "Failed",
+            hasNewerSchema: false
         )
         XCTAssertEqual(iteration.expectedFailureReasons, [])
-        XCTAssertEqual(iteration.steps.map(\.title), ["F.swift:7: real", "F.swift:8: boom"])
-        XCTAssertEqual(iteration.steps.map(\.isFailure), [true, true])
+        XCTAssertEqual(
+            iteration.steps.map(\.title), ["soft", "soft", "F.swift:7: real", "soft"]
+        )
+        XCTAssertEqual(iteration.steps.map(\.isFailure), [false, false, true, true])
+    }
+
+    /// As Xcode 27.1 writes an `XCTIssue` without a call stack, expected without a
+    /// reason, beside a warning with its text. Only the row "Expected failure" shows
+    /// that the text is no reason.
+    func testTheTextOfAWarningIsNoReason() throws {
+        let warning: JSON = ["nodeType": "Runtime Warning", "name": "boom"]
+        let warned = try read(
+            [warning, knownIssue("boom")],
+            [known("boom", 1), step("Expected failure", 2)]
+        )
+        XCTAssertEqual(warned.status, .expectedFailure)
+        XCTAssertEqual(warned.expectedFailureReasons, [])
+        XCTAssertEqual(warned.steps.map(\.title), ["boom", "Expected failure"])
+
+        // The same text as the reason of the issue.
+        let reason = try read([warning, knownIssue("boom")], [known("boom", 1), known("boom", 2)])
+        XCTAssertEqual(reason.expectedFailureReasons, ["boom"])
     }
 
     /// With 26.6 a step has no type, so in a test that really failed only a frame

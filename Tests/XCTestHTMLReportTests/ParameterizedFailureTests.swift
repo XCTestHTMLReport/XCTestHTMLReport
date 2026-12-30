@@ -459,35 +459,33 @@ extension ParameterizedFailureTests {
     }
 
     /// One of the two has a known issue with the text of a real failure of the
-    /// other. That failure must not be lost, whichever of them comes first.
+    /// other, as its reason or without one. That failure must not be lost, in
+    /// whatever order the arguments and their runs are.
     func testARealFailureIsNotTakenForAKnownIssueOfTheOtherArgument() throws {
-        for realFirst in [true, false] {
-            let real = repetition(
-                [message("A", line: 6), message("B", line: 7)], duplicate: realFirst ? 0 : 1
-            )
-            let mixed = repetition(
-                [message("B", line: 10), knownIssue("F.swift:9: A")],
-                duplicate: realFirst ? 1 : 0
-            )
-            let realRun = run(["same"], [failure("A", 1), failure("B", 2)])
-            let mixedRun = run(["same"], [known("Expected failure", 0), failure("B", 1)])
-            let iteration = try read(
-                children: [argument(
-                    "same", realFirst ? [real, mixed, real, mixed] : [mixed, real, mixed, real]
-                )],
-                runs: realFirst
-                    ? [realRun, realRun, mixedRun, mixedRun]
-                    : [mixedRun, mixedRun, realRun, realRun],
-                hasNewerSchema: true
-            )
-            let ofReal = ["! F.swift:6: A", "! F.swift:7: B"]
-            let ofMixed = ["! F.swift:10: B"]
-            XCTAssertEqual(
-                describe(iteration.steps),
-                realFirst
-                    ? ofReal + ofReal + ofMixed + ofMixed : ofMixed + ofMixed + ofReal + ofReal,
-                "real failure first: \(realFirst)"
-            )
+        let real = repetition([message("A", line: 6), message("B", line: 7)])
+        for (issue, row) in [("A", "A"), ("F.swift:9: A", "Expected failure")] {
+            let mixed = repetition([message("B", line: 10), knownIssue(issue)], duplicate: 1)
+            for nodes in [[real, mixed, real, mixed], [mixed, real, mixed, real]] {
+                for order in ["RRMM", "RMRM", "RMMR", "MRRM", "MRMR", "MMRR"] {
+                    let iteration = try read(
+                        children: [argument("same", nodes)],
+                        runs: order.enumerated().map { index, kind in
+                            run(["same"], [
+                                kind == "R" ? failure("A", 10 * index) : known(row, 10 * index),
+                                failure("B", 10 * index + 1),
+                            ])
+                        },
+                        hasNewerSchema: true
+                    )
+                    XCTAssertEqual(
+                        describe(iteration.steps),
+                        order.flatMap {
+                            $0 == "R" ? ["! F.swift:6: A", "! F.swift:7: B"] : ["! F.swift:10: B"]
+                        },
+                        "\(issue), \(order)"
+                    )
+                }
+            }
         }
     }
 

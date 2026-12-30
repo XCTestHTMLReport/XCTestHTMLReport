@@ -245,9 +245,9 @@ row or a message is:
   with 3, can have each other's rows and reasons.
 
 `expectedFailureReasons` leaves out a text that may not be a reason, such as the
-issue's own text where no reason was given. Apart from the devices above, one case
-remains in which it can hold such a text: a warning has the same one, the issue has
-no location, and every other failure in the bundle has one.
+issue's own text where no reason was given. A real reason can be missing too, if a
+warning in the same attempt has the same text or is called `Expected failure`. Its
+row is then in `activities`.
 
 ## Units and formats
 
