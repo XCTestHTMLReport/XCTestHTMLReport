@@ -16,7 +16,7 @@ import SwiftSoup
 @testable import XCTestHTMLReportCore
 
 struct FormatAgreement {
-    /// A failure that JSON and JUnit have, and HTML leaves out on purpose.
+    /// One failure that JSON and JUnit each have, and HTML leaves out on purpose.
     struct Exception {
         /// The identifier of the test.
         let test: String
@@ -27,16 +27,18 @@ struct FormatAgreement {
     /// What the formats disagree about, a line each.
     private(set) var differences: [String] = []
 
-    private let exceptions: [Exception]
-    private var usedExceptions: Set<Int> = []
+    /// By format. Each is taken out when it is met.
+    private var exceptions: [String: [Exception]]
 
     init(of summary: Summary, except exceptions: [Exception] = []) throws {
-        self.exceptions = exceptions
+        self.exceptions = ["JSON": exceptions, "JUnit": exceptions]
         let html = try HTMLReport(of: summary)
         try compare(jsonTests(of: summary), with: html)
         try compare(JUnitDocument(of: summary), with: html)
-        for (index, exception) in exceptions.enumerated() where !usedExceptions.contains(index) {
-            differences.append("\(exception.test): no exception any more: \(exception.message)")
+        for (format, unused) in self.exceptions.sorted(by: { $0.key < $1.key }) {
+            differences += unused.map {
+                "\($0.test): no exception in \(format) any more: \($0.message)"
+            }
         }
     }
 
@@ -107,10 +109,10 @@ struct FormatAgreement {
             differences.append("\(test): not in \(format), but in HTML: \(message)")
         }
         for message in written.removing(drawn) {
-            if let index = exceptions.firstIndex(where: {
+            if let index = exceptions[format]?.firstIndex(where: {
                 $0.test == test && $0.message == message
             }) {
-                usedExceptions.insert(index)
+                exceptions[format]?.remove(at: index)
             } else {
                 differences.append("\(test): in \(format), but not in HTML: \(message)")
             }
@@ -165,7 +167,8 @@ private struct HTMLReport {
             for panel in row.children() {
                 let id = panel.id()
                 if id.hasPrefix("activities-") || id.hasPrefix("iterations-") {
-                    drawn[String(id.dropFirst("activities-".count))] = row
+                    let uuid = String(id.dropFirst("activities-".count))
+                    try Self.require(drawn.updateValue(row, forKey: uuid) == nil, "\(id) twice")
                 }
             }
         }

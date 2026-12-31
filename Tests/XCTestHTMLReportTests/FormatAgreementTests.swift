@@ -70,8 +70,16 @@ final class FormatAgreementTests: XCTestCase {
         )
         XCTAssertEqual(
             try differences([one], drawn: [one], except: [exception]),
-            ["Synthetic/t(): no exception any more: F.swift:1: one"]
+            [
+                "Synthetic/t(): no exception in JSON any more: F.swift:1: one",
+                "Synthetic/t(): no exception in JUnit any more: F.swift:1: one",
+            ]
         )
+        // Once in each format.
+        XCTAssertEqual(try differences([one, one], drawn: [], except: [exception]), [
+            "Synthetic/t(): in JSON, but not in HTML: F.swift:1: one",
+            "Synthetic/t(): in JUnit, but not in HTML: F.swift:1: one",
+        ])
     }
 
     // MARK: Private
