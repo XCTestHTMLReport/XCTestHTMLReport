@@ -26,6 +26,21 @@ extension DifferentialTests {
         XCTAssertEqual(names, ["SampleAppUITests", "SampleAppUnitTests"])
     }
 
+    /// Both readers write the same reasons (#717).
+    func testSkipReasonsAgreeAcrossBackends() throws {
+        try requireBothBackends()
+
+        for backend in [ResultBackend.legacy, .modern] {
+            let cases = try summary("TestResults", backend)
+                .junit(includeRunDestinationInfo: false).suites.flatMap(\.cases)
+                .filter { $0.state == .skipped }
+            XCTAssertEqual(
+                cases.map { "\($0.name): \($0.skipReasons.joined(separator: ", "))" },
+                ["testSkipped(): Test skipped - Test skipped"], backend.rawValue
+            )
+        }
+    }
+
     /// Name, counts and test names per suite. Durations are left out: the two
     /// formats can differ in the last digit.
     private func suiteLines(_ fixture: String, _ backend: ResultBackend) throws -> [String] {
