@@ -74,7 +74,7 @@ the presence of other keys.
 | `kind` | string | `"group"`. |
 | `name` | string | Display name, e.g. `"FirstSuite"`. |
 | `identifier` | string | The backend's identifier for the group. |
-| `duration` | number | Seconds: the sum of the durations of the tests in it. |
+| `duration` | number | Seconds. Modern: the sum of the durations of the tests in it. Legacy: the value Xcode stored for the group, which is usually that sum but not always. See class 3 below. |
 | `children` | array of Node | Sub-groups and test cases, in document order. |
 
 `kind: "testCase"` — a test method:
@@ -352,11 +352,20 @@ millisecond per run of the test but is **not** byte-identical, because the two
 formats report it from different documents. On both, a parameterized Swift
 Testing test lasts as long as all its argument runs together. With several test plan
 configurations, the one test case of the modern reader lasts as long as those of
-legacy together. A group's `duration` inherits whatever its tests differ by.
+legacy together.
 These limits do not hold for some runs, such as one that crashed, which legacy
 times much shorter or as 0, nor for one Mac tested as both arm64 and x86_64, where modern reports the average of
-the two if their results are the same. Treat every
-`duration` as a per-backend measurement, not a comparison key.
+the two if their results are the same.
+
+A group's `duration` differs by whatever its tests differ by, and can differ by
+more, because only modern adds the tests up. Legacy passes on the value Xcode
+stored for the group. That is usually the same sum, but it can be less, even `0`,
+for example if a test crashed, ran into its time limit or was retried in a
+relaunched process. It can also be more, for example for a Swift Testing suite
+with other suites in it. If you need the sum on legacy, add up the `duration` of
+the iterations yourself.
+
+Treat every `duration` as a per-backend measurement, not a comparison key.
 
 ## What is deliberately not in the schema
 
@@ -525,9 +534,10 @@ Changed meaning:
 - **`attachments`**: modern no longer lists the description Xcode adds to an issue with a
   long message or details, also to a warning. Its `filename` was `null` and its
   `filenameExtension` `"txt"`.
-- **`duration`**: that of a group was `0` on modern and is now the sum of its tests. That of
-  a test with arguments, or with several configurations, was an average on modern and is
-  now the sum of its runs.
+- **`duration`**: that of a group was `0` on modern and is now the sum of its tests. On
+  legacy it is still the value Xcode stored, which can differ from that sum. The duration
+  of a test with arguments, or with several configurations, was an average on modern and
+  is now the sum of its runs.
 - **`arguments`** was `[]` on modern with several devices or configurations, and is now
   filled.
 - **`destination.displayName`** can end in the architecture or `Mac Catalyst`, as in

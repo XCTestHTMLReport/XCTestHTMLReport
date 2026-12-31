@@ -216,7 +216,9 @@ per run of a test, but by more for some runs, such as one that crashed, which th
 legacy reader times much shorter or as 0, or for one Mac tested as both arm64 and
 x86_64, where the modern reader reports an average
 ([#567](https://github.com/XCTestHTMLReport/XCTestHTMLReport/issues/567)). In
-4.0.1 it also does so for several test plan configurations.
+4.0.1 it also does so for several test plan configurations. The duration of a suite
+can differ by more: the modern reader adds up its tests, and the legacy reader shows
+the value Xcode stored, which is not always that sum.
 
 `--json` output additionally carries `testCase.arguments` (Swift Testing
 `@Test(arguments:)` values), which only the modern reader can populate — the
