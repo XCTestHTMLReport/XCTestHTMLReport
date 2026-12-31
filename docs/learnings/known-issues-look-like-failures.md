@@ -45,3 +45,15 @@ issue. A crafted document in which it is not tests something no tool writes.
 **The title proves nothing**: a step can have the same one (#574), and a warning
 has the same kind of row. What tells the row of an issue from a step is its
 untimed child, the frame. `ModernResultReader.knownIssueRows` decides.
+
+## A skip and an empty text look like failures too
+
+The reason of an `XCTSkip` or `Test.cancel` after a failure is a `Failure Message` as
+well (#718). Schema 0.2.0 calls it `Skip Message`, and legacy has it in
+`skipNoticeSummary`. With 26.6 only its text tells it from a crash: neither has a row
+in the activities.
+
+A failure recorded with an empty text has a blank row. Its message is only the place,
+in `sourceLocation` with 27.1 and as the text `F.swift:7: ` with 26.6, and is missing
+without a place. A real text such as `localhost:8080:` has a row of its own, so go by
+the row and not by the look of the text.

@@ -266,6 +266,16 @@ private extension JUnitAttemptOrderTests {
             try XCTUnwrap($0.attr("message").components(separatedBy: ":").last)
         }
         XCTAssertEqual(messages, failures, file: file, line: line)
+        // The failure list has room for one, and quotes the first of these (#718).
+        XCTAssertEqual(
+            summary.runs.flatMap(\.failureRows).map {
+                $0.message.components(separatedBy: ":").last
+            },
+            failures.prefix(1).map { $0 },
+            "the failure list",
+            file: file,
+            line: line
+        )
         XCTAssertEqual(
             summary.runs.map(\.numberOfFailedTests),
             [failures.isEmpty ? 0 : 1],

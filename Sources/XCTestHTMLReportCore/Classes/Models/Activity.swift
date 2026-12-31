@@ -21,6 +21,7 @@ struct Activity: HTML {
     /// All that survives of the legacy activity taxonomy — see "Deciding the
     /// model before the port", answer 2.
     let isFailure: Bool
+    let failureContent: ParsedActivity.FailureContent
     let details: ActivityDetails?
 
     var hasGlobalAttachment: Bool {
@@ -69,6 +70,7 @@ struct Activity: HTML {
         uuid = identifierPath.identifier
         title = activity.title
         isFailure = activity.isFailure
+        failureContent = activity.failureContent
         details = activity.details.map { ActivityDetails(text: $0, padding: padding + 18) }
         subActivities = activity.subActivities.enumerated().map { index, sub in
             Activity(

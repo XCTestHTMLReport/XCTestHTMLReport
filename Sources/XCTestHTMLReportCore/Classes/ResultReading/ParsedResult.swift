@@ -417,6 +417,21 @@ public struct ParsedActivity {
     /// What a failure says beyond its message, such as the call stack of an
     /// uncaught exception (#656). Internal, and only in the HTML report.
     var details: String?
+    /// What a failure row says, for the failure list of the HTML report (#718).
+    /// Internal: the row is drawn and written all the same.
+    var failureContent = FailureContent.message
+
+    /// Set by the readers, because the title alone does not tell. If in doubt it is
+    /// a message: to pass over one is worse than to quote a row that says little.
+    enum FailureContent {
+        case message
+        /// The failure was recorded with an empty text. The title is blank, or only
+        /// says where or of which type it was.
+        case noText
+        /// Why the test was skipped or cancelled. That is no failure, though both
+        /// readers list it as one.
+        case skipReason
+    }
 
     /// `text` as the `details` of a failure, or `nil` if it adds nothing to the
     /// message. Xcode hands out the message itself for a long one.
@@ -516,7 +531,8 @@ public struct ParsedActivity {
                     start: step.start,
                     attachments: step.attachments,
                     subActivities: fill(step.subActivities, at: path + [index]),
-                    details: step.details
+                    details: step.details,
+                    failureContent: step.failureContent
                 )
             }
             let rows = failureRows.filter { $0.step == path }.map(\.row)

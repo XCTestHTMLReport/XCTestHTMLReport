@@ -60,19 +60,56 @@ final class RepeatedTestOutcomeTests: XCTestCase {
         }
     }
 
+    /// The failure list quotes an attempt that JUnit counts too (#718), but a test
+    /// never loses its message: an attempt that counts can have none, after a crash.
+    func testTheFailureListQuotesAnAttemptThatCountsIfItHasAMessage() throws {
+        try assertFailureList(quotes: "two", of: ["one", "two"], isFromRetryRun: true)
+        try assertFailureList(quotes: "three", of: ["one", "two", "three"], isFromRetryRun: true)
+        try assertFailureList(quotes: "one", of: ["one", "two"], isFromRetryRun: false)
+        try assertFailureList(quotes: "two", of: [nil, "two"], isFromRetryRun: false)
+        try assertFailureList(quotes: "one", of: ["one", nil], isFromRetryRun: true)
+        try assertFailureList(quotes: "", of: [nil, nil], isFromRetryRun: true)
+        try assertFailureList(quotes: "", of: [nil], isFromRetryRun: false)
+    }
+
     // MARK: Private
 
-    private func summary(of statuses: [ParsedStatus], isFromRetryRun: Bool) -> Summary {
-        let failure = ParsedActivity(
-            title: "boom", isFailure: true, start: nil, attachments: [], subActivities: []
+    /// `messages` has one per failed attempt.
+    private func assertFailureList(
+        quotes quoted: String, of messages: [String?], isFromRetryRun: Bool,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let summary = summary(
+            of: messages.map { _ in .failed }, messages: messages, isFromRetryRun: isFromRetryRun
         )
+        let rows = try SwiftSoup.parse(summary.generatedHtmlReport())
+            .select("ul.failure-digest li").array()
+        XCTAssertEqual(rows.count, 1, file: file, line: line)
+        XCTAssertEqual(
+            try rows.map { try $0.select(".digest-message").text() }, [quoted],
+            file: file, line: line
+        )
+    }
+
+    /// `messages` has one per attempt, `nil` for a failure without any.
+    private func summary(
+        of statuses: [ParsedStatus], messages: [String?]? = nil, isFromRetryRun: Bool
+    ) -> Summary {
+        func failures(at index: Int) -> [ParsedActivity] {
+            let message = messages.map { $0[index] } ?? "boom"
+            return message.map {
+                [ParsedActivity(
+                    title: $0, isFailure: true, start: nil, attachments: [], subActivities: []
+                )]
+            } ?? []
+        }
         let testCase = SyntheticResult.testCase(
             name: "testRepeats()",
             iterations: statuses.enumerated().map { index, status in
                 SyntheticResult.iteration(
                     number: index + 1,
                     status: status,
-                    activities: status == .failed ? [failure] : [],
+                    activities: status == .failed ? failures(at: index) : [],
                     isFromRetryRun: isFromRetryRun
                 )
             }
