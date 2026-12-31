@@ -292,7 +292,8 @@ extension RunSummary {
         let suiteName: String
         /// The title of the first failing activity in the first attempt that
         /// counts, which is the assertion message the tree shows on the red row.
-        /// Empty when a test is failed but recorded no failure activity.
+        /// An attempt without a message is passed over. Empty when a test is failed
+        /// but no attempt recorded one.
         let message: String
     }
 }
@@ -343,19 +344,26 @@ extension Run {
     ///
     /// The attempts JUnit writes as a `<failure>` come first, so both reports
     /// name the same one (#718). If none of those has a message, that of another
-    /// failed attempt says more than nothing.
+    /// failed attempt says more than nothing, and so does the place of a failure
+    /// that was recorded with an empty text.
     private static func firstFailureMessage(of test: Test) -> String? {
         guard let testCase = test as? TestCase else {
             return nil
         }
         let standing = testCase.standingFailures.sorted().map { testCase.iterations[$0] }
         let failed = testCase.iterations.filter { $0.status == .failure }
-        for iteration in standing + failed {
-            if let failure = firstFailure(in: iteration.activities) {
-                return failure.title
-            }
-        }
-        return nil
+        let titles = (standing + failed).flatMap { failureTitles(in: $0.activities) }
+        return titles.first(where: hasText)
+            ?? titles.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// Whether the title of a failure is more than the prefix a reader puts in front
+    /// of its text: `File.swift:12: `, `Assertion Failure at File.swift:12:`, or
+    /// `Assertion Failure: ` without a file.
+    private static func hasText(_ title: String) -> Bool {
+        title.range(
+            of: #"^(([^:\n]+\.\w+:\d+|Assertion Failure):)?\s*$"#, options: .regularExpression
+        ) == nil
     }
 
     /// Pre-order, so the message is the first failure the tree shows rather
@@ -364,15 +372,9 @@ extension Run {
     /// Not `Activity.failingActivityRecursive`: that returns the outermost
     /// activity *containing* a failure, whose title is the step's name
     /// ("Set Up"), not the assertion text.
-    private static func firstFailure(in activities: [Activity]) -> Activity? {
-        for activity in activities {
-            if activity.isFailure {
-                return activity
-            }
-            if let nested = firstFailure(in: activity.subActivities) {
-                return nested
-            }
+    private static func failureTitles(in activities: [Activity]) -> [String] {
+        activities.flatMap {
+            ($0.isFailure ? [$0.title] : []) + failureTitles(in: $0.subActivities)
         }
-        return nil
     }
 }
