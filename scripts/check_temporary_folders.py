@@ -130,18 +130,25 @@ class Family:
 
     def __init__(self, process_id):
         self.members = {}
+        self.alive = {process_id}
         # The command is started as the leader of a group.
         self.groups = {process_id}
 
     def look(self):
-        """Adds new members, and returns those that still run."""
-        listing = subprocess.run(
+        """Adds new members, and returns those that still run.
+
+        If that cannot be found out, nobody has ended. Ctrl-C must not reach `ps`,
+        so it does not run in the process group of this script.
+        """
+        query = subprocess.run(
             ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="],
-            capture_output=True, text=True, check=False,
-        ).stdout
+            capture_output=True, text=True, check=False, start_new_session=True,
+        )
+        if query.returncode != 0 or not query.stdout:
+            return self.alive
         # A process ID can be used again, but not with the same start.
         running, links = {}, {}
-        for line in listing.splitlines():
+        for line in query.stdout.splitlines():
             process_id, parent, group, state, start = line.split(None, 4)
             if not state.startswith("Z"):
                 running[int(process_id)] = start
@@ -157,6 +164,7 @@ class Family:
                 if pid not in alive and (parent in alive or group in self.groups)
             ]
             if not new:
+                self.alive = alive
                 return alive
             self.members.update((pid, running[pid]) for pid in new)
 

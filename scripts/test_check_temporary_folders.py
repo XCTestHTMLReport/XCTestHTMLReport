@@ -96,6 +96,19 @@ class LeftoversTests(unittest.TestCase):
         self.assertFalse(guard.wait_until(lambda: False, stopped=[signal.SIGTERM]))
 
 
+class FamilyTests(unittest.TestCase):
+    def test_a_failed_look_does_not_say_that_the_command_has_ended(self):
+        with subprocess.Popen(["/bin/sleep", "60"], start_new_session=True) as process:
+            family = guard.Family(process.pid)
+            for code, output in ((-signal.SIGINT, ""), (1, ""), (0, "")):
+                failed = subprocess.CompletedProcess([], code, output, "")
+                with mock.patch.object(guard.subprocess, "run", return_value=failed):
+                    self.assertEqual(family.look(), {process.pid})
+            self.assertEqual(family.look(), {process.pid})
+            self.assertTrue(family.end())
+            self.assertEqual(process.wait(timeout=5), -signal.SIGTERM)
+
+
 @unittest.skipUnless(sys.platform == "darwin", "macOS has the temporary directory this checks")
 class CommandTests(unittest.TestCase):
     # Python's own `tempfile` follows TMPDIR, so the commands ask the system.
