@@ -100,13 +100,14 @@ def describe(parent, name, entry):
     return f"{entry}/ holds {', '.join(inside[:5]) if inside else 'nothing'}"
 
 
-def wait_for_leftovers(parent, name):
+def wait_until(condition, stopped=()):
+    """Waits for something to be true, not longer than PATIENCE or until stopped."""
     end = time.monotonic() + PATIENCE
-    while True:
-        found = leftovers(parent, name)
-        if not found or time.monotonic() > end:
-            return found
-        time.sleep(0.2)
+    while not condition():
+        if stopped or time.monotonic() > end:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 def user_directory(which, environment):
@@ -121,32 +122,40 @@ def user_directory(which, environment):
 class Family:
     """The processes of the command: itself, and all that came from it.
 
-    `swift test` starts others in process groups of their own, and what outlives
-    its parent no longer says whose it is. So this looks again while they run.
+    macOS does not say what came from a process that has ended. So this looks again
+    while they run, and counts who has a member as its parent or is in the process
+    group of one. It misses only a process that left its group, if its parent then
+    ended before the next look.
     """
 
     def __init__(self, process_id):
-        self.root = process_id
         self.members = {}
+        # The command is started as the leader of a group.
+        self.groups = {process_id}
 
     def look(self):
         """Adds new members, and returns those that still run."""
         listing = subprocess.run(
-            ["/bin/ps", "-axo", "pid=,ppid=,stat=,lstart="],
+            ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="],
             capture_output=True, text=True, check=False,
         ).stdout
         # A process ID can be used again, but not with the same start.
-        running, parents = {}, {}
+        running, links = {}, {}
         for line in listing.splitlines():
-            process_id, parent, state, start = line.split(None, 3)
+            process_id, parent, group, state, start = line.split(None, 4)
             if not state.startswith("Z"):
                 running[int(process_id)] = start
-                parents[int(process_id)] = int(parent)
-        if self.root in running:
-            self.members.setdefault(self.root, running[self.root])
+                links[int(process_id)] = (int(parent), int(group))
         while True:
             alive = {pid for pid, start in self.members.items() if running.get(pid) == start}
-            new = [pid for pid in running if parents[pid] in alive and pid not in alive]
+            self.groups.update(links[pid][1] for pid in alive)
+            # The number of a group is free again once nobody is in it.
+            self.groups &= {group for _, group in links.values()}
+            new = [
+                pid
+                for pid, (parent, group) in links.items()
+                if pid not in alive and (parent in alive or group in self.groups)
+            ]
             if not new:
                 return alive
             self.members.update((pid, running[pid]) for pid in new)
@@ -158,8 +167,13 @@ class Family:
             except OSError:
                 pass
 
-    def is_gone(self, patience):
-        end = time.monotonic() + patience
+    def end(self):
+        """Ends all of them, and returns whether that worked."""
+        self.signal(signal.SIGTERM)
+        if wait_until(lambda: not self.look()):
+            return True
+        self.signal(signal.SIGKILL)
+        end = time.monotonic() + 5
         while self.look():
             if time.monotonic() > end:
                 return False
@@ -190,10 +204,15 @@ def complain(message):
     print(f"::error::{message}", file=sys.stderr)
 
 
+def status(process):
+    """Its exit code, or what a shell makes of the signal that ended it."""
+    return process.returncode if process.returncode >= 0 else 128 - process.returncode
+
+
 def check(command, parent, name, environment, stopped):
     """Runs the command and returns the exit code, and whether its processes are gone."""
     try:
-        process = subprocess.Popen(command, env=environment)
+        process = subprocess.Popen(command, env=environment, start_new_session=True)
     except OSError as error:
         complain(f"Cannot run {command[0]}: {error.strerror}")
         return 127, True
@@ -204,28 +223,28 @@ def check(command, parent, name, environment, stopped):
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
             pass
+    # First the processes, because until then there can be another leftover.
+    is_gone = stopped or wait_until(lambda: not family.look(), stopped)
+    if is_gone and not stopped:
+        try:
+            wait_until(lambda: not leftovers(parent, name), stopped)
+            found = leftovers(parent, name)
+        except OSError as error:
+            complain(f"Nothing was checked, the temporary directory is gone: {error.strerror}")
+            return status(process) or 2, True
     if stopped:
-        family.signal(signal.SIGTERM)
-        # `poll` clears away the command, which else stays in the list.
-        is_gone = family.is_gone(PATIENCE)
-        if not is_gone:
-            family.signal(signal.SIGKILL)
-            is_gone = family.is_gone(PATIENCE + 5)
+        is_gone = family.end()
+        # Clears away the command, which else stays in the list.
         process.poll()
         return 128 + stopped[0], is_gone
+    if not is_gone:
+        return status(process) or 2, False
 
-    # A command that a signal ended has a negative status.
-    status = process.returncode if process.returncode >= 0 else 128 - process.returncode
-    try:
-        found = wait_for_leftovers(parent, name)
-    except OSError as error:
-        complain(f"Nothing was checked, the temporary directory is gone: {error.strerror}")
-        return status or 2, family.is_gone(PATIENCE)
     for entry in found:
         complain(f"Left in the temporary directory: {describe(parent, name, entry)}")
     if not found:
         print("Nothing was left in the temporary directory.")
-    return status or int(bool(found)), family.is_gone(PATIENCE)
+    return status(process) or int(bool(found)), True
 
 
 def main(command):
@@ -255,8 +274,8 @@ def main(command):
         if user_directory(TEMPORARY, environment) != private:
             complain(f"This macOS ignores {SUFFIX}, so nothing was checked")
             return 2
-        status, is_gone = check(command, parent, name, environment, stopped)
-        return status
+        code, is_gone = check(command, parent, name, environment, stopped)
+        return code
     finally:
         if is_gone:
             for entry in os.listdir(parent):
@@ -265,7 +284,7 @@ def main(command):
             if caches:
                 remove(os.path.join(caches, name))
         else:
-            complain(f"Something the command started still runs, so {private} stays")
+            complain(f"The command left a process that still runs, so {private} stays")
 
 
 if __name__ == "__main__":

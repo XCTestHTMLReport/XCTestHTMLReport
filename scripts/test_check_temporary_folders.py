@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -88,10 +89,11 @@ class LeftoversTests(unittest.TestCase):
         self.assertEqual(guard.describe(self.parent, "run", "empty"), "empty/ holds nothing")
         self.assertEqual(guard.describe(self.parent, "run", "full"), "full/ holds inside")
 
-    def test_waiting_ends_with_what_is_still_there(self):
-        self.make("run/a")
+    def test_waiting_ends(self):
         with mock.patch.object(guard, "PATIENCE", 0):
-            self.assertEqual(guard.wait_for_leftovers(self.parent, "run"), ["a"])
+            self.assertFalse(guard.wait_until(lambda: False))
+            self.assertTrue(guard.wait_until(lambda: True))
+        self.assertFalse(guard.wait_until(lambda: False, stopped=[signal.SIGTERM]))
 
 
 @unittest.skipUnless(sys.platform == "darwin", "macOS has the temporary directory this checks")
@@ -105,12 +107,13 @@ class CommandTests(unittest.TestCase):
         "guard.PATIENCE = 0; sys.exit(guard.main(sys.argv[1:]))"
     )
 
-    def arguments(self, code):
-        return [sys.executable, "-c", self.IMPATIENT, sys.executable, "-c", self.HERE + code]
+    def arguments(self, code, patience=0):
+        script = self.IMPATIENT.replace("PATIENCE = 0", f"PATIENCE = {patience}")
+        return [sys.executable, "-c", script, sys.executable, "-c", self.HERE + code]
 
-    def run_script(self, code):
+    def run_script(self, code, patience=0):
         return subprocess.run(
-            self.arguments(code),
+            self.arguments(code, patience),
             cwd=os.path.dirname(SCRIPT),
             capture_output=True,
             text=True,
@@ -157,6 +160,43 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 127)
         self.assertIn("::error::Cannot run /nonexistent", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    # Starts a process that outlives the command, whose parent is gone at once.
+    ORPHAN = (
+        "import subprocess; "
+        "child = subprocess.Popen([sys.executable, '-c', {code!r}, here], "
+        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); print(here, child.pid, flush=True)"
+    )
+
+    def test_what_a_process_leaves_after_the_command_has_ended_counts(self):
+        late = "import os, sys, time; time.sleep(1); os.mkdir(sys.argv[1] + 'late')"
+        result = self.run_script(self.ORPHAN.format(code=late), patience=3)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("late/ holds nothing", result.stderr)
+        self.assertFalse(os.path.exists(result.stdout.split()[0]))
+
+    def test_the_folder_stays_while_a_process_may_use_it(self):
+        result = self.run_script(self.ORPHAN.format(code="import time; time.sleep(60)"))
+        here, child = result.stdout.split()
+        os.kill(int(child), signal.SIGKILL)
+        self.assertTrue(os.path.isdir(here))
+        os.rmdir(here)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("left a process that still runs", result.stderr)
+
+    def test_a_check_stopped_while_it_waits_for_a_process(self):
+        code = self.ORPHAN.format(code="import time; time.sleep(60)")
+        with subprocess.Popen(
+            self.arguments(code, patience=30), cwd=os.path.dirname(SCRIPT),
+            stdout=subprocess.PIPE, text=True,
+        ) as process:
+            here, child = process.stdout.readline().split()
+            time.sleep(1.5)
+            process.send_signal(signal.SIGTERM)
+            self.assertEqual(process.wait(timeout=20), 128 + signal.SIGTERM)
+        self.assertFalse(os.path.exists(here))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(child), 0)
 
     def test_a_stopped_check_ends_the_command_and_deletes_its_folder(self):
         # The command has a child in a process group of its own, as `swift test`
