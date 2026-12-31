@@ -137,11 +137,12 @@ since 4.0:
 ``` json
 {
   "runs" : [ ... ],
-  "schemaVersion" : "1.1.0"
+  "schemaVersion" : "2.0.0"
 }
 ```
 
-4.0.0 and 4.0.1 write `"schemaVersion" : "1.0.0"`; 1.1.0 is **not released yet**.
+4.0.0 and 4.0.1 write `"schemaVersion" : "1.0.0"`. 2.0.0 is **not released yet**; see
+[what changed](json-schema.md#changes-since-100).
 
 Consumers should read `schemaVersion` first and follow the version policy in
 the contract document.

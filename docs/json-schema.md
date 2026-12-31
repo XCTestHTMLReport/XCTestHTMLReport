@@ -15,6 +15,8 @@ disappears with the legacy commands, so the output is now our own schema,
 emitted identically by both result readers. See the 4.0 release notes for the
 migration rationale.
 
+If you read version 1.0.0 already, see [Changes since 1.0.0](#changes-since-100).
+
 ## Document shape
 
 One invocation writes one JSON document, whatever the number of `.xcresult`
@@ -22,7 +24,7 @@ bundles passed. The document is a single object:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | string | The version of this contract, semver. `"1.1.0"` as of this document. |
+| `schemaVersion` | string | The version of this contract, semver. `"2.0.0"` as of this document. |
 | `runs` | array of Run | Every run from every bundle, in bundle-argument order, then in the bundle's own action/device order. |
 
 The document is pretty-printed with lexicographically sorted keys, so two
@@ -82,18 +84,18 @@ the presence of other keys.
 | `kind` | string | `"testCase"`. |
 | `name` | string | The function-form name, e.g. `"testTwo()"`. |
 | `identifier` | string | Suite-qualified, e.g. `"FirstSuite/testTwo()"`. Stable across backends; use this as the diff key. |
-| `status` | string | The test's outcome, the same as in the HTML and JUnit reports. See "A test's status and its attempts". Since 1.1.0. |
+| `status` | string | The test's outcome, the same as in the HTML and JUnit reports. See "A test's status and its attempts". Since 2.0.0. |
 | `arguments` | array of string | Swift Testing `@Test(arguments:)` values, one per argument set, in document order. With several test plan configurations, one that all of them have is listed once. `[]` for non-parameterized tests and always `[]` on the legacy reader (see class 2 below). |
-| `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. Ascending iteration number. |
+| `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. See "Ordering guarantees" for their order. |
 
 ### Iteration
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `iterationNumber` | integer or null | 1-based repetition number. `null` when the backend reports no repetition information (every non-repeated test). |
+| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). In a merged bundle the modern reader can give `0`. Not unique: see "A test's status and its attempts". |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
-| `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 1.1.0. |
+| `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 2.0.0. |
 | `activities` | array of Activity | The iteration's timeline, top level only here; nesting is inside each activity. See "Ordering guarantees". |
 
 ### Activity
@@ -101,7 +103,7 @@ the presence of other keys.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `title` | string | The row's text, e.g. `"Start Activity"` or the failure message. |
-| `isFailure` | boolean | `true` when this row *is* an assertion failure, appended failure message, or skip notice — not when it merely contains one. |
+| `isFailure` | boolean | `true` when this row *is* an assertion failure, appended failure message, or skip notice — not when it merely contains one. A skip notice has `false` on the modern reader if the iteration holds several test plan configurations and is not `"skipped"` itself. |
 | `start` | string or null | ISO-8601 UTC with milliseconds, e.g. `"2026-08-12T21:22:33.123Z"`. `null` for unpositioned annotation rows (appended failure messages, skip notices). |
 | `attachments` | array of Attachment | In document order. |
 | `subActivities` | array of Activity | Nested rows, in document order. |
@@ -150,6 +152,13 @@ of those runs. The exception, described below, is a merge with a run that went o
 after a pass. A pass in one run does not make up for a failure in another. The
 legacy reader keeps the runs apart, so each has a test case of its own with its
 own `status`.
+
+Each run numbers its attempts itself, so on the modern reader an `iterationNumber`
+can occur more than once. For a test without arguments, an attempt from a run that
+did not repeat it has the number `0` if the test has other attempts in the same test
+plan configuration, and else `null`. So one that ran once in each of two runs has `0`
+and `0`. For a test with arguments that number is `1`, or `null` as described under
+"Tests with arguments" below.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
@@ -279,7 +288,10 @@ deterministic:
 - `testables`, `groups`, `children`, `attachments`, `subActivities`,
   `arguments`: the backend's document order, which is stable for a given
   bundle and reader.
-- `iterations`: ascending `iterationNumber`, source order on ties.
+- `iterations`: ascending `iterationNumber`, with `null` as `0`, source order on
+  ties. The exception is a test without arguments in a merged bundle, on the modern
+  reader and with one test plan configuration: its iterations are in the order in
+  which the bundle lists them, such as `1`, `0`.
 - `expectedFailureReasons`: by the time of the first issue with that reason, and
   run by run where an iteration holds several runs.
 - `activities`: run by run, and by `start` only within a run. See below.
@@ -458,9 +470,68 @@ test with one attachment), modern reader:
       ]
     }
   ],
-  "schemaVersion" : "1.1.0"
+  "schemaVersion" : "2.0.0"
 }
 ```
+
+## Changes since 1.0.0
+
+4.0.0 and 4.0.1 write 1.0.0. This is what a consumer of it has to look at. "Legacy"
+and "modern" are the two result readers.
+
+New keys:
+
+- **`testCase.status`** is the outcome of a test. Use it instead of working one out
+  from `iterations[].status`. It can be `"mixed"`, which no iteration has.
+- **`iteration.expectedFailureReasons`** has the reasons given to `XCTExpectFailure`
+  and `withKnownIssue`.
+
+Changed meaning:
+
+- **`testable.groups`** can hold a test case, not only groups: a Swift Testing test
+  outside any suite. Legacy left it out, and modern wrote it as an empty group. Go by
+  `kind`.
+- **`testables`**: with several devices, modern lists under each run only the targets
+  and tests that ran on its device, with their results there. Every run had the same
+  tests and results. If two devices share an ID and their results cannot be told
+  apart, for which the tool exits with 3, the test still has one iteration, and a
+  failure of one is shown on each. Legacy no longer writes most groups in which no
+  test ran, so `groups` can be `[]` for a target.
+- **`iterations`**: modern lists every attempt also if a repeated test has arguments, or
+  ran on several devices or in several test plan configurations. It had one iteration
+  for all of them. An `iterationNumber` can therefore occur more than once and be
+  `null` beside numbers. It could already occur more than once on legacy for a test with
+  arguments, and on modern in a merged bundle.
+- **`iteration.status`** of a test with arguments, none of them repeated: legacy wrote
+  `"unknown"` for passes and known issues together, which is `"passed"` now. Modern took
+  the result Xcode gives the test. Now it is `"failed"` if an argument failed, and else
+  `"skipped"` if one was skipped or cancelled. If that differs between test plan
+  configurations and nothing failed, it is still the result Xcode gives the test.
+- **`activities`** is in the order of `start` only within a run. Where one iteration holds
+  several runs, modern wrote only the rows of the first and now writes those of all.
+  Legacy already wrote all of them, although 1.0.0 promised one order.
+- **Known issues** have no row in `activities` any more. Modern wrote rows for some of them,
+  and one with `isFailure` `true` in an attempt that also really failed. The exceptions are
+  under "Expected failures".
+- **The `title` of a failure row**: for a failure without a file, legacy wrote
+  `<issueType> at <directory>:1:<message>`, with the directory the tool was run in. Now it
+  is `<issueType>: <message>`. Modern now has the location also for tests with arguments,
+  several devices or several configurations.
+- **Skip and cancel reasons** are new rows on modern for tests with arguments, several
+  devices or several configurations. Like other skip notices they have `isFailure` `true`,
+  so do not count failures by it. It is `false` if a test has one iteration
+  for several configurations, and only some of its runs were skipped or cancelled, so
+  that the iteration is not `"skipped"`.
+- **`attachments`**: modern no longer lists the description Xcode adds to an issue with a
+  long message or details, also to a warning. Its `filename` was `null` and its
+  `filenameExtension` `"txt"`.
+- **`duration`**: that of a group was `0` on modern and is now the sum of its tests. That of
+  a test with arguments, or with several configurations, was an average on modern and is
+  now the sum of its runs.
+- **`arguments`** was `[]` on modern with several devices or configurations, and is now
+  filled.
+- **`destination.displayName`** can end in the architecture or `Mac Catalyst`, as in
+  `"My Mac (arm64)"`. The `deviceIdentifier` is the same for both architectures.
 
 ## Version policy
 
@@ -475,7 +546,7 @@ test with one attachment), modern reader:
 - **Patch** — clarifications to this document; the bytes consumers see do
   not change shape.
 
-**Consumer guidance:** read `schemaVersion` first. Accept any `1.x.y`,
+**Consumer guidance:** read `schemaVersion` first. Accept any `2.x.y`,
 ignoring unknown keys; refuse anything with a different major and say which
 version you expected. Do not sniff for individual keys as a version probe —
 the field exists so you never have to.
