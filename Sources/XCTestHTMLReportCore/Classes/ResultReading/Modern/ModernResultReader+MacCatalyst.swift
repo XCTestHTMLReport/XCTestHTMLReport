@@ -7,12 +7,27 @@
 
 import Foundation
 
+/// A device of the tests document. A Mac tested with two architectures is two with
+/// the same ID.
+struct MacDevice: Hashable {
+    let identifier: String?
+    let architecture: String?
+
+    init(_ device: TestResultsDevice) {
+        identifier = device.deviceId
+        architecture = device.architecture
+    }
+}
+
 extension ModernResultReader {
-    /// What the tests ran as on each device, by its ID, where that is certain.
+    /// What the tests ran as on each device, where that is certain.
     ///
-    /// The tests document has one device for a Mac, however the tests ran. So all
-    /// actions have to say the same, unless they ran on another device.
-    static func macPlatforms(in actions: [LogSection]) -> [String: MacPlatform] {
+    /// The tests document has one device for a Mac, however the tests ran, or one
+    /// for each architecture. So all actions on that Mac have to say the same, or at
+    /// least all with that architecture.
+    static func macPlatforms(
+        in actions: [LogSection], on devices: [TestResultsDevice]
+    ) -> [MacDevice: MacPlatform] {
         let launches = actions.map(\.launches)
         // An action that does not say where it ran may have been on any device.
         guard launches.allSatisfy({ action in
@@ -20,17 +35,40 @@ extension ModernResultReader {
         }) else {
             return [:]
         }
-        var platforms: [String: MacPlatform] = [:]
-        for device in Set(launches.joined().compactMap(\.deviceIdentifier)) {
+        var platforms: [MacDevice: MacPlatform] = [:]
+        for device in Set(devices.map(MacDevice.init)) {
             let own = launches
-                .map { $0.filter { $0.deviceIdentifier == device } }
+                .map { $0.filter { $0.deviceIdentifier == device.identifier } }
                 .filter { !$0.isEmpty }
-                .map(MacPlatform.init(ofActionWith:))
-            if let first = own.first, own.allSatisfy({ $0 == first }) {
-                platforms[device] = first
-            }
+            platforms[device] = platform(ofAll: own) ?? platform(
+                ofAll: own, as: device.architecture,
+                among: Set(devices.filter { $0.deviceId == device.identifier }.map(\.architecture))
+            )
         }
         return platforms
+    }
+
+    private static func platform(ofAll actions: [[TestLaunch]]) -> MacPlatform? {
+        let platforms = Set(actions.map(MacPlatform.init(ofActionWith:)))
+        return platforms.count == 1 ? platforms.first ?? nil : nil
+    }
+
+    /// What the actions with one architecture ran as (#729), or `nil` if the log and
+    /// the tests document do not agree on the architectures of this Mac.
+    ///
+    /// - Parameter listed: The architectures the tests document has for it.
+    private static func platform(
+        ofAll actions: [[TestLaunch]], as architecture: String?, among listed: Set<String?>
+    ) -> MacPlatform? {
+        let stated = actions.map { Set($0.map(\.architecture)) }
+        // An action has one destination, so all its launches have to state the same.
+        guard
+            stated.allSatisfy({ $0.count == 1 && !$0.contains(nil) }),
+            stated.reduce(into: [], { $0.formUnion($1) }) == listed
+        else {
+            return nil
+        }
+        return platform(ofAll: actions.filter { $0.first?.architecture == architecture })
     }
 
     /// Records a fault if a target is known to have run both as macOS and as Mac
@@ -39,8 +77,8 @@ extension ModernResultReader {
     /// whose.
     ///
     /// A target with a host app is never known to: see `TestLaunch.platform`. A Mac
-    /// also tested as x86_64 is two devices, and the log does not say which of them
-    /// a launch was on, so nothing is recorded then.
+    /// tested with two architectures is two devices, and nothing is recorded then,
+    /// although one of them can still have the results of two runs.
     func recordMacCatalystBesideMacOS(
         in actions: [LogSection], on devices: [TestResultsDevice]
     ) {

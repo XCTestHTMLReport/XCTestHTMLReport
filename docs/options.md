@@ -248,7 +248,7 @@ reports across readers.
 
 Xcode has no field that tells a run as Mac Catalyst from one as macOS on the same
 Mac. Only the log says so, and only for a test target without a host app (Xcode
-27.1 and 27.3). A run with only targets that have a host app, or only UI tests, is
+26.6, 27.1 and 27.3). A run with only targets that have a host app, or only UI tests, is
 never told apart. Nor is one whose log does not have the launch of its tests.
 
 **Since 4.1.0:** what the report shows if the same tests ran as both:
@@ -273,11 +273,15 @@ The two runs can also differ in their architecture, as in `arm64` for macOS and
 `My Mac (arm64e, Mac Catalyst)`. **Not released yet:** 4.1.0 names only the
 architectures.
 
-The modern reader can't do that for one bundle with both runs. It shows two
-devices, `My Mac (arm64)` and `My Mac (arm64e)`, and exits 0: each has its own
-results, but Xcode does not say which of them was Mac Catalyst. If a third run
-shares the architecture of one of them, as when a Mac was tested as x86_64 too,
-the results of those two are under one device, and it still exits 0.
+This is so for one bundle with both runs too. The `modern` reader then shows two
+devices, and exits 0: the "One device" in the table is for runs with the same
+architecture. If the log does not clearly say which run had which architecture, it
+names only the architectures.
+
+One limit is left for the `modern` reader. If a bundle has a macOS and a Mac
+Catalyst run with the same architecture, and a third run with another one, as when
+the Mac was tested as x86_64 too, the results of the first two are under one device.
+It is not named as Mac Catalyst, and the tool exits 0.
 
 So with a host app, or to be sure, write each run to a bundle of its own, with a
 `-resultBundlePath` that says which it is, and make a report of each, with its own

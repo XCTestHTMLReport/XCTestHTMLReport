@@ -138,7 +138,7 @@ struct ModernResultReader: ResultReader {
                 actions: isComplete && Self.isOfOnePlan(tests, actions) ? actions : []
             )
             var cursor = zip(read, relaunched).makeIterator()
-            let macPlatforms = Self.macPlatforms(in: actions)
+            let macPlatforms = Self.macPlatforms(in: actions, on: devices)
             return ParsedResult(runs: runs(on: devices, macPlatforms, from: tests) { _ in
                 // The second walk visits exactly what the first did, so the
                 // fallback is unreachable; it exists so a divergence renders

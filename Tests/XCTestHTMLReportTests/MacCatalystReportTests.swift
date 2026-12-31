@@ -48,16 +48,46 @@ final class MacCatalystReportTests: XCTestCase, MacLaunches {
         XCTAssertEqual(report.faults, [])
     }
 
+    /// A merged bundle, in which Xcode lists a device for each architecture (#729).
+    func testARunInABundleWithBothIsNamed() throws {
+        let macOS = action([launch()], as: "arm64")
+        let macCatalyst = action([launch(catalyst)], as: "arm64e")
+        for actions in [[macOS, macCatalyst], [macCatalyst, macOS]] {
+            let report = try report([actions], architectures: ["arm64", "arm64e"])
+            XCTAssertEqual(report.names, ["My Mac (arm64)", "My Mac (arm64e, Mac Catalyst)"])
+            XCTAssertEqual(report.faults, [])
+        }
+    }
+
+    func testNoRunInABundleWithBothIsNamedIfTheLogIsNotClear() throws {
+        for macCatalyst in [
+            action([launch(catalyst)]),
+            action([launch(catalyst)], as: "arm64"),
+            action([launch(catalyst)], as: "x86_64"),
+        ] {
+            XCTAssertEqual(
+                try report(
+                    [[action([launch()], as: "arm64"), macCatalyst]],
+                    architectures: ["arm64", "arm64e"]
+                ).names,
+                ["My Mac (arm64)", "My Mac (arm64e)"]
+            )
+        }
+    }
+
     // MARK: Private
 
     /// The report of these bundles, each with these actions.
     private func report(
-        _ bundles: [[[String: Any]]]
+        _ bundles: [[[String: Any]]], architectures: [String] = ["arm64"]
     ) throws -> (names: [String], faults: [Fault.Kind]) {
         let faults = FaultCollector()
         let runs = try bundles.flatMap { actions in
             try XCTUnwrap(CraftedMacBundle(
-                log: ["title": "Action Log", "subsections": actions], devices: [("M", "arm64")]
+                log: ["title": "Action Log", "subsections": actions], devices: architectures.map { (
+                    "M",
+                    $0
+                ) }
             ).read(faults: faults)).runs
         }
         let summary = Summary(
@@ -101,11 +131,28 @@ extension MacLaunches {
         )
     }
 
-    func action(_ launches: [String]) -> [String: Any] {
-        let sections = launches.map { ["commandInvocationDetails": ["commandDetails": $0]] }
-        return [
+    /// - Parameter architectures: What the section around each launch states.
+    func action(_ launches: [String], as architectures: String...) -> [String: Any] {
+        action(launches.map { section($0, as: architectures) })
+    }
+
+    func action(_ sections: [[String: Any]]) -> [String: Any] {
+        [
             "title": "Test App", "startTime": 1, "duration": 2,
             "subsections": [["title": "Launch actions", "subsections": sections]],
+        ]
+    }
+
+    func section(_ launch: String, as architectures: [String]) -> [String: Any] {
+        [
+            "title": "Launch AppTests",
+            "messages": (["Device Identifier: M"] + architectures.map {
+                "Target Architecture: \($0)"
+            }).map { ["title": $0, "shortTitle": $0, "type": "notice"] },
+            "subsections": [[
+                "title": "Launching AppTests",
+                "commandInvocationDetails": ["commandDetails": launch],
+            ]],
         ]
     }
 }

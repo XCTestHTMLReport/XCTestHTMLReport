@@ -30,6 +30,9 @@ struct TestLaunch: Equatable {
     /// The name of the test bundle without its extension.
     let target: String
     let deviceIdentifier: String?
+    /// What the target ran as, if known. Not in the text of the launch: see
+    /// `LogSection.launches`.
+    var architecture: String?
     /// What the tests ran as, or `nil` if the log does not say.
     ///
     /// Tests without a host app are run by `xctest`, a macOS program, and Xcode

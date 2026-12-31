@@ -227,7 +227,7 @@ final class MacCatalystTests: XCTestCase, MacLaunches {
         XCTAssertEqual(read.platforms, [.macCatalyst, .macOS])
     }
 
-    /// Xcode has these as two devices, and a launch does not say which it was on.
+    /// Xcode has these as two devices, and this log does not say which a launch was on.
     func testArchitecturesOfOneMacAreNotCompared() throws {
         let read = try read(
             [action([launch()]), action([launch(catalyst)])],

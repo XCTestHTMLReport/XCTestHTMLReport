@@ -17,8 +17,8 @@ What differs is in the logs:
 | `-target arm64-apple-ios17.0-macabi` in the build log | Of what was compiled, but it is missing if nothing was: after `test-without-building`, or a second `test`. |
 
 The variable was there with `test`, `test-without-building`, parallel testing, a
-build folder of the project's own and after a merge. Not checked: UI tests, and
-bundles of older Xcode versions.
+build folder of the project's own and after a merge, and with `test` in Xcode 26.6.
+Not checked: UI tests, and bundles of older Xcode versions.
 
 - **There are three answers: macOS, Mac Catalyst and unknown.** Taking unknown for
   macOS gave two Catalyst runs the names of one of each.
@@ -31,6 +31,12 @@ bundles of older Xcode versions.
 - **The architecture can differ, and proves nothing.** One bundle has `arm64` for
   macOS and `arm64e` for Catalyst, another `arm64e` for both (#729). What decides
   it is not known.
-- A launch states the ID of its device, but not the architecture. So with a Mac
-  that was tested with two architectures, the modern format does not say which
-  device a launch belongs to.
+- **The environment of a launch has the ID of its device, but not the
+  architecture.** That is a message, `Target Architecture: arm64e`, of the section
+  *around* the launch. A Mac tested with two architectures is two devices with one
+  ID in the modern format, and only this message tells which of them a launch was
+  on. It was there for every launch in bundles written by Xcode 26.6, 27.1 and 27.3,
+  read with each of them. We first looked only at the environment, and documented a
+  limit that does not exist (#729).
+- **Two runs with the same architecture stay one device**, also beside a third run
+  with another one. Nothing tells whose results are whose then.

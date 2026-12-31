@@ -243,10 +243,26 @@ struct LogSection: Decodable {
     let subtitle: String?
 
     /// The launches of test targets in this section, at any depth.
+    ///
+    /// Xcode writes the architecture of a launch as a message of the section
+    /// around it, "Launch AppTests" around "Launching AppTests" (#729).
     var launches: [TestLaunch] {
-        let own = commandInvocationDetails?.commandDetails
+        launches(as: nil)
+    }
+
+    /// - Parameter outer: The architecture that the section around this one states.
+    private func launches(as outer: String?) -> [TestLaunch] {
+        let prefix = "Target Architecture: "
+        let stated = Set((messages ?? []).compactMap(\.title).filter { $0.hasPrefix(prefix) })
+        // Two that differ say nothing.
+        let architecture = stated.isEmpty
+            ? outer
+            : stated.count == 1 ? stated.first.map { String($0.dropFirst(prefix.count)) } : nil
+        var own = commandInvocationDetails?.commandDetails
             .flatMap { TestLaunch(commandDetails: $0) }
-        return (own.map { [$0] } ?? []) + (subsections ?? []).flatMap(\.launches)
+        own?.architecture = architecture
+        return (own.map { [$0] } ?? [])
+            + (subsections ?? []).flatMap { $0.launches(as: architecture) }
     }
 
     /// The backend-neutral shape the exporter formats. `messages` is the log
