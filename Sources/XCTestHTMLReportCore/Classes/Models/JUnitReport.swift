@@ -53,6 +53,9 @@ struct JUnitReport {
         var time: TimeInterval
         var state: State
         var results: [TestResult]
+        /// Why it was skipped or cancelled. Written only if it was, and empty if
+        /// no reason was given.
+        var skipReasons: [String] = []
     }
 
     struct TestResult {
@@ -117,7 +120,8 @@ extension JUnitReport.TestCase: XMLRepresentable {
         // skipped tag to the xml file
         if state == .skipped {
             xml += ">\n"
-            xml += "    <skipped/>"
+            let reason = skipReasons.joined(separator: "\n").stringByEscapingXMLAttribute
+            xml += reason.isEmpty ? "    <skipped/>" : "    <skipped message='\(reason)'/>"
             xml += "\n  </testcase>\n"
         } else if results.isEmpty {
             xml += "/>\n"
@@ -234,7 +238,35 @@ private extension JUnitReport.TestCase {
                     results += [.init(title: "Test status: \(iteration.status)", state: .failed)]
                 }
             }
+            skipReasons = Self.skipReasons(of: testCase)
         }
+    }
+
+    /// The reasons of the attempts, arguments and configurations of a skipped test,
+    /// in the order of the report, each one once (#717).
+    ///
+    /// Both readers list a reason as a failure row. A skipped attempt has no other
+    /// such row: with a real failure Xcode calls it failed, and with a known issue an
+    /// expected failure. It writes neither if it comes from a teardown after the skip.
+    private static func skipReasons(of testCase: TestCase) -> [String] {
+        guard testCase.status == .skipped else {
+            return []
+        }
+        var known: Set<String> = []
+        return testCase.iterations
+            .flatMap(\.timeline)
+            .filter { $0.isFailure && isSkipReason($0.title) }
+            .map(\.title)
+            .filter { known.insert($0).inserted }
+    }
+
+    /// Whether Xcode's text says more than that the test was skipped or cancelled.
+    /// It writes that alone if no reason was given, and with a colon or dash after
+    /// it if the reason was blank.
+    private static func isSkipReason(_ text: String) -> Bool {
+        text.range(
+            of: #"^\s*(Test( case)? (skipped|cancelled)(:| -)?)?\s*$"#, options: .regularExpression
+        ) == nil
     }
 }
 

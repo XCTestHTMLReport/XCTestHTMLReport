@@ -97,6 +97,25 @@ in the HTML and JSON reports too. Other devices keep their plain name.
 name of the second is `My Mac (Mac Catalyst)`, but only if it is certain what each
 run on that Mac was. See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
 
+**Not released yet:** the `<skipped>` of a test that was skipped or cancelled has the
+reason as its `message`, in the words of the HTML report:
+
+``` xml
+<skipped message='Test skipped - The server is not reachable'/>
+```
+
+- Without a reason it is `<skipped/>`, as before.
+- If the arguments, attempts or test plan configurations of a test have different
+  reasons, `message` has all of them, one per line, each one once. Those without a
+  reason are left out. The order is that of the HTML report.
+- Each device has a `<testcase>` of its own, with the reasons given there. With the
+  legacy reader, so has each configuration and each run in a merged bundle.
+- Only a test that counts as skipped has a `<skipped>`. In a test that failed, the
+  reason of a cancelled argument is still one of the `<failure>` elements, and if only
+  some attempts were skipped, theirs is still in `<system-err>`.
+- A character that XML does not allow is replaced by `U+FFFD`.
+- With the modern reader and Xcode 26.6, only the first line of a reason is written.
+
 ## JSON reports: `--json`
 
 `--json` also writes `report.json`, next to `index.html`.
