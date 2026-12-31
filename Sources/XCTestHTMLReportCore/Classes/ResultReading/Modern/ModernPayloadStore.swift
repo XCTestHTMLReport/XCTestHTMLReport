@@ -182,7 +182,7 @@ final class ModernPayloadStore: PayloadProviding {
         lock.lock()
         defer { lock.unlock() }
         if let directory = exportDirectory {
-            try? FileManager.default.removeItem(at: directory)
+            TemporaryFolders.shared.remove(directory)
         }
         exportDirectory = nil
     }
@@ -246,22 +246,20 @@ final class ModernPayloadStore: PayloadProviding {
             Logger.endPhase("Exporting \(count) attachment\(count == 1 ? "" : "s")")
         }
 
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("xchtmlreport-attachments-\(UUID().uuidString)")
+        var directory: URL?
         do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true
-            )
+            let made = try TemporaryFolders.shared.make("attachments")
+            directory = made
             _ = try client.run([
-                "export", "attachments", "--output-path", directory.path,
+                "export", "attachments", "--output-path", made.path,
             ])
             let manifestData = try Data(
-                contentsOf: directory.appendingPathComponent("manifest.json")
+                contentsOf: made.appendingPathComponent("manifest.json")
             )
             let manifest = try JSONDecoder().decode(
                 [AttachmentManifestEntry].self, from: manifestData
             )
-            exportDirectory = directory
+            exportDirectory = made
             for entry in manifest {
                 for attachment in entry.attachments ?? [] {
                     guard let file = attachment.exportedFileName else {
@@ -288,7 +286,7 @@ final class ModernPayloadStore: PayloadProviding {
             // `exportDirectory` was never set, so `removeTemporaryFiles()` will
             // not clean the directory the failed export leaves behind — remove
             // it here or every failed run leaks it into NSTemporaryDirectory().
-            try? FileManager.default.removeItem(at: directory)
+            directory.map(TemporaryFolders.shared.remove)
         }
     }
 

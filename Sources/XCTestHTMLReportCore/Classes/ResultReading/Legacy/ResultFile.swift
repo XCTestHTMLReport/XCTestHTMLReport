@@ -234,18 +234,15 @@ class ResultFile {
     ///
     /// One directory per export rather than one per provider, because a
     /// provider has no reliable moment to clean up in: the tool exits without
-    /// its `deinit` having run. The UUID makes the name unique; the process id
-    /// says whose it is.
+    /// its `deinit` having run.
     ///
     /// Whether the payload is there is for `exportProducedPayload(at:)` to
     /// say. That covers a directory that could not be created, since
     /// `xcresulttool` then has nowhere to write.
     private func withStagedPayload<T>(id: String, _ body: (URL) -> T) -> T {
-        let processID = ProcessInfo.processInfo.processIdentifier
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("xchtmlreport-export-\(processID)-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let made = try? TemporaryFolders.shared.make("export")
+        defer { made.map(TemporaryFolders.shared.remove) }
+        let directory = made ?? URL(fileURLWithPath: "/dev/null")
 
         let staged = directory.appendingPathComponent(id)
         exportWithXCResultKit(id: id, to: staged)

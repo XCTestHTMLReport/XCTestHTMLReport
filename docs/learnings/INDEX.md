@@ -38,6 +38,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [Parallel tests share the fixtures](parallel-tests-share-the-fixtures.md) — copy a bundle before a run that writes, and never assert on all of the temporary directory
 - [Everything in a result bundle belongs to Xcode](the-bundle-belongs-to-xcode.md) — delete only files this tool wrote, never what the report merely does not link
 - [`deinit` does not run at exit](deinit-does-not-run-at-exit.md) — remove temporary files with `defer`, and test it through the CLI
+- [A private `TMPDIR` isolates nothing](tmpdir-does-not-isolate.md) — macOS and `xcresulttool` ignore it; what they follow instead, and the folders `xcresulttool` leaves
 
 ## Tooling
 

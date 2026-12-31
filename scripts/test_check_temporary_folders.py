@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Tests for check_temporary_folders.py, which fails a test run that leaves
+temporary folders behind.
+
+Standard library only, like the other script tests here. The tests that run a
+command need macOS, which the `shell` lint job does not have; `test.yml` runs the
+script itself there.
+
+Run: python3 -m unittest discover -s scripts -p 'test_*.py'
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import check_temporary_folders as guard  # noqa: E402
+
+SCRIPT = os.path.abspath(guard.__file__)
+
+
+class LeftoversTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.parent = folder.name
+        self.make("run")
+
+    def make(self, *names):
+        for name in names:
+            os.makedirs(os.path.join(self.parent, name))
+
+    def left(self):
+        return guard.leftovers(self.parent, "run")
+
+    def test_an_empty_folder_has_no_leftovers(self):
+        self.assertEqual(self.left(), [])
+
+    def test_a_folder_and_a_file_are_leftovers(self):
+        self.make("run/0C0C059C-9F9E-4A6D-97E4-ACBDA09A0E5C")
+        with open(os.path.join(self.parent, "run", "a.txt"), "w", encoding="utf-8"):
+            pass
+        self.assertEqual(self.left(), ["0C0C059C-9F9E-4A6D-97E4-ACBDA09A0E5C", "a.txt"])
+
+    def test_a_folder_made_for_a_child_is_a_leftover(self):
+        self.make("run.xchtmlreport-1-xcresulttool-1")
+        self.assertEqual(self.left(), ["run.xchtmlreport-1-xcresulttool-1"])
+
+    def test_what_others_leave_is_not_ours(self):
+        self.make("other", "running", "xchtmlreport-1-export-1")
+        self.assertEqual(self.left(), [])
+
+    def test_only_what_swift_test_leaves_itself_is_allowed(self):
+        self.make("run/TemporaryItems/NSIRD_swift-test_a1")
+        self.assertEqual(self.left(), [])
+        self.make("run/TemporaryItems/NSIRD_xchtmlreport_a1")
+        self.assertEqual(self.left(), ["TemporaryItems/NSIRD_xchtmlreport_a1"])
+
+    def test_a_leftover_is_described_with_its_content(self):
+        self.make("run/empty", "run/full/inside")
+        self.assertEqual(guard.describe(self.parent, "run", "empty"), "empty/ holds nothing")
+        self.assertEqual(guard.describe(self.parent, "run", "full"), "full/ holds inside")
+
+    def test_waiting_ends_with_what_is_still_there(self):
+        self.make("run/a")
+        with mock.patch.object(guard, "PATIENCE", 0):
+            self.assertEqual(guard.wait_for_leftovers(self.parent, "run"), ["a"])
+
+
+@unittest.skipUnless(sys.platform == "darwin", "macOS has the temporary directory this checks")
+class CommandTests(unittest.TestCase):
+    # Python's own `tempfile` follows TMPDIR, so the commands ask the system.
+    HERE = f"import os, sys; here = os.confstr({guard.TEMPORARY}); "
+
+    # What these leave stays there, so there is no point in waiting for it.
+    IMPATIENT = (
+        "import sys; import check_temporary_folders as guard; "
+        "guard.PATIENCE = 0; sys.exit(guard.main(sys.argv[1:]))"
+    )
+
+    def run_script(self, code):
+        return subprocess.run(
+            [sys.executable, "-c", self.IMPATIENT, sys.executable, "-c", self.HERE + code],
+            cwd=os.path.dirname(SCRIPT),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_a_clean_command_passes_and_its_folder_is_gone(self):
+        result = self.run_script("print(here)")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        here = result.stdout.splitlines()[0]
+        self.assertIn("check-temporary-folders-", here)
+        self.assertFalse(os.path.exists(here))
+
+    def test_a_command_that_leaves_a_folder_fails(self):
+        result = self.run_script("print(here); os.mkdir(here + 'left')")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("::error::Left in the temporary directory: left/ holds nothing", result.stderr)
+        self.assertFalse(os.path.exists(result.stdout.splitlines()[0]))
+
+    def test_the_commands_own_failure_is_kept(self):
+        result = self.run_script("os.mkdir(here + 'left'); sys.exit(7)")
+        self.assertEqual(result.returncode, 7)
+        self.assertIn("left/", result.stderr)
+
+
+class UsageTests(unittest.TestCase):
+    def test_no_command_is_a_usage_error(self):
+        result = subprocess.run([sys.executable, SCRIPT], capture_output=True, check=False)
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
