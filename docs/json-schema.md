@@ -86,13 +86,13 @@ the presence of other keys.
 | `identifier` | string | Suite-qualified, e.g. `"FirstSuite/testTwo()"`. Stable across backends; use this as the diff key. |
 | `status` | string | The test's outcome, the same as in the HTML and JUnit reports. See "A test's status and its attempts". Since 2.0.0. |
 | `arguments` | array of string | Swift Testing `@Test(arguments:)` values, one per argument set, in document order. With several test plan configurations, one that all of them have is listed once. `[]` for non-parameterized tests and always `[]` on the legacy reader (see class 2 below). |
-| `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. Ascending iteration number. |
+| `iterations` | array of Iteration | One per repetition; a non-repeated test has exactly one. See "Ordering guarantees" for their order. |
 
 ### Iteration
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `iterationNumber` | integer or null | 1-based repetition number. `null` when the backend reports no repetition information (every non-repeated test). |
+| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). `0` on the modern reader for a run of a merged bundle that did not repeat the test. Not unique: see "A test's status and its attempts". |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
 | `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 2.0.0. |
@@ -103,7 +103,7 @@ the presence of other keys.
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `title` | string | The row's text, e.g. `"Start Activity"` or the failure message. |
-| `isFailure` | boolean | `true` when this row *is* an assertion failure, appended failure message, or skip notice — not when it merely contains one. |
+| `isFailure` | boolean | `true` when this row *is* an assertion failure, appended failure message, or skip notice — not when it merely contains one. A skip notice has `false` on the modern reader if the iteration holds several test plan configurations and is not `"skipped"` itself. |
 | `start` | string or null | ISO-8601 UTC with milliseconds, e.g. `"2026-08-12T21:22:33.123Z"`. `null` for unpositioned annotation rows (appended failure messages, skip notices). |
 | `attachments` | array of Attachment | In document order. |
 | `subActivities` | array of Activity | Nested rows, in document order. |
@@ -152,6 +152,10 @@ of those runs. The exception, described below, is a merge with a run that went o
 after a pass. A pass in one run does not make up for a failure in another. The
 legacy reader keeps the runs apart, so each has a test case of its own with its
 own `status`.
+
+Each run numbers its attempts itself, so on the modern reader an `iterationNumber`
+can occur more than once. An attempt from a run that did not repeat the test has
+the number `0`. So a test that ran once in each of two runs has `0` and `0`.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
@@ -281,7 +285,10 @@ deterministic:
 - `testables`, `groups`, `children`, `attachments`, `subActivities`,
   `arguments`: the backend's document order, which is stable for a given
   bundle and reader.
-- `iterations`: ascending `iterationNumber`, source order on ties.
+- `iterations`: ascending `iterationNumber`, with `null` as `0`, source order on
+  ties. The exception is a test without arguments in a merged bundle, on the modern
+  reader and with one test plan configuration: its iterations are in the order in
+  which the bundle lists them, such as `1`, `0`.
 - `expectedFailureReasons`: by the time of the first issue with that reason, and
   run by run where an iteration holds several runs.
 - `activities`: run by run, and by `start` only within a run. See below.
@@ -489,8 +496,9 @@ Changed meaning:
   test ran, so `groups` can be `[]` for a target.
 - **`iterations`**: modern lists every attempt also if a repeated test has arguments, or
   ran on several devices or in several test plan configurations. It had one iteration
-  for all of them. An `iterationNumber` can therefore occur more than once, as it
-  already could on legacy, and be `null` beside numbers.
+  for all of them. An `iterationNumber` can therefore occur more than once and be
+  `null` beside numbers. It could already occur more than once on legacy for a test with
+  arguments, and on modern in a merged bundle.
 - **`iteration.status`** of a test with arguments, none of them repeated: legacy wrote
   `"unknown"` for passes and known issues together, which is `"passed"` now. Modern took
   the result Xcode gives the test. Now it is `"failed"` if an argument failed, and else
@@ -506,6 +514,13 @@ Changed meaning:
   `<issueType> at <directory>:1:<message>`, with the directory the tool was run in. Now it
   is `<issueType>: <message>`. Modern now has the location also for tests with arguments,
   several devices or several configurations.
+- **Skip and cancel reasons** are new rows on modern for tests with arguments, several
+  devices or several configurations. Like other skip notices they have `isFailure` `true`,
+  so do not count failures by it. It is `false` if a test was skipped in some
+  configurations only and has one iteration for all.
+- **`attachments`**: modern no longer lists the description Xcode adds to an issue with a
+  long message or details, also to a warning. Its `filename` was `null` and its
+  `filenameExtension` `"txt"`.
 - **`duration`**: that of a group was `0` on modern and is now the sum of its tests. That of
   a test with arguments, or with several configurations, was an average on modern and is
   now the sum of its runs.
