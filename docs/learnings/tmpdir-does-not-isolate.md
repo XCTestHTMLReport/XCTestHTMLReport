@@ -13,10 +13,15 @@ directory. Apple does not document it. It works on macOS 26 and 27. Found by try
 - `getconf DARWIN_USER_TEMP_DIR` does not follow it. `os.confstr(65537)` in Python
   does.
 
-It matters because `xcresulttool` leaves folders of its own. The first
-`get test-results` over a bundle builds `database.sqlite3` in a folder named with a
-UUID, moves it into the bundle and leaves the folder. In a bundle it cannot write
-to, or when two first reads run at once, the database stays in there too.
+- `xcrun` on macOS 26 keeps its cache in there, so with a new folder for each call
+  it takes many times longer. Call the tool directly.
+
+It matters because `xcresulttool` leaves folders of its own. `get test-results` and
+`export attachments` build `database.sqlite3` in a folder named with a UUID, move it
+into the bundle and leave the folder. In a bundle they cannot write to, or when two
+first reads run at once, the database stays in there too. They do that if the bundle
+has no database, but also if an older Xcode wrote it or it is damaged, so looking
+for the file does not say whether a folder will come.
 `TemporaryFolders.makeChildDirectory` gives each call a directory that is deleted
 afterwards. **Read a bundle through `XCResultToolClient`**, also in a test.
 `scripts/check_temporary_folders.py` fails a test run that leaves anything. It

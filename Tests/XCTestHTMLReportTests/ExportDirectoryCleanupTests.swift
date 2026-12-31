@@ -12,6 +12,7 @@
 
 import SwiftSoup
 import XCTest
+@testable import XCTestHTMLReportCore
 
 final class ExportDirectoryCleanupTests: XCTestCase {
     /// Two bundles, because each has an export of its own.
@@ -62,63 +63,92 @@ final class ExportDirectoryCleanupTests: XCTestCase {
     /// folder it does not remove. In a bundle that cannot be written to it cannot
     /// even move the database out of there. So these are bundles without one.
     func testFirstReadOfABundleLeavesNothingWithEitherReader() throws {
-        for reader in ["modern", "legacy"] {
-            for isWritable in [true, false] {
-                let scratch = try makeScratchDirectory()
-                let bundle = try copy("TestResults", into: scratch)
-                try? FileManager.default.removeItem(
-                    at: bundle.appendingPathComponent("database.sqlite3")
-                )
-                if !isWritable {
-                    try setPermissions(0o555, of: bundle)
-                    addTeardownBlock { try? self.setPermissions(0o755, of: bundle) }
-                }
-                let temporary = try PrivateTemporaryDirectory(for: self)
-
-                let run = try start(
-                    ["-i", "--json", "-j", "-o", scratch.path, bundle.path],
-                    reader: reader, in: temporary
-                )
-                run.process.waitUntilExit()
-
-                let label = "\(reader), writable: \(isWritable)"
-                XCTAssertTrue(exists(scratch.path + "/index.html"), label)
-                XCTAssertEqual(try temporary.contents(), [], label)
-                // The modern reader reads nothing from a bundle that
-                // `xcresulttool` cannot write to, so it exports nothing either.
-                guard isWritable else {
-                    continue
-                }
-                // Otherwise the folder is empty because nothing ever used it.
-                let exports = try run.exports()
-                XCTAssertFalse(exports.isEmpty, label)
-                XCTAssertEqual(exports.filter { !$0.hasPrefix(temporary.url.path) }, [], label)
+        let cases = [("modern", true), ("modern", false), ("legacy", true), ("legacy", false)]
+        let runs = try cases.map { reader, isWritable -> CleanupRun in
+            let scratch = try makeScratchDirectory()
+            let bundle = try copy("TestResults", into: scratch)
+            try? FileManager.default.removeItem(
+                at: bundle.appendingPathComponent("database.sqlite3")
+            )
+            if !isWritable {
+                try setPermissions(0o555, of: bundle)
+                addTeardownBlock { try? self.setPermissions(0o755, of: bundle) }
             }
+            let temporary = try PrivateTemporaryDirectory(for: self)
+            let run = try start(
+                ["-i", "--json", "-j", "-o", scratch.path, bundle.path],
+                reader: reader, in: temporary
+            )
+            return CleanupRun(
+                label: "\(reader), writable: \(isWritable)", run: run, temporary: temporary,
+                report: scratch.appendingPathComponent("index.html")
+            )
+        }
+        for (item, (_, isWritable)) in zip(runs, cases) {
+            item.run.process.waitUntilExit()
+
+            XCTAssertTrue(exists(item.report.path), item.label)
+            XCTAssertEqual(try item.temporary.contents(), [], item.label)
+            // The modern reader reads nothing from a bundle that `xcresulttool`
+            // cannot write to, so it exports nothing either.
+            guard isWritable else {
+                continue
+            }
+            // Otherwise the folder is empty because nothing ever used it.
+            let exports = try item.run.exports()
+            XCTAssertFalse(exports.isEmpty, item.label)
+            XCTAssertEqual(
+                exports.filter { !$0.hasPrefix(item.temporary.url.path) }, [], item.label
+            )
         }
     }
 
     /// The signal comes just before `xcresulttool` starts to export. It goes to
     /// the tool alone, so the export outlives it, and makes its folder again if
-    /// that was deleted too early.
+    /// that was deleted too early. What deletes it must not need the `PATH`.
     func testInterruptedRunLeavesNothingOnceItsExportHasEnded() throws {
-        for signal in [SIGINT, SIGTERM, SIGKILL] {
+        let cases = [(SIGINT, nil), (SIGTERM, nil), (SIGKILL, nil), (SIGKILL, "/nonexistent")]
+        let runs = try cases.map { signal, path -> CleanupRun in
             let bundle = try copy("TestResults", into: makeScratchDirectory())
             let temporary = try PrivateTemporaryDirectory(for: self)
             let run = try start(
-                [bundle.path], reader: "modern", in: temporary, holdingExportsFor: 2
+                [bundle.path], reader: "modern", in: temporary, holdingExportsFor: 2, path: path
             )
-            XCTAssertTrue(waitUntil { self.exists(run.exportList.path) }, "It exports")
-
-            kill(run.process.processIdentifier, signal)
-            run.process.waitUntilExit()
-
-            XCTAssertEqual(run.process.terminationReason, .uncaughtSignal)
-            XCTAssertTrue(waitUntil { self.exists(run.exportList.path + ".done") }, "It ends")
-            XCTAssertTrue(
-                waitUntil { (try? temporary.contents()) == [] },
-                "Signal \(signal) left \((try? temporary.contents()) ?? [])"
+            return CleanupRun(
+                label: "Signal \(signal), PATH \(path ?? "as usual")", run: run,
+                temporary: temporary, report: bundle
             )
         }
+        for (item, (signal, _)) in zip(runs, cases) {
+            XCTAssertTrue(waitUntil { self.exists(item.run.exportList.path) }, item.label)
+            kill(item.run.process.processIdentifier, signal)
+        }
+        for item in runs {
+            item.run.process.waitUntilExit()
+            XCTAssertEqual(item.run.process.terminationReason, .uncaughtSignal, item.label)
+            XCTAssertTrue(
+                waitUntil { self.exists(item.run.exportList.path + ".done") }, item.label
+            )
+            XCTAssertTrue(
+                waitUntil { (try? item.temporary.contents()) == [] },
+                "\(item.label) left \((try? item.temporary.contents()) ?? [])"
+            )
+        }
+    }
+
+    /// `xcrun` keeps a cache in the temporary directory on macOS 26. With a new one
+    /// for each call it took up to 14 times as long.
+    func testCallsThroughXcrunKeepTheTemporaryDirectory() throws {
+        let bundle = try copy("SanityResults", into: makeScratchDirectory())
+
+        let run = try start([bundle.path], reader: "modern", answersFind: false)
+        run.process.waitUntilExit()
+
+        XCTAssertEqual(run.process.terminationStatus, 0)
+        let suffixes = try String(contentsOf: run.suffixList, encoding: .utf8)
+            .split(separator: "\n")
+        XCTAssertFalse(suffixes.isEmpty, "It calls xcrun")
+        XCTAssertEqual(suffixes.filter { $0.contains("xcresulttool") }, [])
     }
 
     // MARK: Private
@@ -135,66 +165,96 @@ final class ExportDirectoryCleanupTests: XCTestCase {
         return (run.process.terminationStatus, exports)
     }
 
-    /// A stand-in for `xcrun` notes each `--output-path` and passes the call on,
-    /// so the test follows the directory itself, whatever its name, and cannot
-    /// mistake another run's for it. The stand-in does not answer `--find`,
-    /// which has the tool send every call through `xcrun`.
+    /// A stand-in for `xcresulttool` notes each `--output-path` and passes the call
+    /// on, so the test follows the directory itself, whatever its name, and cannot
+    /// mistake another run's for it. A stand-in for `xcrun` leads the tool to it.
     ///
     /// With `holdingExportsFor` it waits that many seconds before an export, and
-    /// notes when the export has ended.
+    /// notes when the export has ended. Without `answersFind` the tool has to send
+    /// every call through `xcrun`.
     private func start(
         _ arguments: [String],
         reader: String,
         in temporary: PrivateTemporaryDirectory? = nil,
-        holdingExportsFor delay: Int? = nil
+        holdingExportsFor delay: Int? = nil,
+        path: String? = nil,
+        answersFind: Bool = true
     ) throws -> StartedRun {
         let developer = try makeScratchDirectory()
-        let list = developer.appendingPathComponent("exports")
-        let xcrun = developer.appendingPathComponent("usr/bin/xcrun")
-        try FileManager.default.createDirectory(
-            at: xcrun.deletingLastPathComponent(), withIntermediateDirectories: true
+        let run = StartedRun(
+            process: Process(), exportList: developer.appendingPathComponent("exports"),
+            suffixList: developer.appendingPathComponent("suffixes")
         )
-        var environment = ProcessInfo.processInfo.environment
-        let restore = environment["DEVELOPER_DIR"]
-            .map { "export DEVELOPER_DIR='\($0)'" } ?? "unset DEVELOPER_DIR"
-        let hold = delay.map {
-            """
-            if [ -n "$exports" ]; then
-                sleep \($0)
-                /usr/bin/xcrun "$@"
-                touch '\(list.path).done'
-                exit
-            fi
-            """
-        } ?? ""
-        try """
-        #!/bin/sh
-        [ "$1" = --find ] && exit 1
-        previous=
-        exports=
-        for argument; do
-            if [ "$previous" = --output-path ]; then
-                exports=1
-                echo "$argument" >> '\(list.path)'
-            fi
-            previous=$argument
-        done
-        \(restore)
-        \(hold)
+        let binaries = developer.appendingPathComponent("usr/bin")
+        try FileManager.default.createDirectory(at: binaries, withIntermediateDirectories: true)
+        let tool = binaries.appendingPathComponent("xcresulttool")
+        try writeStandInTool(at: tool, noting: run, holdingExportsFor: delay)
+        try writeScript("""
+        if [ "$1" = --find ]; then
+            \(answersFind ? "echo '\(tool.path)'; exit" : "exit 1")
+        fi
+        if [ "$1" = xcresulttool ]; then
+            echo "suffix: $DIRHELPER_USER_DIR_SUFFIX" >> '\(run.suffixList.path)'
+            shift
+            exec '\(tool.path)' "$@"
+        fi
+        \(restoreDeveloperDirectory)
         exec /usr/bin/xcrun "$@"
-        """.write(to: xcrun, atomically: true, encoding: .utf8)
-        try setPermissions(0o755, of: xcrun)
+        """, to: binaries.appendingPathComponent("xcrun"))
+
+        var environment = ProcessInfo.processInfo.environment
         environment["DEVELOPER_DIR"] = developer.path
         environment.merge(temporary?.environment ?? [:]) { $1 }
+        environment["PATH"] = path ?? environment["PATH"]
 
-        let process = Process()
+        let process = run.process
         process.executableURL = productsDirectory.appendingPathComponent("xchtmlreport")
         process.arguments = ["--result-reader", reader] + arguments
         process.environment = environment
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        return StartedRun(process: process, exportList: list)
+        return run
+    }
+
+    private var restoreDeveloperDirectory: String {
+        ProcessInfo.processInfo.environment["DEVELOPER_DIR"]
+            .map { "export DEVELOPER_DIR='\($0)'" } ?? "unset DEVELOPER_DIR"
+    }
+
+    private func writeStandInTool(
+        at file: URL, noting run: StartedRun, holdingExportsFor delay: Int?
+    ) throws {
+        let realTool = try XCTUnwrap(XCResultToolClient.resolvedTool).path
+        let hold = delay.map {
+            """
+            if [ -n "$exports" ]; then
+                /bin/sleep \($0)
+                '\(realTool)' "$@"
+                /usr/bin/touch '\(run.exportList.path).done'
+                exit
+            fi
+            """
+        } ?? ""
+        try writeScript("""
+        previous=
+        exports=
+        for argument; do
+            if [ "$previous" = --output-path ]; then
+                exports=1
+                echo "$argument" >> '\(run.exportList.path)'
+            fi
+            previous=$argument
+        done
+        \(restoreDeveloperDirectory)
+        \(hold)
+        exec '\(realTool)' "$@"
+        """, to: file)
+    }
+
+    private func writeScript(_ script: String, to file: URL) throws {
+        try "#!/bin/sh\n\(script)".write(to: file, atomically: true, encoding: .utf8)
+        try setPermissions(0o755, of: file)
     }
 
     private func waitUntil(_ condition: () -> Bool) -> Bool {
@@ -258,14 +318,24 @@ final class ExportDirectoryCleanupTests: XCTestCase {
     }
 }
 
-/// A run of the tool, and the file its stand-in for `xcrun` notes exports in.
+/// A run of the tool, and the files its stand-ins note in where it exported to and
+/// which temporary directory `xcrun` was given.
 private struct StartedRun {
     let process: Process
     let exportList: URL
+    let suffixList: URL
 
     func exports() throws -> [String] {
         try String(contentsOf: exportList, encoding: .utf8).split(separator: "\n").map(String.init)
     }
+}
+
+/// One of several runs that a test has going at once.
+private struct CleanupRun {
+    let label: String
+    let run: StartedRun
+    let temporary: PrivateTemporaryDirectory
+    let report: URL
 }
 
 /// A temporary directory for one run of the tool, which `TMPDIR` is not: see

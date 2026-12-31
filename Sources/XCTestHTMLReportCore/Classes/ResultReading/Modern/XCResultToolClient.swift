@@ -223,7 +223,12 @@ struct XCResultToolClient: XCResultToolInvoking {
     }
 
     func run(_ arguments: [String], schemaVersion: String) throws -> Data {
-        let own = TemporaryFolders.shared.makeChildDirectory("xcresulttool")
+        // For every call, because more than a missing database makes it build one:
+        // also one of an older Xcode, and a damaged one. Not through `xcrun`, which
+        // on macOS 26 keeps its cache in the temporary directory and takes many
+        // times longer if that is a new one.
+        let own = Self.resolvedTool == nil
+            ? nil : TemporaryFolders.shared.makeChildDirectory("xcresulttool")
         defer { (own?.folder).map(TemporaryFolders.shared.remove) }
         return try execute(
             arguments + ["--path", bundleURL.path, "--schema-version", schemaVersion],

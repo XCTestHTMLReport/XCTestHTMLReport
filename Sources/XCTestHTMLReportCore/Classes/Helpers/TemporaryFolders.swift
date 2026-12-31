@@ -42,10 +42,10 @@ final class TemporaryFolders {
     /// Makes a folder for a child process to use as its temporary directory, and
     /// says which environment has it do so. `nil` if that is not possible.
     ///
-    /// `xcresulttool` needs this. The first `get test-results` over a bundle
-    /// builds `database.sqlite3` in a folder named with a UUID, moves it into the
-    /// bundle and leaves the folder. If it cannot move it, the database stays in
-    /// there as well (#723). It asks the system for the temporary directory and
+    /// `xcresulttool` needs this. If a bundle has no usable `database.sqlite3`, it
+    /// builds one in a folder named with a UUID, moves it into the bundle and
+    /// leaves the folder. If it cannot move it, the database stays in there as
+    /// well (#723). It asks the system for the temporary directory and
     /// ignores `TMPDIR`.
     ///
     /// The system adds the value of `DIRHELPER_USER_DIR_SUFFIX` to its answer.
@@ -169,8 +169,12 @@ private final class Caretaker {
         var arguments = (["/bin/sh", "-c", Self.script, "sh"] + prefixes).map { strdup($0) }
         defer { arguments.forEach { free($0) } }
         arguments.append(nil)
+        // Nothing in the environment of the tool, such as `PATH` or a function that
+        // bash exported, may change what the script does.
+        let environment: [UnsafeMutablePointer<CChar>?] = [nil]
         var processID = pid_t()
-        guard posix_spawn(&processID, "/bin/sh", &actions, &attributes, arguments, environ) == 0
+        guard
+            posix_spawn(&processID, "/bin/sh", &actions, &attributes, arguments, environment) == 0
         else {
             return nil
         }
@@ -189,8 +193,8 @@ private final class Caretaker {
     trap '' HUP INT QUIT TERM
     while read -r _; do :; done
     for wait in 1 0; do
-        for prefix; do rm -rf "$prefix"-*; done
-        sleep "$wait"
+        for prefix; do /bin/rm -rf "$prefix"-*; done
+        /bin/sleep "$wait"
     done
     """
 }

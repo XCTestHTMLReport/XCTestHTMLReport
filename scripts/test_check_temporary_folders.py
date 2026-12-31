@@ -10,6 +10,7 @@ Run: python3 -m unittest discover -s scripts -p 'test_*.py'
 """
 
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -104,9 +105,12 @@ class CommandTests(unittest.TestCase):
         "guard.PATIENCE = 0; sys.exit(guard.main(sys.argv[1:]))"
     )
 
+    def arguments(self, code):
+        return [sys.executable, "-c", self.IMPATIENT, sys.executable, "-c", self.HERE + code]
+
     def run_script(self, code):
         return subprocess.run(
-            [sys.executable, "-c", self.IMPATIENT, sys.executable, "-c", self.HERE + code],
+            self.arguments(code),
             cwd=os.path.dirname(SCRIPT),
             capture_output=True,
             text=True,
@@ -130,6 +134,51 @@ class CommandTests(unittest.TestCase):
         result = self.run_script("os.mkdir(here + 'left'); sys.exit(7)")
         self.assertEqual(result.returncode, 7)
         self.assertIn("left/", result.stderr)
+
+    def test_a_folder_nobody_may_read_is_named_and_deleted(self):
+        result = self.run_script("print(here); os.makedirs(here + 'a/b'); os.chmod(here + 'a', 0)")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("a/ cannot be read: Permission denied", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(os.path.exists(result.stdout.splitlines()[0]))
+
+    def test_a_command_that_deletes_its_temporary_directory(self):
+        for status, expected in ((5, 5), (0, 2)):
+            with self.subTest(status=status):
+                result = self.run_script(f"os.rmdir(here); sys.exit({status})")
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertIn("Nothing was checked", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_command_that_does_not_exist(self):
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "/nonexistent"], capture_output=True, text=True, check=False
+        )
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("::error::Cannot run /nonexistent", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_a_stopped_check_ends_the_command_and_deletes_its_folder(self):
+        # The command has a child in a process group of its own, as `swift test`
+        # does, and neither heeds the signal.
+        code = (
+            "import signal, subprocess, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "child = subprocess.Popen(['/bin/sleep', '60'], start_new_session=True); "
+            "os.mkdir(here + 'left'); print(here, child.pid, flush=True); time.sleep(60)"
+        )
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(signal=number), subprocess.Popen(
+                self.arguments(code), cwd=os.path.dirname(SCRIPT), stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True,
+            ) as process:
+                here, child = process.stdout.readline().split()
+                process.send_signal(number)
+                _, errors = process.communicate(timeout=30)
+                self.assertEqual(process.returncode, 128 + number, errors)
+                self.assertEqual(errors, "")
+                self.assertFalse(os.path.exists(here))
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int(child), 0)
 
 
 class UsageTests(unittest.TestCase):
