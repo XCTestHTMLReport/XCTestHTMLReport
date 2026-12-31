@@ -385,6 +385,27 @@ final class ExpectedFailureReasonTests: XCTestCase {
     }
 }
 
+// MARK: - The failures beside known issues
+
+extension ExpectedFailureReasonTests {
+    /// 26.6 has no message for the issue without a reason, and says of no message which
+    /// failure it is of. So the one of `boom`, which has no row, looked like one of the
+    /// issues, and HTML left it out while JSON and JUnit had it (#695).
+    func testEveryReportHasTheFailureWithoutARow() throws {
+        let iteration = try read(
+            [message("F.swift:7: real"), message("why"), message("F.swift:8: boom")],
+            [known("why", 1), known("Expected failure", 2), failure("real", 3)],
+            "Failed", hasNewerSchema: false
+        )
+
+        let agreement = try FormatAgreement(of: summary([iteration]), except: [.init(
+            test: "Synthetic/t()", message: "why",
+            reason: "26.6 lists it like a failure, so JSON and JUnit keep it (#598)"
+        )])
+        XCTAssertEqual(agreement.differences, [])
+    }
+}
+
 // MARK: - Helpers
 
 private extension ExpectedFailureReasonTests {

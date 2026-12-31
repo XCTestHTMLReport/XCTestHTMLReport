@@ -412,32 +412,10 @@ final class OlderXcodeTests: XCTestCase {
         _ name: String, replacing texts: [(String, String)] = [], log: Log = .asWritten,
         isComplete: Bool = false
     ) throws -> Read {
-        let url = try XCTUnwrap(
-            Bundle.testBundle.url(forResource: "xcode-26.6-documents", withExtension: "json")
+        let (runs, faults) = try Self.parse(
+            name, replacing: texts, log: log, isComplete: isComplete
         )
-        let json = try texts.reduce(String(contentsOf: url, encoding: .utf8)) {
-            $0.replacingOccurrences(of: $1.0, with: $1.1)
-        }
-        let all = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: [String: Any]]
-        )
-        let documents = try XCTUnwrap(all[name])
-        let activities = try XCTUnwrap(documents["activities"] as? [String: Any])
-        let collector = FaultCollector()
-        let reader = try ModernResultReader(
-            client: Client(
-                tests: JSONSerialization.data(withJSONObject: XCTUnwrap(documents["tests"])),
-                activities: activities.mapValues {
-                    try JSONSerialization.data(withJSONObject: $0)
-                },
-                log: log.data(from: documents["log"]),
-                totalTestCount: activities.count
-                    + (isComplete ? 0 : documents["missingTests"] as? Int ?? 0)
-            ),
-            payloadStore: nil,
-            faultCollector: collector
-        )
-        let cases = try XCTUnwrap(reader.read()).runs
+        let cases = runs
             .flatMap(\.testables).flatMap(\.nodes).flatMap { node -> [ParsedTestCase] in
                 switch node {
                 case let .group(group): return group.allTestCases
@@ -458,8 +436,59 @@ final class OlderXcodeTests: XCTestCase {
                     .joined(separator: ", ")
             },
             statuses: cases.map { "\($0.name) \($0.status)" }.sorted(),
-            faults: collector.faults
+            faults: faults
         )
+    }
+}
+
+// MARK: - Reading the documents
+
+extension OlderXcodeTests {
+    /// The names of all sets of documents.
+    static func documentNames() throws -> [String] {
+        try documents().keys.sorted()
+    }
+
+    /// What the reader makes of one set as it was written.
+    static func parsedRuns(of name: String) throws -> [ParsedRun] {
+        try parse(name).runs
+    }
+
+    private static func documents(
+        replacing texts: [(String, String)] = []
+    ) throws -> [String: [String: Any]] {
+        let url = try XCTUnwrap(
+            Bundle.testBundle.url(forResource: "xcode-26.6-documents", withExtension: "json")
+        )
+        let json = try texts.reduce(String(contentsOf: url, encoding: .utf8)) {
+            $0.replacingOccurrences(of: $1.0, with: $1.1)
+        }
+        return try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: [String: Any]]
+        )
+    }
+
+    private static func parse(
+        _ name: String, replacing texts: [(String, String)] = [], log: Log = .asWritten,
+        isComplete: Bool = false
+    ) throws -> (runs: [ParsedRun], faults: [Fault]) {
+        let documents = try XCTUnwrap(documents(replacing: texts)[name])
+        let activities = try XCTUnwrap(documents["activities"] as? [String: Any])
+        let collector = FaultCollector()
+        let reader = try ModernResultReader(
+            client: Client(
+                tests: JSONSerialization.data(withJSONObject: XCTUnwrap(documents["tests"])),
+                activities: activities.mapValues {
+                    try JSONSerialization.data(withJSONObject: $0)
+                },
+                log: log.data(from: documents["log"]),
+                totalTestCount: activities.count
+                    + (isComplete ? 0 : documents["missingTests"] as? Int ?? 0)
+            ),
+            payloadStore: nil,
+            faultCollector: collector
+        )
+        return try (XCTUnwrap(reader.read()).runs, collector.faults)
     }
 }
 
