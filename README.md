@@ -88,7 +88,7 @@ get the report in the current folder instead of next to the bundle.
 
 ## Installation
 
-The latest release is **4.0.1**. Anything marked **since 4.0** is not in 3.0.0.
+The latest release is **4.1.0**. Anything marked **since 4.0** is not in 3.0.0.
 
 ### Homebrew (recommended)
 
@@ -99,6 +99,9 @@ Install latest stable version
 ```bash
 brew install xctesthtmlreport
 ```
+
+Homebrew updates its formula separately, so a new release can arrive there later.
+`xchtmlreport --version` says which version you have.
 
 Install latest from `main` branch
 
@@ -118,7 +121,7 @@ mint install XCTestHTMLReport/XCTestHTMLReport
 
 Mint counts release candidates (`v4.0.0-rc.2`) as releases, so whenever one
 is the newest tag this installs it. Pin a tag to choose:
-`mint install XCTestHTMLReport/XCTestHTMLReport@v4.0.1`, or `@3.0.0` for 3.x.
+`mint install XCTestHTMLReport/XCTestHTMLReport@v4.1.0`, or `@3.0.0` for 3.x.
 
 Install latest from `main` branch
 
@@ -133,7 +136,7 @@ has `xchtmlreport-<version>.zip` attached: a universal (arm64 and x86_64)
 binary, signed with a Developer ID and notarized by Apple.
 
 ```bash
-VERSION=4.0.1
+VERSION=4.1.0
 curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/download/v${VERSION}/xchtmlreport-${VERSION}.zip" &&
   unzip "xchtmlreport-${VERSION}.zip" &&
   codesign --verify --strict --verbose \
@@ -143,7 +146,7 @@ curl -fLO "https://github.com/XCTestHTMLReport/XCTestHTMLReport/releases/downloa
   xchtmlreport --version
 ```
 
-Release tags carry a `v` (`v4.0.1`) and the file name does not. Tags up to
+Release tags carry a `v` (`v4.1.0`) and the file name does not. Tags up to
 `4.0.0rc1` have no `v`, so for 3.0.0 the download path is
 `releases/download/${VERSION}/`.
 
