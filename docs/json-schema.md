@@ -92,7 +92,7 @@ the presence of other keys.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). `0` on the modern reader for a run of a merged bundle that did not repeat a test without arguments. Not unique: see "A test's status and its attempts". |
+| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). In a merged bundle the modern reader can give `0`. Not unique: see "A test's status and its attempts". |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
 | `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 2.0.0. |
@@ -155,9 +155,10 @@ own `status`.
 
 Each run numbers its attempts itself, so on the modern reader an `iterationNumber`
 can occur more than once. For a test without arguments, an attempt from a run that
-did not repeat it has the number `0`. So one that ran once in each of two runs has
-`0` and `0`. For a test with arguments that number is `1`, or `null` as described
-under "Tests with arguments" below.
+did not repeat it has the number `0` if the test has other attempts in the same test
+plan configuration, and else `null`. So one that ran once in each of two runs has `0`
+and `0`. For a test with arguments that number is `1`, or `null` as described under
+"Tests with arguments" below.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
