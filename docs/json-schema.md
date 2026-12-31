@@ -485,8 +485,8 @@ test with one attachment), modern reader:
 
 ## Changes since 1.0.0
 
-4.0.0 and 4.0.1 write 1.0.0. This is what a consumer of it has to look at. "Legacy"
-and "modern" are the two result readers.
+4.0.0 and 4.0.1 write 1.0.0, and 4.1.0 writes 2.0.0. This is what a consumer of 1.0.0
+has to look at. "Legacy" and "modern" are the two result readers.
 
 New keys:
 

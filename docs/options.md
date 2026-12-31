@@ -3,9 +3,9 @@
 The [README](../README.md) shows the common uses, and `xchtmlreport --help`
 lists every option. This page holds the longer notes.
 
-It describes the `main` branch. **Since 4.0** marks what 3.0.0 does not have.
-**Not released yet** marks what came after 4.0.1. `xchtmlreport --version` says
-which version you have.
+It describes the `main` branch. **Since 4.0** marks what 3.0.0 does not have, and
+**since 4.1.0** what 4.0.1 does not have. `xchtmlreport --version` says which
+version you have.
 
 - [Smaller images: `-z`](#smaller-images--z)
 - [HEIC images](#heic-images)
@@ -24,7 +24,7 @@ number between 0 and 1; the default is 0.25.
 
 Without `-i`, the report links smaller `.jpeg` copies in the bundle.
 
-**Not released yet:** full-size originals that were exported there before the
+**Since 4.1.0:** full-size originals that were exported there before the
 run are kept, so an earlier report's images still load. A `.jpeg` already there,
 either an original or one converted from .heic, is replaced by the smaller copy,
 and an earlier report then shows that one. Adding `-d` deletes the kept
@@ -34,7 +34,7 @@ originals, so that report loses its images.
 
 Most browsers cannot display .heic images.
 
-**Not released yet:** they are converted to full-size JPEG. An image that cannot
+**Since 4.1.0:** they are converted to full-size JPEG. An image that cannot
 be converted is kept as a download, and the run exits 3.
 
 Up to 4.0.1 they are converted only when downsizing with `-z`, and otherwise
@@ -52,7 +52,7 @@ needs, which leaves the `.xcresult` unreadable
 **Since 4.0** it deletes only files this tool exported that the report does not
 need, so the bundle stays about its original size.
 
-**Not released yet:** the original of a converted .heic image is kept, because
+**Since 4.1.0:** the original of a converted .heic image is kept, because
 `report.json` names it. With `-z`, originals are deleted even though
 `report.json` names them.
 
@@ -86,18 +86,18 @@ off.
 
 `-j` also writes `report.junit`, next to `index.html`.
 
-**Not released yet:** the report has one `<testsuite>` per test target in each
+**Since 4.1.0:** the report has one `<testsuite>` per test target in each
 run, named `<target> - <device> - <OS version>`, or just `<target>` with `-e`.
 
-**Not released yet:** if one device was tested as both arm64 and x86_64, its name
+**Since 4.1.0:** if one device was tested as both arm64 and x86_64, its name
 includes the architecture, as in `<target> - My Mac (arm64) - 27.3`. This is so
 in the HTML and JSON reports too. Other devices keep their plain name.
 
-**Not released yet:** if one Mac was tested as both macOS and Mac Catalyst, the
+**Since 4.1.0:** if one Mac was tested as both macOS and Mac Catalyst, the
 name of the second is `My Mac (Mac Catalyst)`, but only if it is certain what each
 run on that Mac was. See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
 
-**Not released yet:** the `<skipped>` of a test that was skipped or cancelled has the
+**Since 4.1.0:** the `<skipped>` of a test that was skipped or cancelled has the
 reason as its `message`, in the words of the HTML report:
 
 ``` xml
@@ -160,7 +160,7 @@ since 4.0:
 }
 ```
 
-4.0.0 and 4.0.1 write `"schemaVersion" : "1.0.0"`. 2.0.0 is **not released yet**; see
+4.0.0 and 4.0.1 write `"schemaVersion" : "1.0.0"`. **Since 4.1.0** it is 2.0.0; see
 [what changed](json-schema.md#changes-since-100).
 
 Consumers should read `schemaVersion` first and follow the version policy in
@@ -203,8 +203,7 @@ avoid:
   format does not have. The HTML report draws neither, on either reader; they
   appear in `--json` output only.
 
-**Not released yet:** these are fixed on `main`, but 4.0.0 and 4.0.1 still have
-them:
+**Since 4.1.0** these are fixed, but 4.0.0 and 4.0.1 have them:
 
 - With several devices in a bundle, the modern reader lists the same tests under
   every device, also those that ran only on another one, and exits 0.
@@ -222,12 +221,12 @@ them:
 One difference is not cosmetic. In a bundle merged from runs of different test
 plans, `xcresulttool` lists the tests of only one plan, so the modern reader
 cannot show the others. The run then exits 3 and says how many tests are missing
-(**not released yet**: 4.0.1 exits 0). The legacy reader shows them all.
+(**since 4.1.0**; 4.0.1 exits 0). The legacy reader shows them all.
 
 With several test plan configurations, the modern reader shows each test once,
 with what it did in all of them, and the legacy reader once for each
 configuration. So the number of tests differs, but not the number of executions
-(**not released yet**: 4.0.1 leaves out steps and attachments of runs that
+(**since 4.1.0**; 4.0.1 leaves out steps and attachments of runs that
 passed, and does not count or list all runs).
 
 Measured durations can differ too: usually by no more than about a millisecond
@@ -252,7 +251,7 @@ Mac. Only the log says so, and only for a test target without a host app (Xcode
 27.1 and 27.3). A run with only targets that have a host app, or only UI tests, is
 never told apart. Nor is one whose log does not have the launch of its tests.
 
-**Not released yet:** what the report shows if the same tests ran as both:
+**Since 4.1.0:** what the report shows if the same tests ran as both:
 
 | | One bundle | A bundle for each run, all passed to one `xchtmlreport` |
 | --- | --- | --- |
@@ -293,12 +292,12 @@ What counts as detected has grown. 3.0.0 reports a bundle it cannot read at all,
 an attachment with nothing behind it, and a failed attachment or log export.
 **Since 4.0** more counts, including a run that stopped early: a host app that
 crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
-`main` exits 3 on. `main` also exits 3 on a test status it does not know: the report
-shows such a test, but does not count it as a failure.
+4.0.0 and later exit 3 on. **Since 4.1.0** a test status the tool does not know also
+gives exit 3: the report shows such a test, but does not count it as a failure.
 
 Exit 0 means no faults were *detected*. Versions up to 4.0.1 can also exit 0 when
 data in a bundle could not be decoded and is missing from the report, such as a run, a
-test, a failure or an attachment, or when an attachment lost its bytes. `main` exits 3
+test, a failure or an attachment, or when an attachment lost its bytes. 4.1.0 exits 3
 then. Only the legacy reader notices an attachment that lost a part of its bytes. Data
 the bundle does not hold at all cannot always be told from data that never existed, so
 exit 0 is not a guarantee.
