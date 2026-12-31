@@ -86,6 +86,8 @@ struct TestNode: Decodable {
     var children: [TestNode]?
     /// Not in the document: set by `markingKnownIssues(in:)`.
     var isKnownIssue = false
+    /// Not in the document: set by `markingKnownIssues(in:)` on the reason of a skip.
+    var isSkipReason = false
     /// Not in the document: set on tests by
     /// `ModernResultReader.restricting(_:to:of:)`.
     var deviceScope: DeviceScope?

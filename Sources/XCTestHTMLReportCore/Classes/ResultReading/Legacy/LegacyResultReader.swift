@@ -286,7 +286,8 @@ struct LegacyResultReader: ResultReader {
         // orders after the timeline.
         let skipNotice: [ParsedActivity] = (summary.skipNoticeSummary?.message).map {
             [ParsedActivity(
-                title: $0, isFailure: true, start: nil, attachments: [], subActivities: []
+                title: $0, isFailure: true, start: nil, attachments: [], subActivities: [],
+                failureContent: .skipReason
             )]
         } ?? []
 
@@ -461,7 +462,8 @@ struct LegacyResultReader: ResultReader {
             start: summary.timestamp,
             attachments: summary.attachments.map(parseAttachment),
             subActivities: [],
-            details: ParsedActivity.details(summary.detailedDescription, besides: message)
+            details: ParsedActivity.details(summary.detailedDescription, besides: message),
+            failureContent: (summary.message ?? "").isBlank ? .noText : .message
         )
     }
 }

@@ -104,18 +104,22 @@ extension ModernResultReader {
             let known = knownIssueRows(named: texts, in: nodes, using: isCertain ? .kinds : .result)
             // With an expected failure every message is of one, or of a skip.
             let failures = status == .expectedFailure ? [] : messages.filter { !$0.isKnownIssue }
-            let joined = mergingFailureMessages(failures, into: rows(without: known.isHidden))
+            let joined = mergingFailureMessages(
+                failures, into: rows(without: known.isHidden), status: status
+            )
             return JoinedRows(timeline: joined, steps: joined, reasons: known.reasons)
         }
 
-        let joined = mergingFailureMessages(messages, into: rows { _ in false })
+        let joined = mergingFailureMessages(messages, into: rows { _ in false }, status: status)
         guard status == .failed else {
             return JoinedRows(timeline: joined, steps: joined, reasons: [])
         }
         // The join adds a row per message it could not place, and nothing else.
         let unplaced = joined.dropFirst(nodes.count).map(\.title)
         let known = knownIssueRows(named: unplaced, in: nodes, using: .rows)
-        let timeline = mergingFailureMessages(messages, into: rows(without: known.isHidden))
+        let timeline = mergingFailureMessages(
+            messages, into: rows(without: known.isHidden), status: status
+        )
         // Nothing says for certain which messages are known issues, so `--json`
         // and JUnit keep them all (#598). The drawn steps go by the rows.
         var steps = timeline
@@ -178,18 +182,51 @@ extension ModernResultReader {
         return (steps, failureRows)
     }
 
+    /// A row for a message whose text no row of the activities has.
+    ///
+    /// Every failure recorded with a text has such a row, with 26.6 and 27.1 alike. So
+    /// what is left is the place of a failure without one, whose row is blank, a skip
+    /// reason, or a crash.
+    ///
+    /// The tool of Xcode 26.6 gives a message no location and no type of its own, so
+    /// there, and only here, the text has to do.
+    private static func row(
+        ofUnplaced message: FailureMessage, besideBlankRow hasBlankRow: Bool,
+        status: ParsedStatus
+    ) -> ParsedActivity {
+        func matches(_ pattern: String) -> Bool {
+            message.text.range(of: pattern, options: .regularExpression) != nil
+        }
+        // A skipped run has no other message.
+        let isSkipReason = message.isSkipReason || status == .skipped
+            || (!message.isKindCertain && matches(#"^Test( case)? (skipped|cancelled)\b"#))
+        let isPlace = hasBlankRow && matches(#"^[^\n]+:\d+:\s*$"#)
+        return ParsedActivity(
+            title: message.text,
+            isFailure: true,
+            start: nil,
+            attachments: [],
+            subActivities: [],
+            failureContent: isSkipReason ? .skipReason
+                : message.hasText && !isPlace ? .message : .noText
+        )
+    }
+
     private func mergingFailureMessages(
         _ messages: [FailureMessage],
-        into activities: [ParsedActivity]
+        into activities: [ParsedActivity],
+        status: ParsedStatus
     ) -> [ParsedActivity] {
         guard !messages.isEmpty else {
             return activities
         }
 
         var candidates: [(path: [Int], title: String)] = []
+        var hasBlankRow = false
         func collect(_ activities: [ParsedActivity], _ prefix: [Int]) {
             for (index, activity) in activities.enumerated() {
                 let path = prefix + [index]
+                hasBlankRow = hasBlankRow || (activity.isFailure && activity.title.isBlank)
                 if activity.isFailure, !activity.title.isEmpty {
                     candidates.append((path, activity.title))
                 }
@@ -206,12 +243,8 @@ extension ModernResultReader {
             }) {
                 retitles[match.path] = message
             } else {
-                appended.append(ParsedActivity(
-                    title: message.text,
-                    isFailure: true,
-                    start: nil,
-                    attachments: [],
-                    subActivities: []
+                appended.append(Self.row(
+                    ofUnplaced: message, besideBlankRow: hasBlankRow, status: status
                 ))
             }
         }
@@ -219,13 +252,16 @@ extension ModernResultReader {
         func rebuild(_ activities: [ParsedActivity], _ prefix: [Int]) -> [ParsedActivity] {
             activities.enumerated().map { index, activity in
                 let path = prefix + [index]
+                let content = retitles[path]?.isSkipReason == true ? .skipReason
+                    : activity.title.isBlank ? .noText : activity.failureContent
                 return ParsedActivity(
                     title: retitles[path]?.text ?? activity.title,
                     isFailure: activity.isFailure,
                     start: activity.start,
                     attachments: activity.attachments,
                     subActivities: rebuild(activity.subActivities, path),
-                    details: activity.details
+                    details: activity.details,
+                    failureContent: content
                 )
             }
         }
