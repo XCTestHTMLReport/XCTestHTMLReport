@@ -264,10 +264,20 @@ A run with targets of both kinds is named by the ones without a host app.
 
 If it is not certain of every run on the Mac what it was, no name says "Mac
 Catalyst", because a plain `My Mac` beside it would look like macOS. So
-`My Mac` twice can be macOS, Mac Catalyst or one of each.
+`My Mac` twice can be macOS, Mac Catalyst or one of each. The exception is a run
+that may be either and has another architecture than the rest: it does not change
+the names of a macOS and a Mac Catalyst run that share one.
 
-The modern reader also exits 0 on a bundle in which the same Mac was tested as
-x86_64 too, although two of the results are under one device.
+The two runs can also differ in their architecture, as in `arm64` for macOS and
+`arm64e` for Mac Catalyst. Their names then have both, as in `My Mac (arm64)` and
+`My Mac (arm64e, Mac Catalyst)`. **Not released yet:** 4.1.0 names only the
+architectures.
+
+The modern reader can't do that for one bundle with both runs. It shows two
+devices, `My Mac (arm64)` and `My Mac (arm64e)`, and exits 0: each has its own
+results, but Xcode does not say which of them was Mac Catalyst. If a third run
+shares the architecture of one of them, as when a Mac was tested as x86_64 too,
+the results of those two are under one device, and it still exits 0.
 
 So with a host app, or to be sure, write each run to a bundle of its own, with a
 `-resultBundlePath` that says which it is, and make a report of each, with its own

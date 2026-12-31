@@ -111,13 +111,33 @@ final class MacCatalystTests: XCTestCase, MacLaunches {
     }
 
     func testMacCatalystAndTheArchitecture() {
-        // The architecture is enough.
-        XCTAssertEqual(
-            names(summary([mac("x86_64"), mac(as: .macCatalyst)])),
-            ["My Mac (x86_64)", "My Mac (arm64)"]
-        )
+        // The architecture tells them apart, but not which one is Mac Catalyst (#729).
+        for (macOS, macCatalyst) in [("arm64", "arm64e"), ("x86_64", "arm64"), ("", "arm64")] {
+            let plain = macOS.isEmpty ? "My Mac" : "My Mac (\(macOS))"
+            let catalyst = macOS.isEmpty ? "Mac Catalyst" : "\(macCatalyst), Mac Catalyst"
+            XCTAssertEqual(
+                names(summary([mac(macOS), mac(macCatalyst, as: .macCatalyst)])),
+                [plain, "My Mac (\(catalyst))"]
+            )
+        }
         XCTAssertEqual(
             names(summary([mac("x86_64"), mac(), mac(as: .macCatalyst)])),
+            ["My Mac (x86_64)", "My Mac (arm64)", "My Mac (arm64, Mac Catalyst)"]
+        )
+    }
+
+    func testMacCatalystBesideARunOfAnotherArchitectureThatMayBeEither() {
+        XCTAssertEqual(
+            names(summary([mac(as: nil), mac("arm64e", as: .macCatalyst)])),
+            ["My Mac (arm64)", "My Mac (arm64e)"]
+        )
+        XCTAssertEqual(
+            names(summary([mac("x86_64", as: nil), mac(), mac("arm64e", as: .macCatalyst)])),
+            ["My Mac (x86_64)", "My Mac (arm64)", "My Mac (arm64e)"]
+        )
+        // Without the addition, the two as arm64 would have one name.
+        XCTAssertEqual(
+            names(summary([mac("x86_64", as: nil), mac(), mac(as: .macCatalyst)])),
             ["My Mac (x86_64)", "My Mac (arm64)", "My Mac (arm64, Mac Catalyst)"]
         )
     }

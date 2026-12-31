@@ -13,8 +13,9 @@ import Foundation
 /// architecture where devices of the same name and OS version differ in it, and
 /// by "Mac Catalyst" beside the same Mac tested as macOS.
 ///
-/// Beside a run that may have been either, the plain name of that one would look
-/// like macOS, so no name says anything then.
+/// Beside a run that may have been either, the name of that one would look like
+/// macOS, so no name says anything then. It still does if that run has another
+/// architecture and the others would have the same name without it.
 ///
 /// Needs the devices of every bundle in the report, so it can only be made once
 /// all of them are read.
@@ -57,8 +58,12 @@ struct DeviceNames {
         {
             additions.append(own)
         }
+        // Tests as Mac Catalyst can have another architecture than those as macOS
+        // (#729).
         let alike = all.filter { $0.knownArchitecture == platform.knownArchitecture }
-        if platform.mac == .macCatalyst, Set(alike.map(\.mac)) == [.macOS, .macCatalyst] {
+        if platform.mac == .macCatalyst,
+           [all, alike].contains(where: { Set($0.map(\.mac)) == [.macOS, .macCatalyst] })
+        {
             additions.append("Mac Catalyst")
         }
         return additions.isEmpty ? name : "\(name) (\(additions.joined(separator: ", ")))"
