@@ -290,9 +290,9 @@ extension RunSummary {
         /// tree wraps every suite in "Selected tests" and "<target>.xctest"
         /// levels the modern tree does not have.
         let suiteName: String
-        /// The first failing activity's title, which is the assertion message
-        /// the tree shows on the red row. Empty when a test is failed but
-        /// recorded no failure activity.
+        /// The title of the first failing activity in the first attempt that
+        /// counts, which is the assertion message the tree shows on the red row.
+        /// Empty when a test is failed but recorded no failure activity.
         let message: String
     }
 }
@@ -340,11 +340,17 @@ extension Run {
     /// Only `TestCase` holds iterations, and only iterations hold activities;
     /// `allTests` yields leaves, so anything that is not a `TestCase` — an
     /// empty group counted as a leaf — simply has no message.
+    ///
+    /// The attempts JUnit writes as a `<failure>` come first, so both reports
+    /// name the same one (#718). If none of those has a message, that of another
+    /// failed attempt says more than nothing.
     private static func firstFailureMessage(of test: Test) -> String? {
         guard let testCase = test as? TestCase else {
             return nil
         }
-        for iteration in testCase.iterations where iteration.status == .failure {
+        let standing = testCase.standingFailures.sorted().map { testCase.iterations[$0] }
+        let failed = testCase.iterations.filter { $0.status == .failure }
+        for iteration in standing + failed {
             if let failure = firstFailure(in: iteration.activities) {
                 return failure.title
             }
