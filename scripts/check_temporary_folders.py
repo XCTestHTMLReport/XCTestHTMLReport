@@ -131,6 +131,7 @@ class Family:
     def __init__(self, process_id):
         self.members = {}
         self.alive = {process_id}
+        self.is_certain = False
         # The command is started as the leader of a group.
         self.groups = {process_id}
 
@@ -144,7 +145,8 @@ class Family:
             ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat=,lstart="],
             capture_output=True, text=True, check=False, start_new_session=True,
         )
-        if query.returncode != 0 or not query.stdout:
+        self.is_certain = query.returncode == 0 and bool(query.stdout)
+        if not self.is_certain:
             return self.alive
         # A process ID can be used again, but not with the same start.
         running, links = {}, {}
@@ -169,7 +171,11 @@ class Family:
             self.members.update((pid, running[pid]) for pid in new)
 
     def signal(self, number):
-        for process_id in self.look():
+        alive = self.look()
+        if not self.is_certain:
+            # One of the numbers may belong to somebody else by now.
+            return
+        for process_id in alive:
             try:
                 os.kill(process_id, number)
             except OSError:

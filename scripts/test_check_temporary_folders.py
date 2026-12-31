@@ -104,6 +104,9 @@ class FamilyTests(unittest.TestCase):
                 failed = subprocess.CompletedProcess([], code, output, "")
                 with mock.patch.object(guard.subprocess, "run", return_value=failed):
                     self.assertEqual(family.look(), {process.pid})
+                    with mock.patch.object(guard.os, "kill") as kill:
+                        family.signal(signal.SIGTERM)
+                    kill.assert_not_called()
             self.assertEqual(family.look(), {process.pid})
             self.assertTrue(family.end())
             self.assertEqual(process.wait(timeout=5), -signal.SIGTERM)
