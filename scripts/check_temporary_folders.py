@@ -5,7 +5,7 @@ CI runs the test suite through this (#723):
 
     scripts/check_temporary_folders.py swift test -v
 
-`TMPDIR` does not do for this. On current macOS `NSTemporaryDirectory()` and
+`TMPDIR` does not do for this. On macOS 27 `NSTemporaryDirectory()` and
 `xcresulttool` ignore it, so a private one stays empty whatever is left behind.
 What they follow is DIRHELPER_USER_DIR_SUFFIX, which macOS adds to the temporary
 directory it gives a process. So the command gets a folder of its own in there,
@@ -21,6 +21,7 @@ Usage: check_temporary_folders.py <command> [<argument> ...]
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,8 +40,21 @@ CACHES = 65538
 PATIENCE = 10
 
 
-def is_empty_folder(path):
-    return os.path.isdir(path) and not os.listdir(path)
+def is_of_the_toolchain(path):
+    """Whether Apple's tools leave this themselves, whatever the tests do.
+
+    Which of them depends on the macOS and the Xcode. A folder has to hold just
+    what they put in it, so nothing of ours can hide in one.
+    """
+    name = os.path.basename(path)
+    if not os.path.isdir(path):
+        # The cache of `xcrun`, and the locks of SwiftPM, named after a path.
+        return name.startswith("xcrun_db") or bool(re.fullmatch(r"_.+\.lock", name))
+    if re.fullmatch(r"TemporaryDirectory\.\w{6}", name):
+        # SwiftPM's, from `swift build`.
+        return os.listdir(path) == [".keep-directory"]
+    # Foundation's, for a file that `swift test` was about to move into place.
+    return name.startswith("NSIRD_swift-") and not os.listdir(path)
 
 
 def leftovers(parent, name):
@@ -51,18 +65,14 @@ def leftovers(parent, name):
     `name` and a dot and something else.
     """
     found = [entry for entry in os.listdir(parent) if entry.startswith(name + ".")]
-    for entry in os.listdir(os.path.join(parent, name)):
-        if entry != "TemporaryItems":
-            found.append(entry)
-            continue
-        # Foundation's own folder for files it is about to move into place.
-        # `swift test` itself leaves empty ones in there.
-        items = os.path.join(parent, name, entry)
-        found += [
-            f"{entry}/{item}"
-            for item in os.listdir(items)
-            if not (item.startswith("NSIRD_swift-") and is_empty_folder(os.path.join(items, item)))
-        ]
+    folder = os.path.join(parent, name)
+    entries = os.listdir(folder)
+    if "TemporaryItems" in entries:
+        # Foundation keeps this folder itself. What is in it counts.
+        entries.remove("TemporaryItems")
+        inside = os.listdir(os.path.join(folder, "TemporaryItems"))
+        entries += [f"TemporaryItems/{item}" for item in inside]
+    found += [entry for entry in entries if not is_of_the_toolchain(os.path.join(folder, entry))]
     return sorted(found)
 
 

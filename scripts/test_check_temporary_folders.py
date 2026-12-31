@@ -34,6 +34,11 @@ class LeftoversTests(unittest.TestCase):
         for name in names:
             os.makedirs(os.path.join(self.parent, name))
 
+    def touch(self, *names):
+        for name in names:
+            with open(os.path.join(self.parent, name), "w", encoding="utf-8"):
+                pass
+
     def left(self):
         return guard.leftovers(self.parent, "run")
 
@@ -42,8 +47,7 @@ class LeftoversTests(unittest.TestCase):
 
     def test_a_folder_and_a_file_are_leftovers(self):
         self.make("run/0C0C059C-9F9E-4A6D-97E4-ACBDA09A0E5C")
-        with open(os.path.join(self.parent, "run", "a.txt"), "w", encoding="utf-8"):
-            pass
+        self.touch("run/a.txt")
         self.assertEqual(self.left(), ["0C0C059C-9F9E-4A6D-97E4-ACBDA09A0E5C", "a.txt"])
 
     def test_a_folder_made_for_a_child_is_a_leftover(self):
@@ -63,6 +67,20 @@ class LeftoversTests(unittest.TestCase):
     def test_what_swift_test_leaves_is_only_allowed_empty(self):
         self.make("run/TemporaryItems/NSIRD_swift-test_a1/inside")
         self.assertEqual(self.left(), ["TemporaryItems/NSIRD_swift-test_a1"])
+
+    def test_the_files_of_xcrun_and_swiftpm_are_allowed(self):
+        self.touch("run/xcrun_db", "run/_Users_me_.build.lock")
+        self.assertEqual(self.left(), [])
+        self.make("run/xcrun_db-1", "run/_a.lock")
+        self.assertEqual(self.left(), ["_a.lock", "xcrun_db-1"])
+
+    def test_the_folder_of_swift_build_is_only_allowed_with_nothing_else_in_it(self):
+        self.make("run/TemporaryDirectory.Bnb8V2")
+        self.assertEqual(self.left(), ["TemporaryDirectory.Bnb8V2"])
+        self.touch("run/TemporaryDirectory.Bnb8V2/.keep-directory")
+        self.assertEqual(self.left(), [])
+        self.touch("run/TemporaryDirectory.Bnb8V2/a.txt")
+        self.assertEqual(self.left(), ["TemporaryDirectory.Bnb8V2"])
 
     def test_a_leftover_is_described_with_its_content(self):
         self.make("run/empty", "run/full/inside")

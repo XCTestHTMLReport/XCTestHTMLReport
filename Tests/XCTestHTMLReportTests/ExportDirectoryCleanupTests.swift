@@ -295,9 +295,11 @@ private struct PrivateTemporaryDirectory {
         }
     }
 
-    /// What is in it, and what was made beside it for a child process.
+    /// What is in it, and what was made beside it for a child process. Not the
+    /// file that `xcrun` keeps its answers in, which macOS 26 has there.
     func contents() throws -> [String] {
         let inside = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            .filter { $0 != "xcrun_db" }
         let beside = try items().map(\.lastPathComponent).filter { $0 != url.lastPathComponent }
         return (inside + beside).sorted()
     }
