@@ -92,7 +92,7 @@ the presence of other keys.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). `0` on the modern reader for a run of a merged bundle that did not repeat the test. Not unique: see "A test's status and its attempts". |
+| `iterationNumber` | integer or null | Repetition number, from 1. `null` when the backend reports no repetition information (every non-repeated test). `0` on the modern reader for a run of a merged bundle that did not repeat a test without arguments. Not unique: see "A test's status and its attempts". |
 | `status` | string | See "Status encoding". |
 | `duration` | number | Seconds. |
 | `expectedFailureReasons` | array of string | Why the attempt was expected to fail: the reasons given to `XCTExpectFailure` or `withKnownIssue`, for the issues that occurred. See "Expected failures". Since 2.0.0. |
@@ -154,8 +154,10 @@ legacy reader keeps the runs apart, so each has a test case of its own with its
 own `status`.
 
 Each run numbers its attempts itself, so on the modern reader an `iterationNumber`
-can occur more than once. An attempt from a run that did not repeat the test has
-the number `0`. So a test that ran once in each of two runs has `0` and `0`.
+can occur more than once. For a test without arguments, an attempt from a run that
+did not repeat it has the number `0`. So one that ran once in each of two runs has
+`0` and `0`. For a test with arguments that number is `1`, or `null` as described
+under "Tests with arguments" below.
 
 In one rare case the modern reader says `"failed"` although a retry made up for
 the only failure. It takes a Swift Testing test in two merged runs with
@@ -516,8 +518,9 @@ Changed meaning:
   several devices or several configurations.
 - **Skip and cancel reasons** are new rows on modern for tests with arguments, several
   devices or several configurations. Like other skip notices they have `isFailure` `true`,
-  so do not count failures by it. It is `false` if a test was skipped in some
-  configurations only and has one iteration for all.
+  so do not count failures by it. It is `false` if a test has one iteration
+  for several configurations, and only some of its runs were skipped or cancelled, so
+  that the iteration is not `"skipped"`.
 - **`attachments`**: modern no longer lists the description Xcode adds to an issue with a
   long message or details, also to a warning. Its `filename` was `null` and its
   `filenameExtension` `"txt"`.
