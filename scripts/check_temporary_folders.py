@@ -39,6 +39,10 @@ CACHES = 65538
 PATIENCE = 10
 
 
+def is_empty_folder(path):
+    return os.path.isdir(path) and not os.listdir(path)
+
+
 def leftovers(parent, name):
     """What is in the folder `name`, and beside it under a name made from it.
 
@@ -53,10 +57,11 @@ def leftovers(parent, name):
             continue
         # Foundation's own folder for files it is about to move into place.
         # `swift test` itself leaves empty ones in there.
+        items = os.path.join(parent, name, entry)
         found += [
             f"{entry}/{item}"
-            for item in os.listdir(os.path.join(parent, name, entry))
-            if not item.startswith("NSIRD_swift-")
+            for item in os.listdir(items)
+            if not (item.startswith("NSIRD_swift-") and is_empty_folder(os.path.join(items, item)))
         ]
     return sorted(found)
 

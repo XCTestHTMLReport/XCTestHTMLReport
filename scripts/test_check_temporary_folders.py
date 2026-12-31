@@ -60,6 +60,10 @@ class LeftoversTests(unittest.TestCase):
         self.make("run/TemporaryItems/NSIRD_xchtmlreport_a1")
         self.assertEqual(self.left(), ["TemporaryItems/NSIRD_xchtmlreport_a1"])
 
+    def test_what_swift_test_leaves_is_only_allowed_empty(self):
+        self.make("run/TemporaryItems/NSIRD_swift-test_a1/inside")
+        self.assertEqual(self.left(), ["TemporaryItems/NSIRD_swift-test_a1"])
+
     def test_a_leftover_is_described_with_its_content(self):
         self.make("run/empty", "run/full/inside")
         self.assertEqual(guard.describe(self.parent, "run", "empty"), "empty/ holds nothing")
