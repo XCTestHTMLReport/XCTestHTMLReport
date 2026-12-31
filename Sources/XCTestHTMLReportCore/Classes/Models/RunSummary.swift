@@ -362,8 +362,13 @@ extension Run {
     /// `Assertion Failure: ` without a file. The file need not look like one: Xcode
     /// also writes `<compiler-generated>:0: `.
     private static func hasText(_ title: String) -> Bool {
-        title.range(
-            of: #"^(([^:\n]+:\d+|Assertion Failure):)?\s*$"#, options: .regularExpression
+        // What Xcode calls the cases of `XCTIssue.IssueType`.
+        let types = [
+            "Assertion Failure", "Thrown Error", "Uncaught Exception",
+            "Performance Regression", "System Error", "Unmatched Expected Failure",
+        ].joined(separator: "|")
+        return title.range(
+            of: #"^(([^:\n]+:\d+|\#(types)):)?\s*$"#, options: .regularExpression
         ) == nil
     }
 

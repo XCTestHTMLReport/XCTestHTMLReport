@@ -78,6 +78,7 @@ final class RepeatedTestOutcomeTests: XCTestCase {
         for empty in [
             "", " \n", "X.swift:0: ", "Assertion Failure at X.swift:0:", "Assertion Failure: ",
             "<compiler-generated>:0: ", "Assertion Failure at <compiler-generated>:0:", "Made:3: ",
+            "Uncaught Exception: ", "System Error: ",
         ] {
             try assertFailureList(quotes: "one", of: ["one", empty], isFromRetryRun: true)
             try assertFailureList(quotes: "two", of: [empty, "two"], isFromRetryRun: false)
