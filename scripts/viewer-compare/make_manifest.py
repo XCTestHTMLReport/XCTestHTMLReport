@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 PURPOSE = (
@@ -31,11 +32,11 @@ PURPOSE = (
 )
 
 
-def run(cmd, cwd=None):
+def run(cmd, cwd=None, env=None):
     """Returns collapsed stdout, or None when the command is unavailable."""
     try:
         proc = subprocess.run(
-            cmd, capture_output=True, text=True, check=True, cwd=cwd, timeout=120
+            cmd, capture_output=True, text=True, check=True, cwd=cwd, env=env, timeout=120
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -127,10 +128,13 @@ def toolchain_facts():
     product = run(["sw_vers", "-productName"])
     version = run(["sw_vers", "-productVersion"])
     kernel = run(["uname", "-sr"])
+    # `swift --version` leaves a folder in TMPDIR each time it runs.
+    with tempfile.TemporaryDirectory() as scratch:
+        swift = run(["swift", "--version"], env={**os.environ, "TMPDIR": scratch})
     return {
         "xcode": run(["xcodebuild", "-version"]),
         "xcresulttool": run(["xcrun", "xcresulttool", "version"]),
-        "swift": run(["swift", "--version"]),
+        "swift": swift,
         "node": run(["node", "--version"]),
         "os": f"{product} {version} ({kernel})" if product else kernel,
         "display": (

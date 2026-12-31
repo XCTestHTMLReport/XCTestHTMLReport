@@ -53,6 +53,13 @@ swift test
 `prepareTestResults.sh` picks the newest available iPhone simulator automatically.
 No credentials or secrets are required for this part.
 
+CI also fails if the run leaves anything in the temporary directory. To check
+that, run the tests through the same script:
+
+```bash
+python3 scripts/check_temporary_folders.py swift test
+```
+
 If a simulator goes away mid-run, `xcodebuild` can leave an `.xcresult` behind
 that looks complete but holds no tests, and the suite then fails with a
 confusing error. A host-app launch failure does something subtler: the bundle is

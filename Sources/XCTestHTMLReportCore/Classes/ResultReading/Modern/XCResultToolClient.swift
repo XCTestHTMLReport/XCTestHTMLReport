@@ -223,9 +223,17 @@ struct XCResultToolClient: XCResultToolInvoking {
     }
 
     func run(_ arguments: [String], schemaVersion: String) throws -> Data {
-        try execute(
+        // For every call, because more than a missing database makes it build one:
+        // also one of an older Xcode, and a damaged one. Not through `xcrun`, which
+        // on macOS 26 keeps its cache in the temporary directory and takes many
+        // times longer if that is a new one.
+        let own = Self.resolvedTool == nil
+            ? nil : TemporaryFolders.shared.makeChildDirectory("xcresulttool")
+        defer { (own?.folder).map(TemporaryFolders.shared.remove) }
+        return try execute(
             arguments + ["--path", bundleURL.path, "--schema-version", schemaVersion],
-            reporting: arguments
+            reporting: arguments,
+            environment: own?.environment
         )
     }
 
@@ -242,11 +250,21 @@ struct XCResultToolClient: XCResultToolInvoking {
     /// `reporting` is what a failure names, so the diagnosis quotes the
     /// subcommand the caller asked for rather than the path and version flags
     /// appended above.
-    private func execute(_ arguments: [String], reporting reported: [String]) throws -> Data {
+    private func execute(
+        _ arguments: [String], reporting reported: [String],
+        environment: [String: String]? = nil
+    ) throws -> Data {
         let invocation = Self.invocation(resolvedTool: Self.resolvedTool)
         let process = Process()
         process.executableURL = invocation.executable
         process.arguments = invocation.leadingArguments + arguments
+        if let environment {
+            process.environment = environment
+        }
+        // It reads nothing from there. See `TemporaryFolders.lifeline`.
+        if let lifeline = TemporaryFolders.shared.lifeline {
+            process.standardInput = lifeline
+        }
 
         let out = Pipe()
         let err = Pipe()

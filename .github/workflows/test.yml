@@ -255,8 +255,10 @@ jobs:
     - name: Verify fixtures
       run: ./scripts/verify_fixtures.sh
 
+    # Through a script that fails if the tests, or the tool they run, leave
+    # anything in the temporary directory (#723). It adds no second run.
     - name: Run tests
-      run: swift test -v
+      run: python3 scripts/check_temporary_folders.py swift test -v
 
     # A rendered report is what this tool actually ships, and until now nothing
     # in CI let a reviewer look at one — the suite only ever compares report

@@ -235,7 +235,7 @@ final class PayloadExportFaultTests: XCTestCase {
     ) throws -> Set<String> {
         try Set(
             FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory())
-                .filter { $0.hasPrefix("xchtmlreport-export-\(pid)-") }
+                .filter { $0.hasPrefix("xchtmlreport-\(pid)-") && $0.contains("-export-") }
         )
     }
 
