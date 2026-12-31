@@ -119,7 +119,8 @@ extension ModernResultReader {
             start: activity.start,
             attachments: activity.attachments,
             subActivities: activity.subActivities,
-            details: activity.details
+            details: activity.details,
+            failureContent: activity.failureContent
         )
     }
 

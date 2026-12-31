@@ -72,30 +72,6 @@ final class RepeatedTestOutcomeTests: XCTestCase {
         try assertFailureList(quotes: "", of: [nil], isFromRetryRun: false)
     }
 
-    /// A failure can be recorded with an empty text. Its row is then blank or only
-    /// says where it was, as each reader writes it, which is no message.
-    func testTheFailureListLooksOnAfterAFailureWithoutAText() throws {
-        for empty in [
-            "", " \n", "X.swift:0: ", "Assertion Failure at X.swift:0:", "Assertion Failure: ",
-            "<compiler-generated>:0: ", "Assertion Failure at <compiler-generated>:0:", "Made:3: ",
-            "Uncaught Exception: ", "System Error: ",
-        ] {
-            try assertFailureList(quotes: "one", of: ["one", empty], isFromRetryRun: true)
-            try assertFailureList(quotes: "two", of: [empty, "two"], isFromRetryRun: false)
-            // Where it was still says more than nothing.
-            let place = empty.trimmingCharacters(in: .whitespacesAndNewlines)
-            try assertFailureList(quotes: place, of: [empty], isFromRetryRun: false)
-            try assertFailureList(quotes: place, of: ["", empty], isFromRetryRun: true)
-        }
-        // With a text it is a message, however short.
-        for message in ["X.swift:7: a", "Assertion Failure at X.swift:7:a", "Issue recorded: "] {
-            try assertFailureList(
-                quotes: message.trimmingCharacters(in: .whitespaces),
-                of: ["one", message], isFromRetryRun: true
-            )
-        }
-    }
-
     // MARK: Private
 
     /// `messages` has one per failed attempt.

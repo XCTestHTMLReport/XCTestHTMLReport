@@ -14,6 +14,10 @@ struct FailureMessage {
     let isKnownIssue: Bool
     /// Whether `isKnownIssue` says so for certain.
     let isKindCertain: Bool
+    let isSkipReason: Bool
+    /// `false` if the node names a place and no text. Older tools write the place into
+    /// the text, see `ModernResultReader.row(ofUnplaced:besideBlankRow:status:)`.
+    let hasText: Bool
 }
 
 extension ModernResultReader {
@@ -28,13 +32,22 @@ extension ModernResultReader {
                 Self.failureText(of: child).map {
                     FailureMessage(
                         text: $0, isKnownIssue: child.isKnownIssue,
-                        isKindCertain: child.isKindCertain
+                        isKindCertain: child.isKindCertain, isSkipReason: child.isSkipReason,
+                        hasText: !Self.isPlaceAlone(child)
                     )
                 }
             }
     }
 
-    /// `tests` with its known issues marked (#598).
+    /// Whether `node` has a `sourceLocation` and nothing beside it.
+    private static func isPlaceAlone(_ node: TestNode) -> Bool {
+        guard let prefix = locationPrefix(of: node), let name = node.name else {
+            return false
+        }
+        return (name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name).isBlank
+    }
+
+    /// `tests` with its known issues marked (#598), and its skip reasons (#718).
     ///
     /// Everything else is still read from the pinned schema. The newer document
     /// is the same tree under Xcode 27.1, and gives nothing but the type of
@@ -100,6 +113,7 @@ extension ModernResultReader {
             // A located message is a real failure, whatever the newer type says.
             marked[index].isKnownIssue = isMessage && node.sourceLocation == nil
                 && other.nodeType == "Expected Failure"
+            marked[index].isSkipReason = isMessage && other.nodeType == "Skip Message"
             marked[index].isKindCertain = isMessage
             marked[index].children = node.children == nil ? nil : children
         }
