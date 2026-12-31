@@ -359,10 +359,11 @@ extension Run {
 
     /// Whether the title of a failure is more than the prefix a reader puts in front
     /// of its text: `File.swift:12: `, `Assertion Failure at File.swift:12:`, or
-    /// `Assertion Failure: ` without a file.
+    /// `Assertion Failure: ` without a file. The file need not look like one: Xcode
+    /// also writes `<compiler-generated>:0: `.
     private static func hasText(_ title: String) -> Bool {
         title.range(
-            of: #"^(([^:\n]+\.\w+:\d+|Assertion Failure):)?\s*$"#, options: .regularExpression
+            of: #"^(([^:\n]+:\d+|Assertion Failure):)?\s*$"#, options: .regularExpression
         ) == nil
     }
 
