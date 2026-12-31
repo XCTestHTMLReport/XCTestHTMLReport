@@ -246,7 +246,8 @@ private extension JUnitReport.TestCase {
     /// in the order of the report, each one once (#717).
     ///
     /// Both readers list a reason as a failure row. A skipped attempt has no other
-    /// such row: a real failure makes it failed, and a known issue has no row.
+    /// such row: with a real failure Xcode calls it failed, and with a known issue an
+    /// expected failure. It writes neither if it comes from a teardown after the skip.
     private static func skipReasons(of testCase: TestCase) -> [String] {
         guard testCase.status == .skipped else {
             return []
@@ -263,9 +264,9 @@ private extension JUnitReport.TestCase {
     /// It writes that alone if no reason was given, and with a colon or dash after
     /// it if the reason was blank.
     private static func isSkipReason(_ text: String) -> Bool {
-        let separators = CharacterSet.whitespacesAndNewlines.union(.init(charactersIn: ":-"))
-        return !["", "Test skipped", "Test cancelled", "Test case cancelled"]
-            .contains(text.trimmingCharacters(in: separators))
+        text.range(
+            of: #"^\s*(Test( case)? (skipped|cancelled)(:| -)?)?\s*$"#, options: .regularExpression
+        ) == nil
     }
 }
 

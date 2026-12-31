@@ -13,7 +13,8 @@ final class JUnitSkipReasonTests: XCTestCase {
     func testTheReasonIsTheMessage() throws {
         for reason in [
             "Test skipped - why", "Test skipped: why", "Test cancelled: why",
-            "Test case cancelled: why", "Test skipped - Test skipped",
+            "Test case cancelled: why", "Test skipped - Test skipped", "Test skipped - ---",
+            "Test skipped: :", "Test skipped - -", "Test skipped -\n\nwhy",
         ] {
             try assertSkipped([attempt([reason])], reason)
         }
