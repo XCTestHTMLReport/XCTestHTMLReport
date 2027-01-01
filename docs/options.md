@@ -94,8 +94,9 @@ includes the architecture, as in `<target> - My Mac (arm64) - 27.3`. This is so
 in the HTML and JSON reports too. Other devices keep their plain name.
 
 **Since 4.1.0:** if one Mac was tested as both macOS and Mac Catalyst, the
-name of the second is `My Mac (Mac Catalyst)`, but only if it is certain what each
-run on that Mac was. See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
+name of the second is `My Mac (Mac Catalyst)`, but only if both ran with the same
+architecture and it is certain what each run on that Mac with that architecture was.
+See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
 
 **Since 4.1.0:** the `<skipped>` of a test that was skipped or cancelled has the
 reason as its `message`, in the words of the HTML report:
@@ -262,8 +263,13 @@ never told apart. Nor is one whose log does not have the launch of its tests.
 
 A run with targets of both kinds is named by the ones without a host app.
 
-If it is not certain of every run on the Mac what it was, no name says "Mac
-Catalyst", because a plain `My Mac` beside it would look like macOS. So
+The table is for two runs with the same architecture. If they differ, as in `arm64`
+for macOS and `arm64e` for Mac Catalyst, the report shows `My Mac (arm64)` and
+`My Mac (arm64e)`, and does not say which was Mac Catalyst. That is so with both
+readers, and the `modern` one then exits 0 for one bundle too.
+
+If it is not certain of every run on the Mac with that architecture what it was, no
+name says "Mac Catalyst", because a plain `My Mac` beside it would look like macOS. So
 `My Mac` twice can be macOS, Mac Catalyst or one of each.
 
 The modern reader also exits 0 on a bundle in which the same Mac was tested as

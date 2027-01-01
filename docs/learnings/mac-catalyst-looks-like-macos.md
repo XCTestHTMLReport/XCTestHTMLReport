@@ -1,8 +1,8 @@
 # Mac Catalyst looks like macOS in a bundle
 
 A run as Mac Catalyst has the same device, platform (`macOS`), SDK
-(`macosx27.0`) and architecture as one as macOS on that Mac, in both formats and
-the database (Xcode 27.1 and 27.3, #682). The legacy format has an
+(`macosx27.0`) and usually architecture as one as macOS on that Mac, in both formats
+and the database (Xcode 27.1 and 27.3, #682). The legacy format has an
 action for each. The modern one folds them into `Repetition` nodes of one device,
 just like two runs of the same kind in a merged bundle.
 
@@ -28,6 +28,9 @@ bundles of older Xcode versions.
 - **A value with a line feed is written as it is.** So one with a line
   `DYLD_FORCE_PLATFORM=6` cannot be told from the variable.
 - **One target is enough for its action**, because an action has one destination.
-- A launch states the ID of its device, but not the architecture. So with a Mac
-  that was also tested as x86_64, the modern format does not say which device a
-  launch belongs to.
+- **The architecture can differ**, as in `arm64` for macOS and `arm64e` for Catalyst
+  (#729). The modern format then has two devices with the same ID. The environment of
+  a launch does not say which of them it was on, but the action log does: the section
+  around the launch has the message `Target Architecture: arm64e` (bundles of Xcode
+  26.6, 27.1 and 27.3). The tool does not use it, as the case is rare. Pull request
+  #730, closed without merging, has a finished change that does.
