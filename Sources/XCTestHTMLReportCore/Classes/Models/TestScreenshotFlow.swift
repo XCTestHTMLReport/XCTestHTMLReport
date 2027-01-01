@@ -26,7 +26,11 @@ struct TestScreenshotFlow {
         screenshotsTail = activities
             .flatMap {
                 $0.screenshotAttachments
-                    .map { ScreenshotFlowAttachment(attachment: $0, className: "screenshot-tail") }
+                    .map {
+                        ScreenshotFlowAttachment(
+                            attachment: $0, className: "screenshot-tail", opensPreview: true
+                        )
+                    }
             }
             .suffix(tailCount)
     }
@@ -49,10 +53,19 @@ private extension Sequence {
 struct ScreenshotFlowAttachment: HTML {
     let attachment: Attachment
     let className: String
+    /// Makes the picture a button that opens the preview (#736), named by its
+    /// `alt`. Not wrapped in one: a box more for each picture is slow in Safari
+    /// when there are thousands. The page makes those of the selected test Tab
+    /// stops, and handles their keys.
+    var opensPreview = false
 
     var htmlTemplate: String {
         "<img class=\"\(className)\" src=\"[[SRC]]\" id=\"screenshot-[[FILENAME]]\" "
-            + "alt=\"[[NAME]]\" loading=\"lazy\"/>"
+            + "alt=\"[[NAME]]\" loading=\"lazy\""
+            + (opensPreview
+                ? " role=\"button\" tabindex=\"-1\" title=\"Open preview\""
+                + " data-kind=\"screenshot\" onclick=\"openScreenshotTail(this)\"/>"
+                : "/>")
     }
 
     var htmlPlaceholderValues: [String: String] {
