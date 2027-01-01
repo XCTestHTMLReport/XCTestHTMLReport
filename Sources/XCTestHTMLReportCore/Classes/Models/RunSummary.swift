@@ -87,8 +87,11 @@ struct RunSummary {
     /// wins, then a pass, then skipped. Recomputed here rather than threaded
     /// through a placeholder so this template renders standalone.
     let overallStatus: Status
+    /// The coverage of each bundle that has any (#313).
+    let coverage: [BundleCoverage]
 
-    init(runs: [Run], actionSpans: [DateInterval]?) {
+    init(runs: [Run], actionSpans: [DateInterval]?, coverage: [BundleCoverage] = []) {
+        self.coverage = coverage
         tally = runs.map(\.tally).reduce(.empty, +)
         devices = runs.enumerated().map { DeviceRow(run: $1, ordinal: $0 + 1) }
         failures = runs.flatMap(\.failureRows)

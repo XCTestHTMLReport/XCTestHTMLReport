@@ -302,7 +302,7 @@ struct XCResultToolClient: XCResultToolInvoking {
 /// Reads a pipe to end of file on a dedicated thread, independent of GCD's
 /// worker pool. See `XCResultToolClient.execute` for why that independence
 /// matters.
-private final class PipeDrain {
+final class PipeDrain {
     private let done = DispatchSemaphore(value: 0)
     private var data = Data()
 
@@ -311,7 +311,7 @@ private final class PipeDrain {
             data = handle.readDataToEndOfFile()
             done.signal()
         }
-        thread.name = "xcresulttool stderr drain"
+        thread.name = "pipe drain"
         thread.start()
     }
 
@@ -320,5 +320,11 @@ private final class PipeDrain {
     func wait() -> Data {
         done.wait()
         return data
+    }
+
+    /// As `wait`, or `nil` if the pipe is still open at the deadline.
+    func wait(until deadline: Date) -> Data? {
+        done.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .success
+            ? data : nil
     }
 }

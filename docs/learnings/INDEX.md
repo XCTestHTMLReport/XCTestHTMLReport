@@ -37,6 +37,7 @@ file: `scripts/check_agent_rules.py` fails CI otherwise.
 - [SwiftSoup reuses source bytes](swiftsoup-reuses-source-bytes.md) — an edited and an untouched document serialize differently
 - [Benchmark against the last release](benchmark-against-the-last-release.md) — 4.0 serialised reads 3.0.0 ran concurrently, and main-vs-main never showed it
 - [Parallel tests share the fixtures](parallel-tests-share-the-fixtures.md) — copy a bundle before a run that writes, and never assert on all of the temporary directory
+- [`xccov` is slow to say no](xccov-is-slow-to-say-no.md) — ask `xcresulttool` first; it also leaves folders, and writes a target without lines as 0%
 - [Everything in a result bundle belongs to Xcode](the-bundle-belongs-to-xcode.md) — delete only files this tool wrote, never what the report merely does not link
 - [`deinit` does not run at exit](deinit-does-not-run-at-exit.md) — remove temporary files with `defer`, and test it through the CLI
 - [A private `TMPDIR` isolates nothing](tmpdir-does-not-isolate.md) — macOS and `xcresulttool` ignore it; what they follow instead, and the folders `xcresulttool` leaves

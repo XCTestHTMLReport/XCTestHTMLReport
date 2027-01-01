@@ -4,12 +4,13 @@ The [README](../README.md) shows the common uses, and `xchtmlreport --help`
 lists every option. This page holds the longer notes.
 
 It describes the `main` branch. **Since 4.0** marks what 3.0.0 does not have, and
-**since 4.1.0** what 4.0.1 does not have. `xchtmlreport --version` says which
-version you have.
+**since 4.1.0** what 4.0.1 does not have. What is **not released yet** is in neither.
+`xchtmlreport --version` says which version you have.
 
 - [Smaller images: `-z`](#smaller-images--z)
 - [HEIC images](#heic-images)
 - [Deleting leftover files: `-d` (deprecated)](#deleting-leftover-files--d-deprecated)
+- [Code coverage](#code-coverage)
 - [Progress](#progress)
 - [JUnit reports: `-j`](#junit-reports--j)
 - [JSON reports: `--json`](#json-reports---json)
@@ -55,6 +56,26 @@ need, so the bundle stays about its original size.
 **Since 4.1.0:** the original of a converted .heic image is kept, because
 `report.json` names it. With `-z`, originals are deleted even though
 `report.json` names them.
+
+## Code coverage
+
+**Not released yet.** If a bundle has code coverage, the summary at the top of the
+HTML report has one number for each target: the share of its lines that the tests ran.
+Xcode records it when the scheme or the test plan asks for it, or with
+`xcodebuild test -enableCodeCoverage YES`. Without it the report does not mention it.
+
+- Test targets come last and are marked. The code of a test runs because it is the
+  test, so a high number there says nothing about your app.
+- There is no total. The one of Xcode counts the test targets too.
+- A target without a line that could run has no number. Xcode 27 lists some Swift
+  package products this way.
+- Several bundles in one report each have a list of their own, under the name of the
+  bundle. To get one number for all of them, merge them first with
+  `xcrun xcresulttool merge`, which knows the lines that each of them ran.
+
+The numbers come from Xcode's `xccov`. If it fails, or takes longer than a minute, the
+report is written without them and the run [exits 3](#exit-codes). They are not in the
+JUnit and JSON files.
 
 ## Progress
 
@@ -300,6 +321,7 @@ an attachment with nothing behind it, and a failed attachment or log export.
 crashes at launch gives a bundle that 3.0.0 renders and exits 0 on, and that
 4.0.0 and later exit 3 on. **Since 4.1.0** a test status the tool does not know also
 gives exit 3: the report shows such a test, but does not count it as a failure.
+**Not released yet:** [code coverage](#code-coverage) that could not be read does so too.
 
 Exit 0 means no faults were *detected*. Versions up to 4.0.1 can also exit 0 when
 data in a bundle could not be decoded and is missing from the report, such as a run, a

@@ -36,4 +36,21 @@ extension Summary {
         let name = URL(fileURLWithPath: path).lastPathComponent
         return total > 1 ? "Reading \(name) (\(index + 1) of \(total))" : "Reading \(name)"
     }
+
+    /// What one bundle adds to the coverage in the header: nothing if it has none,
+    /// and a fault if that could not be read (#313).
+    static func coverage(
+        _ answer: CoverageReader.Answer, title: String, of bundle: URL,
+        faultCollector: FaultCollector
+    ) -> [BundleCoverage] {
+        switch answer {
+        case .absent:
+            return []
+        case let .targets(targets):
+            return [BundleCoverage(title: title, targets: targets)]
+        case let .failed(reason):
+            faultCollector.record(.missingCoverage, "\(bundle.lastPathComponent): \(reason)")
+            return []
+        }
+    }
 }

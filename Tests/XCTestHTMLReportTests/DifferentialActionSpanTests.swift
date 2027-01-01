@@ -55,8 +55,11 @@ extension DifferentialTests {
             backend: backend
         )
     }
+}
 
-    private func mergedFixture(_ resources: [String]) throws -> URL {
+extension XCTestCase {
+    /// Several fixtures as one bundle, in a directory of its own for the caller to delete.
+    func mergedFixture(_ resources: [String]) throws -> URL {
         let inputs = try resources.map { resource in
             try XCTUnwrap(
                 Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")

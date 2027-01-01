@@ -30,6 +30,7 @@ extension RunSummary: HTML {
             "DONUT": donutHTML,
             "LEGEND": tally.buckets.map(Self.legendRow).joined(),
             "FAILURE_DIGEST": failureDigestHTML,
+            "COVERAGE": coverageHTML,
         ]
     }
 
@@ -197,6 +198,35 @@ extension RunSummary: HTML {
         return HTMLTemplates.summaryFailureDigest.fillingPlaceholders(with: [
             "FAILURE_ROWS": rows,
             "FAILURES_LABEL": failures.count == 1 ? "1 failure" : "\(failures.count) failures",
+        ])
+    }
+
+    /// The coverage card (#313), or nothing if no bundle has coverage.
+    private var coverageHTML: String {
+        guard !coverage.isEmpty else {
+            return ""
+        }
+        let count = coverage.reduce(0) { $0 + $1.targets.count }
+        return "\n        " + HTMLTemplates.summaryCoverage.fillingPlaceholders(with: [
+            "TARGETS_LABEL": count == 1 ? "1 target" : "\(count) targets",
+            "BUNDLES": coverage.map { bundle in
+                let heading = bundle.title.isEmpty ? "" : HTMLTemplates.summaryCoverageBundle
+                    .fillingPlaceholders(with: ["NAME": bundle.title.stringByEscapingXMLChars])
+                return heading + HTMLTemplates.summaryCoverageTargets.fillingPlaceholders(with: [
+                    "TARGETS": bundle.targets.map(Self.coverageRow).joined(),
+                ])
+            }.joined(),
+        ])
+    }
+
+    private static func coverageRow(_ target: TargetCoverage) -> String {
+        HTMLTemplates.summaryCoverageTarget.fillingPlaceholders(with: [
+            "NAME": target.name.stringByEscapingXMLChars,
+            "NOTE": target.isTestTarget ? HTMLTemplates.summaryCoverageTestTarget : "",
+            "PERCENTAGE": target.percentage ?? "&ndash;",
+            "LINES": target.percentage == nil
+                ? "no lines to run"
+                : "\(target.coveredLines) of \(target.executableLines) lines",
         ])
     }
 
