@@ -275,7 +275,7 @@ for (const width of [1300, 375]) {
     const row = page.locator('.run-view.active .test-summary.failed');
     const strip = row.locator('.screenshot-tails');
     // The fixture's test has two, and a test shows up to three.
-    await strip.evaluate((el) => el.append(el.lastElementChild!.cloneNode(true)));
+    await strip.evaluate((el) => el.append(el.lastElementChild!.cloneNode()));
     const tails = strip.locator('.screenshot-tail');
     await expect(tails).toHaveCount(3);
     await expect.poll(() => tails.evaluateAll((els) =>
@@ -312,11 +312,11 @@ async function openReportWithTails(page: Page) {
   await page.setViewportSize({ width: 1300, height: 1400 });
   await page.goto(reportURL);
   const row = page.locator('.run-view.active .test-summary.failed');
-  const tails = row.locator('.tail-button');
+  const tails = row.locator('.screenshot-tail');
   await expect(tails).toHaveCount(2);
   // The fixture's pictures are one file with one name. Tell them apart.
   for (const index of [0, 1]) {
-    await tails.nth(index).locator('img').evaluate((el, [src, alt]) => {
+    await tails.nth(index).evaluate((el, [src, alt]) => {
       (el as HTMLImageElement).src = src;
       (el as HTMLImageElement).alt = alt;
     }, [tailSvg(index), `Picture ${index}`]);
@@ -352,7 +352,12 @@ for (const key of ['Enter', 'Space']) {
   test(`${key} on a small screenshot opens its preview, and closing it returns the focus`, async ({ page }) => {
     const { row, tails, sheet, close } = await openReportWithTails(page);
 
-    await tails.first().focus();
+    await page.locator('.run-view.active .tests').focus();
+    while (!(await row.locator('> .list-item.selected').count())) {
+      await page.keyboard.press('ArrowDown');
+    }
+    await page.keyboard.press('Tab');
+    await expect(tails.first()).toBeFocused();
     await page.keyboard.press('Tab');
     const tail = tails.nth(1);
     await expect(tail, 'Tab reaches each picture').toBeFocused();
@@ -372,6 +377,113 @@ for (const key of ['Enter', 'Space']) {
     await expect(tail).toBeFocused();
   });
 }
+
+test('holding Enter on a small screenshot leaves its preview open', async ({ page }) => {
+  const { tails, sheet } = await openReportWithTails(page);
+  await tails.first().focus();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(sheet).toBeVisible();
+
+  // Any other key held down on Close does what it always does.
+  const prevented = await page.locator('#attachment-close').evaluate((el) => !el.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Tab', repeat: true, bubbles: true, cancelable: true })));
+  expect(prevented).toBe(false);
+});
+
+test('a small screenshot whose file is missing still opens the preview', async ({ page }) => {
+  const { tails, sheet } = await openReportWithTails(page);
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  await tails.first().evaluate((el) => el.setAttribute('src', ''));
+  await tails.first().dispatchEvent('click');
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('#attachment-sheet-title')).toHaveText('Picture 0');
+  expect(errors).toEqual([]);
+});
+
+test('opening a small screenshot selects its test', async ({ page }) => {
+  const { row, tails, sheet } = await openReportWithTails(page);
+  const selected = page.locator('.list-item.selected');
+  const scope = '.run-view.active .test-summary > .list-item';
+
+  // With nothing selected, and with another row selected.
+  for (const before of [0, 1]) {
+    await page.goto(reportURL);
+    if (before) await page.locator(scope).last().click();
+    await expect(selected).toHaveCount(before);
+    await tails.first().click();
+    await expect(selected).toHaveCount(1);
+    await expect(row.locator('> .list-item')).toHaveClass(/selected/);
+    await expect(sheet, 'and the picture stays open').toBeVisible();
+    await expect(page.locator('#screenshot')).toBeVisible();
+    await expect(row.locator('> .activities')).toBeHidden();
+  }
+
+  const index = await page.locator(scope).evaluateAll((els) =>
+    els.findIndex((el) => el.classList.contains('selected')));
+  await page.locator('#attachment-close').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator(scope).nth(index + 1), 'the keys go on from there').toHaveClass(/selected/);
+});
+
+// With a stop for every picture, 2000 tests put Close 6000 presses away.
+test('only the small screenshots of the selected test are Tab stops', async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 1400 });
+  await page.goto(reportURL.replace('report.html', 'report-multi.html'));
+  const view = page.locator('#view-tests .run-view.active');
+  const stops = page.locator('.screenshot-tail[tabindex="0"]');
+  const failed = view.locator('.test-summary.failed');
+  const passed = view.locator('.test-summary.succeeded', { has: page.locator('.screenshot-tail') }).first();
+  const arrowTo = async (row: typeof failed) => {
+    for (let i = 0; i < 20 && !(await row.locator('> .list-item.selected').count()); i += 1) {
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(row.locator('> .list-item')).toHaveClass(/selected/);
+  };
+
+  expect(await page.locator('.screenshot-tail').count()).toBeGreaterThan(5);
+  await expect(stops, 'nothing is selected yet').toHaveCount(0);
+
+  // Straight after loading, with the focus nowhere.
+  await arrowTo(failed);
+  await expect(stops).toHaveCount(2);
+  for (const index of [0, 1]) {
+    await page.keyboard.press('Tab');
+    await expect(failed.locator('.screenshot-tail').nth(index)).toBeFocused();
+  }
+
+  // On from a picture to a later test, and back to one further up.
+  await arrowTo(passed);
+  await expect(stops).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(passed.locator('.screenshot-tail')).toBeFocused();
+  for (let i = 0; i < 20 && !(await failed.locator('> .list-item.selected').count()); i += 1) {
+    await page.keyboard.press('ArrowUp');
+  }
+  await page.keyboard.press('Tab');
+  await expect(failed.locator('.screenshot-tail').first()).toBeFocused();
+
+  // A filter hides the selected test.
+  await view.locator('.pill', { hasText: /^Passed/ }).click();
+  await view.locator('.tests').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.screenshot-tail:focus'), 'no stop on a hidden picture').toHaveCount(0);
+  await view.locator('.tests').focus();
+  await arrowTo(passed);
+  await page.keyboard.press('Tab');
+  await expect(passed.locator('.screenshot-tail')).toBeFocused();
+
+  // Another device starts without a selection.
+  await page.locator('#device-picker summary').click();
+  await page.locator('.device-option').nth(1).click();
+  await expect(stops).toHaveCount(0);
+  await view.locator('.tests').focus();
+  await arrowTo(failed);
+  await expect(stops).toHaveCount(2);
+  await page.keyboard.press('Tab');
+  await expect(failed.locator('.screenshot-tail').first()).toBeFocused();
+});
 
 test('closing the preview of a screenshot that is now hidden focuses the list', async ({ page }) => {
   const { row, tails, sheet, close } = await openReportWithTails(page);

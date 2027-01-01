@@ -59,7 +59,7 @@ final class TestScreenshotFlowTests: XCTestCase {
             ),
         ])))
         XCTAssertEqual(flow.screenshotsTail.map(\.attachment.filename), ["screenshot.png"])
-        XCTAssertEqual(flow.tailHTML.components(separatedBy: "<button").count - 1, 1)
+        XCTAssertEqual(flow.tailHTML.components(separatedBy: "role=\"button\"").count - 1, 1)
     }
 
     func testNilWhenNoScreenshots() {

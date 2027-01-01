@@ -1429,24 +1429,17 @@ struct HTMLTemplates
       border-bottom-color: transparent;
     }
 
-    .tail-button {
-      min-width: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 4px;
-      background: none;
-      cursor: pointer;
-    }
-
-    .tail-button:focus-visible {
-      outline: 2px solid var(--color-accent);
-      outline-offset: 1px;
-    }
-
     .screenshot-tail {
+      min-width: 0;
       max-height: 96px;
       margin: 0;
       border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .screenshot-tail:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
     }
 
     /* An open test shows all its screenshots right below. */
@@ -2293,10 +2286,7 @@ struct HTMLTemplates
       // home — and since the script no longer holds that row, selecting a
       // second one adds a fill rather than moving it: two rows wearing the
       // selection at once, one of which the sheet is not answering for.
-      if (selectedListItem) {
-        selectedListItem.classList.remove(\"selected\");
-      }
-      selectedListItem = null;
+      markSelected(null);
       closeAttachment();
 
       if (pickerCurrent && el) {
@@ -2381,13 +2371,31 @@ struct HTMLTemplates
       }
     }
 
-    function selectListItem(listItem) {
+    // Moves the selection, or clears it. Only the small pictures of the selected
+    // test are Tab stops (#736): with those of every test, a long list would
+    // take thousands of presses to leave.
+    function markSelected(listItem) {
       if (selectedListItem) {
         selectedListItem.classList.remove(\"selected\");
+        setTailTabIndex(selectedListItem, -1);
       }
-
       selectedListItem = listItem;
-      selectedListItem.classList.add(\"selected\");
+      if (selectedListItem) {
+        selectedListItem.classList.add(\"selected\");
+        setTailTabIndex(selectedListItem, 0);
+      }
+    }
+
+    function setTailTabIndex(listItem, tabIndex) {
+      var row = listItem.closest('.test-summary');
+      var tails = row ? row.querySelectorAll('.screenshot-tail') : [];
+      for (var i = 0; i < tails.length; i++) {
+        tails[i].tabIndex = tabIndex;
+      }
+    }
+
+    function selectListItem(listItem) {
+      markSelected(listItem);
 
       // A test row summons the sheet for the first attachment it holds; a row
       // with none dismisses it. That is what makes the sheet on-demand rather
@@ -2444,7 +2452,7 @@ struct HTMLTemplates
         video.src = vid.src;
         video.play();
       } else if (kind === 'screenshot') {
-        var image = icon.querySelector('img') || document.getElementById('screenshot-' + path);
+        var image = icon.tagName === 'IMG' ? icon : document.getElementById('screenshot-' + path);
         screenshot.style.display = 'block';
         screenshot.src = image.src;
         screenshot.alt = image.alt;
@@ -2462,12 +2470,14 @@ struct HTMLTemplates
       document.body.classList.add('attachment-open');
     }
 
-    // A small picture in the list (#736). The focus goes to Close, because the
-    // pictures of all later tests are between the two, and back afterwards.
+    // A small picture in the list (#736). Its test becomes the selected one, but
+    // not through `selectListItem`, which would open another attachment or none.
+    // The focus goes to Close, and back afterwards.
     var openedTail = null;
-    function openScreenshotTail(button) {
-      openAttachment(button);
-      openedTail = button;
+    function openScreenshotTail(picture) {
+      markSelected(picture.closest('.test-summary').querySelector('.list-item'));
+      openAttachment(picture);
+      openedTail = picture;
       document.getElementById('attachment-close').focus();
     }
 
@@ -2480,8 +2490,7 @@ struct HTMLTemplates
       if (name) {
         return name.textContent.trim();
       }
-      var image = icon.querySelector('img');
-      return image ? image.alt : '';
+      return icon.alt || '';
     }
 
     // Pausing belongs here rather than in `closeAttachment`, because the sheet
@@ -2553,6 +2562,14 @@ struct HTMLTemplates
         }
       }, false);
 
+    // A key held down on a picture arrives here once the preview has opened, and
+    // must not close it again.
+    document.getElementById('attachment-close').addEventListener('keydown', function (e) {
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+      }
+    }, false);
+
     // ---- Tree keyboard navigation --------------------------------------
 
     function keyDown(e) {
@@ -2571,6 +2588,20 @@ struct HTMLTemplates
         if (focused && focused !== document.body && !tree.contains(focused)
             && focused !== tree) {
           return;
+        }
+
+        var onPicture = focused && focused.classList.contains('screenshot-tail');
+        if (onPicture && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          if (!e.repeat) {
+            openScreenshotTail(focused);
+          }
+          return;
+        }
+        // The next Tab must lead to the pictures of the row being selected, so
+        // it has to start from the list and not from a picture further down.
+        if ((onPicture || focused === document.body) && (e.keyCode == 40 || e.keyCode == 38)) {
+          tree.focus({ preventScroll: true });
         }
 
         var items = visibleListItems();
