@@ -1429,8 +1429,21 @@ struct HTMLTemplates
       border-bottom-color: transparent;
     }
 
-    .screenshot-tail {
+    .tail-button {
       min-width: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: none;
+      cursor: pointer;
+    }
+
+    .tail-button:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: 1px;
+    }
+
+    .screenshot-tail {
       max-height: 96px;
       margin: 0;
       border-radius: 4px;
@@ -2399,6 +2412,7 @@ struct HTMLTemplates
     // the sheet can be titled with the attachment's own name, read out of the
     // row as text, so the pane says what is in it.
     function openAttachment(icon) {
+      openedTail = null;
       var kind = icon.getAttribute('data-kind'),
           path = icon.getAttribute('data');
 
@@ -2430,7 +2444,7 @@ struct HTMLTemplates
         video.src = vid.src;
         video.play();
       } else if (kind === 'screenshot') {
-        var image = document.getElementById('screenshot-' + path);
+        var image = icon.querySelector('img') || document.getElementById('screenshot-' + path);
         screenshot.style.display = 'block';
         screenshot.src = image.src;
         screenshot.alt = image.alt;
@@ -2448,13 +2462,26 @@ struct HTMLTemplates
       document.body.classList.add('attachment-open');
     }
 
+    // A small picture in the list (#736). The focus goes to Close, because the
+    // pictures of all later tests are between the two, and back afterwards.
+    var openedTail = null;
+    function openScreenshotTail(button) {
+      openAttachment(button);
+      openedTail = button;
+      document.getElementById('attachment-close').focus();
+    }
+
     /// The display name the tree already renders for this attachment. Read as
     /// text and written as text, so a hostile file name cannot become markup
     /// on the way between two elements of the same page.
     function attachmentNameOf(icon) {
       var row = icon.closest('.attachment');
       var name = row ? row.querySelector('.row-name') : null;
-      return name ? name.textContent.trim() : '';
+      if (name) {
+        return name.textContent.trim();
+      }
+      var image = icon.querySelector('img');
+      return image ? image.alt : '';
     }
 
     // Pausing belongs here rather than in `closeAttachment`, because the sheet
@@ -2519,9 +2546,10 @@ struct HTMLTemplates
     document.getElementById('attachment-close')
       .addEventListener('click', function () {
         closeAttachment();
-        var tree = activeTree();
-        if (tree) {
-          tree.focus({ preventScroll: true });
+        // A filter, or opening its test, may have hidden the picture meanwhile.
+        var target = openedTail && openedTail.offsetParent ? openedTail : activeTree();
+        if (target) {
+          target.focus({ preventScroll: true });
         }
       }, false);
 

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -275,7 +275,7 @@ for (const width of [1300, 375]) {
     const row = page.locator('.run-view.active .test-summary.failed');
     const strip = row.locator('.screenshot-tails');
     // The fixture's test has two, and a test shows up to three.
-    await strip.evaluate((el) => el.append(el.lastElementChild!.cloneNode()));
+    await strip.evaluate((el) => el.append(el.lastElementChild!.cloneNode(true)));
     const tails = strip.locator('.screenshot-tail');
     await expect(tails).toHaveCount(3);
     await expect.poll(() => tails.evaluateAll((els) =>
@@ -302,6 +302,87 @@ for (const width of [1300, 375]) {
     await expect(strip).toBeVisible();
   });
 }
+
+// #736: the small pictures open the preview the eye button opens.
+const tailSvg = (index: number) => 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${400 + index}" height="800"/>`);
+
+async function openReportWithTails(page: Page) {
+  // High enough for the list to show its pictures above the preview.
+  await page.setViewportSize({ width: 1300, height: 1400 });
+  await page.goto(reportURL);
+  const row = page.locator('.run-view.active .test-summary.failed');
+  const tails = row.locator('.tail-button');
+  await expect(tails).toHaveCount(2);
+  // The fixture's pictures are one file with one name. Tell them apart.
+  for (const index of [0, 1]) {
+    await tails.nth(index).locator('img').evaluate((el, [src, alt]) => {
+      (el as HTMLImageElement).src = src;
+      (el as HTMLImageElement).alt = alt;
+    }, [tailSvg(index), `Picture ${index}`]);
+  }
+  return { row, tails, sheet: page.locator('#attachment-sheet'), close: page.locator('#attachment-close') };
+}
+
+test('a click on a small screenshot opens its preview and not its test', async ({ page }) => {
+  const { row, tails, sheet, close } = await openReportWithTails(page);
+
+  for (const index of [0, 1]) {
+    await tails.nth(index).click();
+    await expect(sheet).toBeVisible();
+    await expect(page.locator('#screenshot')).toBeVisible();
+    await expect(page.locator('#screenshot'), 'the picture clicked').toHaveAttribute('src', tailSvg(index));
+    await expect(page.locator('#attachment-sheet-title')).toHaveText(`Picture ${index}`);
+    await expect(row.locator('> .activities'), 'the test stays closed').toBeHidden();
+  }
+  await close.click();
+  await expect(sheet).toBeHidden();
+  await expect(tails.nth(1)).toBeFocused();
+
+  // And it stays open when a picture of another test is clicked.
+  const other = page.locator('.run-view.active .test-summary:not(.failed)').first();
+  await other.locator('> .list-item > .drop-down-icon').click();
+  await expect(other.locator('> .activities')).toBeVisible();
+  await tails.first().click();
+  await expect(sheet).toBeVisible();
+  await expect(other.locator('> .activities')).toBeVisible();
+});
+
+for (const key of ['Enter', 'Space']) {
+  test(`${key} on a small screenshot opens its preview, and closing it returns the focus`, async ({ page }) => {
+    const { row, tails, sheet, close } = await openReportWithTails(page);
+
+    await tails.first().focus();
+    await page.keyboard.press('Tab');
+    const tail = tails.nth(1);
+    await expect(tail, 'Tab reaches each picture').toBeFocused();
+    await expect(tail).toHaveAccessibleName('Picture 1');
+    await expect(tail).toHaveAccessibleDescription('Open preview');
+    await expect(tail).toHaveRole('button');
+    await expect(tail, 'a ring shows the focus').toHaveCSS('outline-style', 'solid');
+    await expect(tail).toHaveCSS('outline-width', '2px');
+
+    await page.keyboard.press(key);
+    await expect(page.locator('#screenshot')).toHaveAttribute('src', tailSvg(1));
+    await expect(close, 'Close must not be behind the pictures of every later test').toBeFocused();
+    await expect(row.locator('> .activities')).toBeHidden();
+
+    await page.keyboard.press(key);
+    await expect(sheet).toBeHidden();
+    await expect(tail).toBeFocused();
+  });
+}
+
+test('closing the preview of a screenshot that is now hidden focuses the list', async ({ page }) => {
+  const { row, tails, sheet, close } = await openReportWithTails(page);
+  await tails.first().click();
+  await expect(sheet).toBeVisible();
+  // The disclosure alone: pressing the row would dismiss the preview.
+  await row.locator('> .list-item > .drop-down-icon').dispatchEvent('click');
+  await expect(tails.first()).toBeHidden();
+  await close.click();
+  await expect(page.locator('.run-view.active .tests')).toBeFocused();
+});
 
 // Xcode's second number, and the reason it is `aria-live`: it answers to the
 // filter, so a reader who cannot see the tree still learns what changed.

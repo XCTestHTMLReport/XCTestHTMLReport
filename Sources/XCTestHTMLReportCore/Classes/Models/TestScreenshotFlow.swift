@@ -31,10 +31,15 @@ struct TestScreenshotFlow {
             .suffix(tailCount)
     }
 
-    /// The line of screenshots under the row of a folded test.
+    /// The line of screenshots under the row of a folded test. Each is a button
+    /// named by the `alt` of its picture, and opens the preview (#736).
     var tailHTML: String {
         "\n        <div class=\"screenshot-tails\">"
-            + screenshotsTail.accumulateHTMLAsString + "</div>"
+            + screenshotsTail.map {
+                "<button type=\"button\" class=\"tail-button\" title=\"Open preview\" "
+                    + "data-kind=\"screenshot\" onclick=\"openScreenshotTail(this)\">"
+                    + $0.html + "</button>"
+            }.joined() + "</div>"
     }
 }
 

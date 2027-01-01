@@ -43,6 +43,25 @@ final class TestScreenshotFlowTests: XCTestCase {
         XCTAssertEqual(Set(flow.screenshotsTail.map(\.className)), ["screenshot-tail"])
     }
 
+    /// Each small picture opens the preview of a screenshot (#736), which is not
+    /// where a recording or a GIF is shown.
+    func testOnlyScreenshotsAreInTheLine() throws {
+        let others = [("mp4", "recording.mp4"), ("gif", "loop.gif"), ("txt", "note.txt")]
+            .map { fileExtension, filename in
+                ParsedAttachment(
+                    name: nil, filename: filename, filenameExtension: fileExtension,
+                    payloadReference: SyntheticResult.pngReference
+                )
+            }
+        let flow = try XCTUnwrap(TestScreenshotFlow(activities: SyntheticResult.activities([
+            SyntheticResult.activity(
+                title: "Step", attachments: [SyntheticResult.pngAttachment()] + others
+            ),
+        ])))
+        XCTAssertEqual(flow.screenshotsTail.map(\.attachment.filename), ["screenshot.png"])
+        XCTAssertEqual(flow.tailHTML.components(separatedBy: "<button").count - 1, 1)
+    }
+
     func testNilWhenNoScreenshots() {
         let activities = SyntheticResult.activities([
             SyntheticResult.activity(title: "No attachments"),
