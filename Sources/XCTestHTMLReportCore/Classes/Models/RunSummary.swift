@@ -112,11 +112,14 @@ extension RunSummary {
     /// How many devices the runs were on, by the identifier in the bundle, which
     /// both readers read (#354). Not by name, which two simulators can share.
     ///
+    /// Two Macs can share the identifier: GitHub gives every Intel macOS runner
+    /// the same one. So the OS version has to be the same too.
+    ///
     /// A bundle can lack the identifier. Nothing tells then whether two runs had
     /// the same device, so each counts as one.
     private static func deviceCount(of runs: [Run]) -> Int {
-        let known = runs.map(\.runDestination.targetDevice.identifier).filter { !$0.isEmpty }
-        return Set(known).count + runs.count - known.count
+        let known = runs.map(\.runDestination.targetDevice).filter { !$0.identifier.isEmpty }
+        return Set(known.map { [$0.identifier, $0.osVersion] }).count + runs.count - known.count
     }
 
     /// The length of the union of the spans, so overlapping time is counted

@@ -23,6 +23,14 @@ final class DeviceCountTests: XCTestCase {
         XCTAssertEqual(try header(["A", "B", "A"]), "2 devices · 3 runs")
     }
 
+    /// GitHub gives every Intel macOS runner the same identifier.
+    func testMacsSharingAnIdentifierAreToldApartByTheirOSVersion() throws {
+        let runs = ["14.7.6", "15.6", "15.6"].map { run(on: "M", osVersion: $0) }
+
+        XCTAssertEqual(try deviceCount(in: summary(Array(runs.prefix(2)))), "2 devices")
+        XCTAssertEqual(try deviceCount(in: summary(runs)), "2 devices · 3 runs")
+    }
+
     /// One Mac tested as arm64 and as x86_64 has two names in the report, and
     /// is still one Mac.
     func testArchitecturesOfOneDeviceAreOneDevice() throws {
@@ -31,6 +39,15 @@ final class DeviceCountTests: XCTestCase {
         XCTAssertEqual(
             summary.runs.map(\.runDestination.name), ["Phone (arm64)", "Phone (x86_64)"]
         )
+        XCTAssertEqual(try deviceCount(in: summary), "1 device · 2 runs")
+    }
+
+    func testMacOSAndMacCatalystOnOneMacAreOneDevice() throws {
+        let summary = summary([
+            run(on: "M", macPlatform: .macOS), run(on: "M", macPlatform: .macCatalyst),
+        ])
+
+        XCTAssertEqual(summary.runs.map(\.runDestination.name), ["Phone", "Phone (Mac Catalyst)"])
         XCTAssertEqual(try deviceCount(in: summary), "1 device · 2 runs")
     }
 
@@ -55,14 +72,18 @@ final class DeviceCountTests: XCTestCase {
 
     // MARK: Private
 
-    private func run(on identifier: String, _ architecture: String? = nil) -> ParsedRun {
+    private func run(
+        on identifier: String, _ architecture: String? = nil,
+        osVersion: String = "1.0", macPlatform: MacPlatform? = nil
+    ) -> ParsedRun {
         ParsedRun(
             destination: ParsedDestination(
                 displayName: "Phone",
                 deviceIdentifier: identifier,
                 modelName: "Phone",
-                operatingSystemVersion: "1.0",
-                architecture: architecture
+                operatingSystemVersion: osVersion,
+                architecture: architecture,
+                macPlatform: macPlatform
             ),
             logReference: SyntheticResult.logReference,
             testables: SyntheticResult.parsedRun.testables
@@ -94,14 +115,16 @@ extension DifferentialTests {
                 Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")
             ).path
         }
-        var identifiers: [[String]] = []
+        var devices: [[[String]]] = []
         for backend in [ResultBackend.legacy, .modern] {
             let summary = summary(of: paths, backend)
             XCTAssertEqual(try deviceCount(in: summary), "1 device · 2 runs", "\(backend)")
-            identifiers.append(summary.runs.map(\.runDestination.targetDevice.identifier))
+            devices.append(summary.runs.map(\.runDestination.targetDevice).map {
+                [$0.identifier, $0.osVersion]
+            })
         }
-        XCTAssertEqual(identifiers[0], identifiers[1])
-        XCTAssertFalse(identifiers[0].contains(""))
+        XCTAssertEqual(devices[0], devices[1])
+        XCTAssertFalse(devices[0].joined().contains(""))
     }
 
     /// Of a merged bundle the modern reader makes one run for each device, the
