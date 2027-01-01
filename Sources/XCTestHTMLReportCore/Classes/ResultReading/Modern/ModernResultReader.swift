@@ -416,11 +416,11 @@ struct ModernResultReader: ResultReader {
     private func activitiesDocument(for node: TestNode, testID: String) -> TestActivities? {
         let identifier = node.nodeIdentifier ?? ""
         do {
-            return try removingLeftOutAttachments(
-                from: addingIssueDescriptions(
-                    to: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
-                ),
-                of: node
+            let document = try Self.removingRepeatedAttachments(
+                from: queryActivities(testID: testID, retryingWith: node.nodeIdentifierURL)
+            )
+            return removingLeftOutAttachments(
+                from: addingIssueDescriptions(to: document), of: node
             )
         } catch {
             // A failed activities query is a genuine read failure, not a
