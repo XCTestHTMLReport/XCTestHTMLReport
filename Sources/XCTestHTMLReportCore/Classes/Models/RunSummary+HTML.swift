@@ -26,7 +26,7 @@ extension RunSummary: HTML {
             "TESTS_LABEL": tally.total == 1 ? "Test" : "Tests",
             "OVERALL_STATUS_CLASS": Self.iconClass(for: overallStatus),
             "RUN_TIMES": timesHTML,
-            "DEVICES_LABEL": devices.count == 1 ? "1 device" : "\(devices.count) devices",
+            "DEVICES_LABEL": devicesLabel,
             "DONUT": donutHTML,
             "LEGEND": tally.buckets.map(Self.legendRow).joined(),
             "FAILURE_DIGEST": failureDigestHTML,
@@ -68,6 +68,13 @@ extension RunSummary: HTML {
         return HTMLTemplates.summaryDuration
             .fillingPlaceholders(with: ["RUN_DURATION": duration.formattedSeconds])
             + " &middot; " + testTimeHTML
+    }
+
+    /// The number of devices, then that of the runs if it is higher: the picker
+    /// has an entry for each run.
+    private var devicesLabel: String {
+        let label = deviceCount == 1 ? "1 device" : "\(deviceCount) devices"
+        return devices.count > deviceCount ? "\(label) &middot; \(devices.count) runs" : label
     }
 
     /// The class the shared icon rules paint the run-wide glyph from. Those

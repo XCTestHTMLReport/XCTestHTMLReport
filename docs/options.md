@@ -261,6 +261,11 @@ never told apart. Nor is one whose log does not have the launch of its tests.
 | Target with a host app, `legacy` reader | Two devices with the same name | The same |
 | Target with a host app, `modern` reader | **One device, exit 0. The results look like attempts of the same tests** | Two devices with the same name |
 
+"Two devices" here are two entries in the report's list of devices. The top of the
+report counts the Mac once: `1 device · 2 runs`. The runs there are the entries in the
+list, so for a merged bundle the `modern` reader can give fewer than were merged. Macs
+that share an identifier and the OS version count as one.
+
 A run with targets of both kinds is named by the ones without a host app.
 
 The table is for two runs with the same architecture. If they differ, as in `arm64`

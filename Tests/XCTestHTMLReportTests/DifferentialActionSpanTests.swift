@@ -26,8 +26,8 @@ extension DifferentialTests {
         let merged = try mergedFixture(["SanityResults", "RetryResults"])
         defer { try? FileManager.default.removeItem(at: merged.deletingLastPathComponent()) }
 
-        let legacy = mergedSummary(merged, .legacy)
-        let modern = mergedSummary(merged, .modern)
+        let legacy = summary(of: [merged.path], .legacy)
+        let modern = summary(of: [merged.path], .modern)
         assertActionSpansAgree(
             fixture: "SanityResults+RetryResults", legacy: legacy, modern: modern,
             expectedActions: 2
@@ -44,11 +44,11 @@ extension DifferentialTests {
         )
     }
 
-    /// Not cached with the other summaries: the bundle is this test's own,
+    /// Not cached with the other summaries: a merged bundle is a test's own,
     /// and is deleted when it ends.
-    private func mergedSummary(_ url: URL, _ backend: ResultBackend) -> Summary {
+    func summary(of paths: [String], _ backend: ResultBackend) -> Summary {
         Summary(
-            resultPaths: [url.path],
+            resultPaths: paths,
             renderingMode: .linking,
             downsizeImagesEnabled: false,
             downsizeScaleFactor: 0.5,
@@ -56,7 +56,7 @@ extension DifferentialTests {
         )
     }
 
-    private func mergedFixture(_ resources: [String]) throws -> URL {
+    func mergedFixture(_ resources: [String]) throws -> URL {
         let inputs = try resources.map { resource in
             try XCTUnwrap(
                 Bundle.testBundle.url(forResource: resource, withExtension: "xcresult")
