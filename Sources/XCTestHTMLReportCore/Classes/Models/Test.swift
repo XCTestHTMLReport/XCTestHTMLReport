@@ -347,8 +347,7 @@ extension TestCase {
                 "RUNS_ATTR": runsAttribute,
                 "EXECUTION_NOTE": executionNote,
                 "EXPECTED_FAILURE_REASONS": iteration.expectedFailureReasonsHTML,
-                "SCREENSHOT_TAIL": iteration.testScreenshotFlow?.screenshotsTail
-                    .accumulateHTMLAsString ?? "",
+                "SCREENSHOT_TAIL": iteration.testScreenshotFlow?.tailHTML ?? "",
                 "SCREENSHOT_FLOW": iteration.testScreenshotFlow?.screenshots
                     .accumulateHTMLAsString ?? "",
                 "ACTIVITIES": iteration.activities.accumulateHTMLAsString,

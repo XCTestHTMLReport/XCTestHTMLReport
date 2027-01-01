@@ -30,6 +30,12 @@ struct TestScreenshotFlow {
             }
             .suffix(tailCount)
     }
+
+    /// The line of screenshots under the row of a folded test.
+    var tailHTML: String {
+        "\n        <div class=\"screenshot-tails\">"
+            + screenshotsTail.accumulateHTMLAsString + "</div>"
+    }
 }
 
 private extension Sequence {
