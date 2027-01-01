@@ -95,7 +95,8 @@ in the HTML and JSON reports too. Other devices keep their plain name.
 
 **Since 4.1.0:** if one Mac was tested as both macOS and Mac Catalyst, the
 name of the second is `My Mac (Mac Catalyst)`, but only if both ran with the same
-architecture and it is certain what each run on that Mac was. See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
+architecture and it is certain what each run on that Mac with that architecture was.
+See [macOS and Mac Catalyst on one Mac](#macos-and-mac-catalyst-on-one-mac).
 
 **Since 4.1.0:** the `<skipped>` of a test that was skipped or cancelled has the
 reason as its `message`, in the words of the HTML report:
