@@ -226,9 +226,8 @@ test('a suite goes when its last visible row does', async ({ page }) => {
   await expect(groups.first(), 'and they come back when the rows do').toBeVisible();
 });
 
-// A test's tail screenshot is emitted between rows rather than inside one
-// (A2), which put it outside everything the filters ever touched: a hidden
-// test left a 200px picture behind in the tree with no row to belong to.
+// The last screenshots of a test were once emitted in front of its row, outside
+// everything the filters touched: a hidden test left its pictures in the tree.
 test('a filtered-out test takes its screenshots with it', async ({ page }) => {
   await page.goto(reportURL);
 
@@ -240,19 +239,11 @@ test('a filtered-out test takes its screenshots with it', async ({ page }) => {
   expect(total, 'the fixture must render tail screenshots').toBeGreaterThan(0);
   expect(await visibleTails()).toBe(total);
 
-  // The precondition that makes this more than a one-sibling check:
-  // `TestScreenshotFlow` emits a test's *last three* screenshots, so a test
-  // with several is preceded by several, and a fix that walked back one
-  // sibling would leave the outer ones on screen. The fixture must contain
-  // such a run or this gate cannot see that difference.
+  // `TestScreenshotFlow` emits a test's *last three* screenshots, and hiding
+  // the row has to take all of them.
   const longestRun = await page.evaluate((selector) => {
     const rows = [...document.querySelectorAll(`${selector} .test-summary`)];
-    return Math.max(...rows.map((row) => {
-      let n = 0;
-      let sibling = row.previousElementSibling;
-      while (sibling?.classList.contains('screenshot-tail')) { n++; sibling = sibling.previousElementSibling; }
-      return n;
-    }));
+    return Math.max(...rows.map((row) => row.querySelectorAll('.screenshot-tail').length));
   }, scope);
   expect(longestRun, 'some row must carry more than one tail screenshot')
     .toBeGreaterThan(1);
@@ -268,6 +259,49 @@ test('a filtered-out test takes its screenshots with it', async ({ page }) => {
   await page.locator('.pill', { hasText: /^All \(\d+\)$/ }).click();
   expect(await visibleTails(), 'and they all come back').toBe(total);
 });
+
+// The last screenshots belong to the row above them (#267): on one line whatever
+// the width, and low enough that the list stays a list. Wide pictures, because
+// three phone screens fit a narrow window without having to shrink.
+for (const width of [1300, 375]) {
+  test(`the last screenshots sit on one line below their row at ${width}px`, async ({ page }) => {
+    await page.route('**/screenshot.png', (route) => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"/>',
+    }));
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(reportURL);
+
+    const row = page.locator('.run-view.active .test-summary.failed');
+    const strip = row.locator('.screenshot-tails');
+    // The fixture's test has two, and a test shows up to three.
+    await strip.evaluate((el) => el.append(el.lastElementChild!.cloneNode()));
+    const tails = strip.locator('.screenshot-tail');
+    await expect(tails).toHaveCount(3);
+    await expect.poll(() => tails.evaluateAll((els) =>
+      els.every((el) => (el as HTMLImageElement).naturalWidth === 1600))).toBe(true);
+
+    const title = (await row.locator('> .list-item').boundingBox())!;
+    const boxes = await Promise.all((await tails.all()).map(async (el) => (await el.boundingBox())!));
+    for (const [i, box] of boxes.entries()) {
+      expect(box.y, 'below the row of its test').toBeGreaterThanOrEqual(title.y + title.height);
+      expect(box.y, 'on one line').toBe(boxes[0].y);
+      expect(box.height).toBeLessThanOrEqual(100);
+      expect(box.width / box.height, 'not squashed').toBeCloseTo(2, 0);
+      expect(box.x + box.width, 'inside the window').toBeLessThanOrEqual(width);
+      if (i > 0) {
+        expect(box.x, 'side by side').toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width);
+      }
+    }
+
+    // Open, the test shows all its screenshots, so these would be there twice.
+    await row.locator('> .list-item > .drop-down-icon').click();
+    await expect(strip).toBeHidden();
+    await expect(row.locator('.screenshot-flow').first()).toBeVisible();
+    await row.locator('> .list-item > .drop-down-icon').click();
+    await expect(strip).toBeVisible();
+  });
+}
 
 // Xcode's second number, and the reason it is `aria-live`: it answers to the
 // filter, so a reader who cannot see the tree still learns what changed.
@@ -464,22 +498,19 @@ test('a digest jump reveals a row the filter has hidden', async ({ page }) => {
   await expect(row, 'the jump must reveal it anyway').toBeVisible();
 });
 
-// The row's tail screenshots are siblings in front of it, so revealing the row
-// does not reach them (#585). The jump brings back that test's own and nobody
-// else's, and the next filter change decides about them again.
+// The jump brings back that test's own screenshots and nobody else's (#585), and
+// the next filter change decides about them again. It also opens the test, which
+// then shows them among its steps and no longer below its row (#267).
 test('a digest jump brings back the screenshots of the row it reveals', async ({ page }) => {
   await page.goto(reportURL);
 
   const scope = '#view-tests .run-view.active';
   const pill = (label: RegExp) => page.locator('.pill', { hasText: label });
-  // For every tail on screen, the name of the test it stands in front of.
+  // For every such screenshot on screen, the name of its test.
   const ownersOnScreen = () =>
-    page.locator(`${scope} img.screenshot-tail:visible`).evaluateAll((tails) =>
-      tails.map((tail) => {
-        let row = tail.nextElementSibling;
-        while (row?.classList.contains('screenshot-tail')) row = row.nextElementSibling;
-        return row?.querySelector('.row-name')?.textContent?.trim();
-      }));
+    page.locator(`${scope} :is(.screenshot-tail, .screenshot-flow):visible`).evaluateAll((images) =>
+      images.map((image) =>
+        image.closest('.test-summary')?.querySelector('.row-name')?.textContent?.trim()));
 
   const jump = page.locator('.digest-jump').first();
   const name = (await jump.textContent())!.trim();
@@ -504,8 +535,8 @@ test('a digest jump brings back the screenshots of the row it reveals', async ({
   expect(await ownersOnScreen()).toEqual(all);
 });
 
-// Those screenshots can still be loading when the jump scrolls, and under a
-// filter that leaves little after the row it is not at the top of the pane, so
+// The screenshots of the tests above can still be loading when the jump scrolls,
+// and under a filter that leaves little after the row it is not at the top of the pane, so
 // scroll anchoring does not hold it: each image pushed it further down. The
 // jump follows its row until the reader does something of their own.
 for (const readerScrolls of [false, true]) {
@@ -513,7 +544,7 @@ for (const readerScrolls of [false, true]) {
     ? 'screenshots that load after the reader scrolled do not move the page'
     : 'a digest jump keeps its row on screen while screenshots load above it';
   test(title, async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width: 1280, height: 1000 });
     let release = () => {};
     const released = new Promise<void>((done) => { release = done; });
     await page.route('**/screenshot.png', async (route) => {
@@ -529,7 +560,12 @@ for (const readerScrolls of [false, true]) {
     const scope = '#view-tests .run-view.active';
     const tree = page.locator(`${scope} .tests`);
     const scrollTop = () => tree.evaluate((el) => el.scrollTop);
-    await page.locator('.pill', { hasText: /^Skipped \(\d+\)$/ }).click();
+    // Leaves one test on screen, above the one jumped to. It has one low
+    // screenshot, so it takes a few like it to push a row out of the pane.
+    await page.locator(`${scope} .test-summary.expected-failure`).evaluate((el) => {
+      for (let i = 0; i < 7; i++) el.before(el.cloneNode(true));
+    });
+    await page.locator('.pill', { hasText: /^Expected failures \(\d+\)$/ }).click();
     await page.locator('.digest-jump').first().click();
     const row = page.locator(`${scope} .test-summary.failed > p.list-item`);
     await expect(row).toBeInViewport();
@@ -544,9 +580,9 @@ for (const readerScrolls of [false, true]) {
     release();
     const tails = page.locator(`${scope} img.screenshot-tail:visible`);
     await expect.poll(
-      () => tails.evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight > 100)),
-      'both screenshots must have loaded, and taken up room',
-    ).toEqual([true, true]);
+      () => tails.evaluateAll((els) => els.map((el) => (el as HTMLElement).offsetHeight > 90)),
+      'the screenshots above must have loaded, and taken up room',
+    ).toEqual(Array(8).fill(true));
 
     if (readerScrolls) {
       expect(await scrollTop(), 'the page stays where the reader put it').toBe(0);
@@ -675,7 +711,7 @@ for (const width of [1440, 375]) {
 test('arrow keys move the selection', async ({ page }) => {
   await page.goto(reportURL);
 
-  await page.locator('#view-tests .run-view.active .test-summary').first().click();
+  await page.locator('#view-tests .run-view.active .test-summary > .list-item').first().click();
   const before = await page.locator('#view-tests .run-view.active .list-item.selected').first().textContent();
 
   await page.keyboard.press('ArrowDown');

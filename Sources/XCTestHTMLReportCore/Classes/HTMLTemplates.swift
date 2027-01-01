@@ -1394,16 +1394,14 @@ struct HTMLTemplates
     /* The screenshot flow — the frames a UI test walked through, rendered in
        the tree rather than in the attachment pane.
 
-       Sized like the mockup's inline player: a bounded box, not a slab. At a
-       fixed 200px (350px for the tail) and no width bound these were the
-       tallest thing in the tree by a factor of eight, so a test with a flow
-       pushed every row after it off the screen — and `.screenshot-tail` is
-       emitted *between* rows, so it did that to the tree, not to the panel.
-       `max-height` with `height: auto` keeps whatever aspect ratio the device
-       recorded instead of stretching a phone frame to a fixed height. */
+       Sized like the mockup's inline player: a bounded box, not a slab, and
+       side by side, so that a test with many does not push its steps off the
+       screen. `max-height` with `height: auto` keeps whatever aspect ratio the
+       device recorded instead of stretching a phone frame to a fixed height. */
     .screenshot-flow,
     .screenshot-tail {
-        display: block;
+        display: inline-block;
+        vertical-align: top;
         width: auto;
         max-width: min(300px, 100%);
         height: auto;
@@ -1413,6 +1411,34 @@ struct HTMLTemplates
         border: 1px solid var(--color-preview-border);
         border-radius: 8px;
         background-color: var(--color-surface);
+    }
+
+    /* The last few of them, under the row of a folded test (#267). One line
+       whatever the width: the pictures shrink, they never wrap. Small, because
+       every test in the list can have them. */
+    .screenshot-tails {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 4px var(--space-sm) 6px 42px;
+      border-bottom: 1px solid var(--color-border-faint);
+    }
+
+    /* The line goes below the pictures, not between them and their test. */
+    .list-item:has(+ .screenshot-tails) {
+      border-bottom-color: transparent;
+    }
+
+    .screenshot-tail {
+      min-width: 0;
+      max-height: 96px;
+      margin: 0;
+      border-radius: 4px;
+    }
+
+    /* An open test shows all its screenshots right below. */
+    .list-item:has(> .dropped) + .screenshot-tails {
+      display: none;
     }
 
     #content {
@@ -2735,27 +2761,6 @@ struct HTMLTemplates
       return parseInt(row.getAttribute('data-runs'), 10) || 1;
     }
 
-    // Shows or hides a row together with its tail screenshots. They are emitted
-    // *between* rows rather than inside one (A2), so they are siblings the
-    // row's own `display` does not reach. Left behind, a filtered-out test
-    // leaves its screenshots in the tree with no row to belong to — 200px
-    // pictures of a test the reader asked not to see — and a row the digest
-    // jump reveals comes back without them (#585).
-    //
-    // A loop, not one sibling: `TestScreenshotFlow` emits the *last three*
-    // screenshots of a test (`suffix(tailCount)`), so a test with several
-    // is preceded by several. The synthetic fixture has such a row, which
-    // is why the gate on this counts every tail rather than the first.
-    function setRowShown(row, shown) {
-      var display = shown ? 'block' : 'none';
-      row.style.display = display;
-      var tail = row.previousElementSibling;
-      while (tail && tail.classList.contains('screenshot-tail')) {
-        tail.style.display = display;
-        tail = tail.previousElementSibling;
-      }
-    }
-
     function applyTestFilters(view) {
       if (!view) {
         return;
@@ -2765,7 +2770,7 @@ struct HTMLTemplates
           rows = filterableRows(view);
       for (var i = 0; i < rows.length; i++) {
         var shown = rowMatches(rows[i], status, query);
-        setRowShown(rows[i], shown);
+        rows[i].style.display = shown ? 'block' : 'none';
       }
       hideSummaryGroupsIfNeeded(view);
       countExecutionsOnScreen(view);
@@ -2980,7 +2985,7 @@ struct HTMLTemplates
       // filter the reader chose — the nearest suite alone is not enough, since
       // the group pass also hides a parent suite, and the target's block, once
       // everything inside has gone.
-      setRowShown(row, true);
+      row.style.display = 'block';
       var ancestor = row.parentElement;
       while (ancestor && !ancestor.classList.contains('tests')) {
         if (ancestor.classList.contains('test-summary-group')
@@ -3020,7 +3025,7 @@ struct HTMLTemplates
       jumpedRow = row;
     }
 
-    // Screenshots in front of the row may still be loading when the jump
+    // Screenshots of the tests above the row may still be loading when the jump
     // scrolls, and each takes up its height only once it has. Where the row
     // could not reach the top of the pane nothing holds it in place, so they
     // would push it out of view: scroll to it again as each one arrives.
@@ -3357,14 +3362,13 @@ struct HTMLTemplates
   /// repeated, so the attribute costs nothing on the overwhelming majority of
   /// a tree.
   static let testCase = """
-    [[SCREENSHOT_TAIL]]
     <div class=\"[[ITEM_CLASS]] [[ICON_CLASS]]\"[[RUNS_ATTR]]>
         <p class=\"list-item\">
             <span class=\"icon drop-down-icon\" onclick=\"toggle(this, '[[UUID]]')\"></span>
             <span class=\"icon test-result-icon\"></span>
             <span class=\"row-name\">[[TITLE]]</span>[[EXECUTION_NOTE]]
             <span class=\"row-duration\">([[DURATION]])</span>
-        </p>
+        </p>[[SCREENSHOT_TAIL]]
         <div id=\"activities-[[UUID]]\" class=\"activities\">[[EXPECTED_FAILURE_REASONS]]
             [[SCREENSHOT_FLOW]]
             [[ACTIVITIES]]
