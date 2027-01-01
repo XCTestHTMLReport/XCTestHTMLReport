@@ -67,6 +67,8 @@ get the report in the current folder instead of next to the bundle.
 -   Shows screenshots, screen recordings and text attachments: .png, .jpeg, .heic,
     .gif, .mp4, .txt and .log ([about .heic](docs/options.md#heic-images))
 -   Shows the steps of each test, the logs and the device it ran on
+-   Shows the [code coverage](docs/options.md#code-coverage) of each target, if the
+    bundle has it
 -   Filters passed, failed, skipped and mixed-result tests
 -   Moves through the tests with the arrow keys
 -   Combines several result bundles into one report, and supports parallel testing

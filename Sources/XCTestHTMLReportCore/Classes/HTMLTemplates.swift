@@ -2053,7 +2053,7 @@ struct HTMLTemplates
         max-height: none;
         overflow-y: visible;
       }
-    }
+    }[[COVERAGE_STYLES]]
 
     </style>
   </head>
@@ -3100,7 +3100,7 @@ struct HTMLTemplates
             </ul>
           </div>
         </div>
-        [[FAILURE_DIGEST]]
+        [[FAILURE_DIGEST]][[COVERAGE]]
       </section>
   """
 
@@ -3208,6 +3208,136 @@ struct HTMLTemplates
             [[FAILURE_ROWS]]
           </ul>
         </div>
+  """
+
+  /// The coverage of each target (#313). Omitted entirely without coverage, and
+  /// `coverageStyles` with it, so that such a report is the same byte for byte.
+  ///
+  /// `<details>`, because there can be many targets. Its `<summary>` also takes
+  /// the focus, without which a keyboard could not scroll the band in a report
+  /// with no failure to jump to.
+  static let summaryCoverage = """
+  <details class=\"summary-card coverage-card\" open>
+          <summary>
+            <h2>Code Coverage</h2>
+            <span class=\"summary-meta\">[[TARGETS_LABEL]]</span>
+          </summary>
+          [[BUNDLES]]
+        </details>
+  """
+
+  static let summaryCoverageBundle = """
+  <h3 class=\"coverage-bundle\">[[NAME]]</h3>
+  """
+
+  static let summaryCoverageTargets = """
+  <ul class=\"coverage-targets\">
+            [[TARGETS]]
+          </ul>
+  """
+
+  /// In words as well as numbers, and no colour: which coverage is good is not
+  /// for the report to say.
+  static let summaryCoverageTarget = """
+  <li><span class=\"coverage-name\">[[NAME]][[NOTE]]</span> <span class=\"coverage-percentage\">[[PERCENTAGE]]</span> <span class=\"coverage-lines\">[[LINES]]</span></li>
+  """
+
+  static let summaryCoverageTestTarget = """
+   <span class=\"coverage-note\">(test target)</span>
+  """
+
+  /// The styles of the card, in the page only if the card is.
+  static let coverageStyles = """
+
+
+      /* The coverage of each target (#313). */
+      .coverage-card > summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+
+      /* `display: flex` takes the browser's own marker away. */
+      .coverage-card > summary::before {
+        content: \"\";
+        flex: none;
+        border: 4px solid transparent;
+        border-left: 6px solid var(--color-text-muted);
+        border-right-width: 0;
+      }
+
+      .coverage-card[open] > summary::before {
+        transform: rotate(90deg);
+      }
+
+      /* Inside, because the card clips what is around it. */
+      .coverage-card > summary:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: -2px;
+        border-radius: 10px;
+      }
+
+      .coverage-card h2 {
+        margin: 0;
+        font-size: var(--font-size-md);
+        font-weight: var(--font-weight-medium);
+      }
+
+      .coverage-bundle {
+        margin: 0;
+        padding: 8px 12px 0;
+        border-top: 1px solid var(--color-summary-border);
+        font-size: var(--font-size-sm);
+        font-weight: var(--font-weight-medium);
+        overflow-wrap: anywhere;
+      }
+
+      /* As many columns as fit, so that 50 targets do not take 50 rows. */
+      .coverage-targets {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+        gap: 4px 32px;
+        padding: 8px 12px;
+        font-size: var(--font-size-sm);
+      }
+
+      .coverage-card > summary + .coverage-targets {
+        border-top: 1px solid var(--color-summary-border);
+      }
+
+      .coverage-targets li {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+
+      .coverage-name {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .coverage-note,
+      .coverage-lines {
+        color: var(--color-text-muted);
+      }
+
+      .coverage-percentage,
+      .coverage-lines {
+        flex: none;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .coverage-percentage {
+        font-weight: var(--font-weight-medium);
+      }
+
+      .coverage-lines {
+        min-width: 110px;
+      }
   """
 
   /// `data-target`, not an interpolated `onclick`: #463 took the last report

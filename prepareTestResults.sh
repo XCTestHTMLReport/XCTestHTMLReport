@@ -39,10 +39,14 @@ DERIVED_DATA="${PWD}/.derivedData"
 # No `|| true`: the tests below are allowed to fail, but a build failure is a
 # real failure and must stop the script. Under the old `xcodebuild test || true`
 # a broken sample app surfaced only later, as a confusing `mv` error.
+#
+# Built for code coverage, which only SanityResults below then records: one
+# fixture has coverage and the others have none, and a report must handle both.
 xcodebuild build-for-testing \
     -project SampleApp.xcodeproj \
     -scheme MainScheme \
     -destination "$SIM_DESTINATION" \
+    -enableCodeCoverage YES \
     -derivedDataPath "$DERIVED_DATA"
 
 # Create TestResults.xcresult for functional tests
@@ -53,6 +57,7 @@ xcodebuild test-without-building \
     -scheme MainScheme \
     -destination "$SIM_DESTINATION" \
     -derivedDataPath "$DERIVED_DATA" \
+    -enableCodeCoverage NO \
     -skip-testing:SampleAppUITests/RetryTests \
     -resultBundlePath "$FILENAME" || true
 
@@ -70,6 +75,7 @@ xcodebuild test-without-building \
     -scheme MainScheme \
     -destination "$SIM_DESTINATION" \
     -derivedDataPath "$DERIVED_DATA" \
+    -enableCodeCoverage YES \
     -only-testing:SampleAppUITests/FirstSuite/testOne \
     -resultBundlePath "$SANITY_FILENAME" || true
 
@@ -86,6 +92,7 @@ if [[ $XCODE_VERSION != 12.* && $XCODE_VERSION != 11.* ]]; then
         -scheme MainScheme \
         -destination "$SIM_DESTINATION" \
         -derivedDataPath "$DERIVED_DATA" \
+        -enableCodeCoverage NO \
         -test-iterations 2 \
         -retry-tests-on-failure \
         -only-testing:SampleAppUITests/RetryTests \
@@ -124,6 +131,7 @@ TEST_RUNNER_XCHR_TRAP_AT_LAUNCH=1 xcodebuild test-without-building \
     -scheme MainScheme \
     -destination "$SIM_DESTINATION" \
     -derivedDataPath "$DERIVED_DATA" \
+    -enableCodeCoverage NO \
     -only-testing:SampleAppUnitTests \
     -resultBundlePath "$CRASH_FILENAME" || true
 

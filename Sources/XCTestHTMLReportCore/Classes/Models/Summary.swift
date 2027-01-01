@@ -17,6 +17,8 @@ public struct Summary {
     /// (#541). `nil` as soon as one bundle could not supply its own — see
     /// `ParsedResult.actionSpans`.
     let actionSpans: [DateInterval]?
+    /// The coverage of each bundle that has any, for the header (#313).
+    let coverage: [BundleCoverage]
     private let faultCollector: FaultCollector
     /// Bundle file names in argument order, duplicates collapsed. Retained
     /// only to title the page — see `title`.
@@ -41,9 +43,35 @@ public struct Summary {
         backend: ResultBackend = .fromEnvironment(),
         outputDirectory: String? = nil
     ) {
+        self.init(
+            resultPaths: resultPaths,
+            renderingMode: renderingMode,
+            downsizeImagesEnabled: downsizeImagesEnabled,
+            downsizeScaleFactor: downsizeScaleFactor,
+            faultCollector: faultCollector,
+            backend: backend,
+            outputDirectory: outputDirectory,
+            coverageReader: CoverageReader()
+        )
+    }
+
+    /// As the public one, with the reader of the coverage, so that tests can
+    /// have `xccov` fail or hang.
+    init(
+        resultPaths: [String],
+        renderingMode: RenderingMode,
+        downsizeImagesEnabled: Bool,
+        downsizeScaleFactor: CGFloat,
+        faultCollector: FaultCollector,
+        backend: ResultBackend,
+        outputDirectory: String? = nil,
+        coverageReader: CoverageReader
+    ) {
         var runs: [Run] = []
         var parsedRuns: [ParsedRun] = []
         var actionSpans: [DateInterval]? = []
+        var coverage: [BundleCoverage] = []
+        let coverageTitles = BundleCoverage.titles(for: resultPaths)
         self.faultCollector = faultCollector
 
         bundleNames = Self.bundleNames(from: resultPaths)
@@ -71,6 +99,13 @@ public struct Summary {
                 url: url, faultCollector: faultCollector, linkPrefix: linkPrefix
             )
 
+            // Beside the reader, so that it takes next to no extra time.
+            let pendingCoverage = coverageTitles[resultIndex].map {
+                (title: $0, answer: coverageReader.start(
+                    XCResultToolClient(bundleURL: url), bundle: url
+                ))
+            }
+
             let (reader, payloads) = Self.makeReader(
                 resolved: resolved,
                 resultFile: resultFile,
@@ -82,6 +117,9 @@ public struct Summary {
             defer { payloads.removeTemporaryFiles() }
 
             guard let parsed = reader.read() else {
+                // So that nothing is left running. What `xccov` says about such a
+                // bundle adds nothing to the fault.
+                _ = pendingCoverage?.answer.wait()
                 Logger.warning("Can't find invocation record for : \(resultPath)")
                 faultCollector.record(.missingInvocationRecord, resultPath)
                 // This bundle's time is unknown, so a Duration over the others
@@ -111,11 +149,19 @@ public struct Summary {
                     )
                 }
             runs.append(contentsOf: resultRuns)
+
+            if let pendingCoverage {
+                coverage += Self.coverage(
+                    pendingCoverage.answer.wait(), title: pendingCoverage.title, of: url,
+                    faultCollector: faultCollector
+                )
+            }
         }
         let deviceNames = DeviceNames(of: parsedRuns)
         self.runs = runs.map { $0.renamingDevice(with: deviceNames) }
         self.parsedRuns = parsedRuns.map { $0.renamingDevice(with: deviceNames) }
         self.actionSpans = actionSpans
+        self.coverage = coverage
     }
 
     /// Builds a summary from already-parsed runs, bypassing result reading.
@@ -138,8 +184,10 @@ public struct Summary {
         downsizeScaleFactor: CGFloat,
         faultCollector: FaultCollector = FaultCollector(),
         actionSpans: [DateInterval]? = nil,
+        coverage: [BundleCoverage] = [],
         bundleNames: [String]
     ) {
+        self.coverage = coverage
         self.faultCollector = faultCollector
         self.actionSpans = actionSpans
         self.bundleNames = bundleNames
@@ -396,12 +444,14 @@ extension Summary: HTML {
         // built from the same `RunSummary` — the same tallies, the same
         // destinations, in the same order — so the ring, the bars and the
         // options cannot describe different runs (#439, A3a).
-        let summary = RunSummary(runs: runs, actionSpans: actionSpans)
+        let summary = RunSummary(runs: runs, actionSpans: actionSpans, coverage: coverage)
         return [
             "RESULT_CLASS": resultClass,
             // Rendered before it gets here, and not searched again: the
             // substitution reads the index template alone.
             "RUN_SUMMARY": summary.html,
+            // Only with coverage, so that a report without is as it was.
+            "COVERAGE_STYLES": coverage.isEmpty ? "" : HTMLTemplates.coverageStyles,
             "DEVICE_PICKER": summary.pickerHTML,
             // The per-view split (#439, A3a): a run contributes one slice to
             // each view rather than one pane holding both, so the views are

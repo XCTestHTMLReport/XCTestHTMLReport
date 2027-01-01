@@ -16,6 +16,7 @@ final class VisualFixtureDumpTests: XCTestCase {
         let mode: Summary.RenderingMode
         let runs: [ParsedRun]
         var payloads = SyntheticResult.payloads
+        var coverage: [BundleCoverage] = []
     }
 
     func testDumpSyntheticRender() throws {
@@ -59,6 +60,19 @@ final class VisualFixtureDumpTests: XCTestCase {
                 runs: [SyntheticResult.attachmentRun],
                 payloads: SyntheticResult.attachmentPayloads
             ),
+            Fixture(
+                name: "report-coverage",
+                mode: .linking,
+                runs: single,
+                coverage: [SyntheticResult.coverage]
+            ),
+            // No failure, so the band has nothing else that takes the focus.
+            Fixture(
+                name: "report-coverage-many",
+                mode: .linking,
+                runs: [SyntheticResult.passingRun],
+                coverage: SyntheticResult.coverageOfManyTargets
+            ),
             // For visual/record-demo.mjs. Inline, like the demo site's report.
             Fixture(
                 name: "report-demo",
@@ -87,6 +101,7 @@ final class VisualFixtureDumpTests: XCTestCase {
                 renderingMode: mode,
                 downsizeImagesEnabled: false,
                 downsizeScaleFactor: 0.5,
+                coverage: fixture.coverage,
                 bundleNames: ["Synthetic"]
             ).generatedHtmlReport()
 

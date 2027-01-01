@@ -69,6 +69,9 @@ public struct Fault: Equatable {
         /// XCResultKit could not produce a log section, or it could not be
         /// written next to the report. The log is missing from the report.
         case logExportFailed
+        /// The code coverage of a bundle could not be read, so the summary does
+        /// not show it (#313). A bundle without coverage is not flagged.
+        case missingCoverage
         /// An explicit `legacy` reader was requested on a toolchain that no
         /// longer provides the legacy commands. The report was produced with
         /// the modern reader instead, which is a different reader than the
