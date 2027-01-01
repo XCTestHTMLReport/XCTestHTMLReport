@@ -70,10 +70,13 @@
 
 import Foundation
 
-/// The header's whole view model: one ring, one row per device, one digest.
+/// The header's whole view model: one ring, one row per run, one digest.
 struct RunSummary {
     let tally: Tally
+    /// One for each run, so a device that ran several times is here several
+    /// times. `deviceCount` is how many devices these are.
     let devices: [DeviceRow]
+    let deviceCount: Int
     let failures: [FailureRow]
     /// Wall-clock time: how long the run took. `nil` when a bundle did not
     /// supply its spans — see the note at the top of this file.
@@ -91,6 +94,7 @@ struct RunSummary {
     init(runs: [Run], actionSpans: [DateInterval]?) {
         tally = runs.map(\.tally).reduce(.empty, +)
         devices = runs.enumerated().map { DeviceRow(run: $1, ordinal: $0 + 1) }
+        deviceCount = Self.deviceCount(of: runs)
         failures = runs.flatMap(\.failureRows)
         duration = actionSpans.flatMap(Self.wallClock(of:))
         testTime = runs.reduce(0) { $0 + $1.testTime }
@@ -105,6 +109,16 @@ struct RunSummary {
 }
 
 extension RunSummary {
+    /// How many devices the runs were on, by the identifier in the bundle, which
+    /// both readers read (#354). Not by name, which two simulators can share.
+    ///
+    /// A bundle can lack the identifier. Nothing tells then whether two runs had
+    /// the same device, so each counts as one.
+    private static func deviceCount(of runs: [Run]) -> Int {
+        let known = runs.map(\.runDestination.targetDevice.identifier).filter { !$0.isEmpty }
+        return Set(known).count + runs.count - known.count
+    }
+
     /// The length of the union of the spans, so overlapping time is counted
     /// once — destinations tested side by side, or the same bundle passed
     /// twice — while spans one after another add up. `nil` for no spans.
